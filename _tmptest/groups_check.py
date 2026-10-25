@@ -292,16 +292,21 @@ _shot = send("Page.captureScreenshot", {"format": "png"})
 if _shot.get("result", {}).get("data"):
     open(os.path.join(SHOTS, "groups-front.png"), "wb").write(base64.b64decode(_shot["result"]["data"]))
 
-# 点侧栏的分组：只有它高亮，全部资源取消
+# 点侧栏的分组：只有它高亮，全部资源取消，**且不跳页面**
 target_group = side["groups"][0]
+ev("""document.querySelector('.topbar').dataset.navMark = 'keep'""")
 ev("""(() => { const a=[...document.querySelectorAll('.side-nav [data-group]')]
   .find(x => x.textContent.trim()===%s); if(a) a.click(); })()""" % json.dumps(target_group))
 time.sleep(2.4)
 one = ev("""(() => ({
   active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
   url: location.pathname + location.search,
+  path: location.pathname,
+  mark: (document.querySelector('.topbar') || {dataset:{}}).dataset.navMark || '',
   cats: [...document.querySelectorAll('#categorySelect option')].map(o=>o.textContent.trim())
 }))()""")
+log(one["path"] == '/list' and one["mark"] == 'keep', '点侧栏分组不跳页面（路径不变、顶栏未重建）',
+    "path=%s · mark=%s" % (one["path"], one["mark"]))
 log(one["active"] == [target_group], '点侧栏分组后只有该分组高亮', one["active"])
 log('group=' in one["url"], '网址带上 group 参数', one["url"])
 log(one["cats"][:1] == ['全部分类'] and len(one["cats"]) >= 2,
@@ -362,6 +367,19 @@ if len(fp["opts"]) >= 2:
     }))()""")
     log('group=' in fp2["url"] and len(fp2["cats"]) >= 1, '精选页按分组筛选生效（网址带 group）', fp2["url"])
     log(len(fp2["active"]) <= 1, '精选页选中分组后侧栏只有一个高亮', fp2["active"])
+
+# 精选页侧栏点分组：留在 /featured，不跳到全部资源
+ev("""document.querySelector('.topbar').dataset.navMark = 'keep'""")
+ev("""(() => { const a=[...document.querySelectorAll('.side-nav [data-group]')]
+  .find(x => !x.classList.contains('active')); if(a) a.click(); })()""")
+time.sleep(2.2)
+stay = ev("""(() => ({
+  path: location.pathname,
+  mark: (document.querySelector('.topbar') || {dataset:{}}).dataset.navMark || '',
+  title: (document.querySelector('.page-title')||{}).textContent||''
+}))()""")
+log(stay["path"] == '/featured' and stay["mark"] == 'keep' and stay["title"] == '精选资源',
+    '精选页点侧栏分组仍留在精选页', stay)
 
 print("\n===== 通过 %d 项，失败 %d 项 =====" % (len(report) - fails, fails))
 open(os.path.join(PROJECT, "_tmptest", "groups-report.txt"), "w", encoding="utf-8").write("\n".join(report))

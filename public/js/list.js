@@ -135,6 +135,20 @@ const ListApp = {
       localStorage.setItem('view', this.state.view);
     });
 
+    // 侧栏「分组」：在原地换筛选，**不跳页面**（拦住 router.js 的软导航，
+    // 否则 /list → /featured 会整页重绘、看起来像跳了一页）
+    const sideHost = document.getElementById('sideNavHost');
+    if (sideHost && !sideHost.dataset.groupBound) {
+      sideHost.dataset.groupBound = '1';
+      sideHost.addEventListener('click', e => {
+        const a = e.target.closest('[data-group]');
+        if (!a) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.applyGroup(a.dataset.group);
+      });
+    }
+
     // 点卡片开详情；点「清除筛选」重置
     document.getElementById('resourceGrid').addEventListener('click', e => {
       if (e.target.closest('[data-reset]')) return this.resetFilters();
@@ -281,6 +295,28 @@ const ListApp = {
   },
 
   /* ============ 筛选状态 ============ */
+  /**
+   * 点侧栏分组：原地换筛选，不跳页面。
+   * URL 只改查询串（由 loadList → writeUrlToAddress 负责），路径保持 /list 或 /featured。
+   */
+  applyGroup(gid) {
+    const next = gid || 'all';
+    if (next === this.state.group) return;
+    this.state.group = next;
+    const cats = next === 'all'
+      ? (this.site.categories || [])
+      : (this.site.categories || []).filter(c => c.groupId === next);
+    // 原来选的分类不属于新分组 → 退回「全部分类」，避免出现空结果
+    if (this.state.category !== 'all' && !cats.some(c => c.id === this.state.category)) {
+      this.state.category = 'all';
+    }
+    this.state.page = 1;
+    UI.renderCategoryOptions(this.state.category, this.state.group);
+    this.syncChips();
+    this.loadList();
+    this.scrollTop();
+  },
+
   hasFilter() {
     return !!this.state.keyword || this.state.group !== 'all'
       || this.state.category !== 'all' || this.state.netdisk !== 'all';

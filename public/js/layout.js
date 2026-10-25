@@ -110,6 +110,8 @@ const Layout = {
     };
     // 分组项：图标统一用一个「盒子」，和页面区分开
     const groupIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 7.2a1.7 1.7 0 0 1 1.7-1.7h3.3l1.7 1.9h7.7a1.7 1.7 0 0 1 1.7 1.7v7.2a1.7 1.7 0 0 1-1.7 1.7H5.3a1.7 1.7 0 0 1-1.7-1.7z"/></svg>';
+    // 分组链接跟着当前页面走：在精选页点分组就留在精选页（点一下由 list.js 原地筛，不跳页）
+    const groupBase = current === 'featured' ? '/featured' : '/list';
 
     host.innerHTML = `
     <nav class="side-nav" aria-label="中心" data-groups="${groupsKey}">
@@ -120,7 +122,7 @@ const Layout = {
       ${groups.map(g => {
         const active = g.id === activeGroup;
         return `<a class="nav-link nav-group-link ${active ? 'active' : ''}"
-          href="/list?group=${encodeURIComponent(g.id)}" data-group="${g.id}"
+          href="${groupBase}?group=${encodeURIComponent(g.id)}" data-group="${g.id}"
           ${active ? 'aria-current="page"' : ''}>
           <span class="nav-icon" aria-hidden="true">${groupIcon}</span>
           <span class="nav-label">${UI.esc(g.name)}</span>
