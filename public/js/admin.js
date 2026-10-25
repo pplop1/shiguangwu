@@ -16,8 +16,8 @@ const Admin = {
   covers: { builtin: [], uploaded: [] },
   _siteIcon: '',
   galleryTab: 'builtin',
-  editingCatId: null,
-  editingGroupId: null,
+  editingCatId: null,             // 旧：内联改名（已改成弹窗，仅保留兼容）
+  editorCatId: null,              // 弹窗里正在编辑的分类 id
   currentGroupId: null,           // 分组管理第二层：当前进入的是哪个分组（null = 停在分组列表）
   selected: new Set(),            // 表格里勾选的资源 id（批量删除用）
   state: { keyword: '', category: 'all', netdisk: 'all', sort: 'new', page: 1, pageSize: 10, editingId: null },
@@ -191,19 +191,14 @@ const Admin = {
 
   /* ============ 下拉框 / 侧边分类 ============ */
   fillSelects() {
-    const cats = (this.site && this.site.categories) || [];
     const groups = (this.site && this.site.groups) || [];
-    // 资源表单里的分类下拉按「分组」分组显示（optgroup），层级和前台一致
-    const groupHtml = groups.map(g => {
-      const list = cats.filter(c => c.groupId === g.id);
-      if (!list.length) return '';
-      return `<optgroup label="${UI.esc(g.name)}">` +
-        list.map(c => `<option value="${UI.esc(c.id)}">${UI.esc(c.name)}</option>`).join('') +
-        '</optgroup>';
-    }).join('');
-    const orphans = cats.filter(c => !groups.some(g => g.id === c.groupId));
-    document.getElementById('f-category').innerHTML = groupHtml +
-      orphans.map(c => `<option value="${UI.esc(c.id)}">${UI.esc(c.name)}</option>`).join('');
+    // 资源表单：先给「所属分组」填好选项，再看当前选中分组刷分类
+    const gsel = document.getElementById('f-group');
+    if (gsel) {
+      gsel.innerHTML = groups.map(g =>
+        `<option value="${UI.esc(g.id)}">${UI.esc(g.name)}</option>`).join('');
+      this.fillFormCategories(gsel.value || (groups[0] && groups[0].id));
+    }
 
     const nds = this.site.netdisks || [];
     document.getElementById('filterNetdisk').innerHTML =
@@ -211,6 +206,35 @@ const Admin = {
       nds.map(n => `<option value="${UI.esc(n.name)}">${UI.esc(n.name)}</option>`).join('');
     document.getElementById('filterNetdisk').value = this.state.netdisk;
     document.getElementById('filterSort').value = this.state.sort;
+  },
+
+  /**
+   * 资源表单里「分类」下拉：只列选中分组下的分类，避免在几十个分类里翻。
+   * @param {string} groupId 选中的分组 id
+   */
+  fillFormCategories(groupId) {
+    const cats = ((this.site && this.site.categories) || []).filter(c => c.groupId === groupId);
+    const box = document.getElementById('f-category');
+    if (!box) return;
+    box.innerHTML = cats.length
+      ? cats.map(c => `<option value="${UI.esc(c.id)}">${UI.esc(c.name)}</option>`).join('')
+      : '<option value="">这个分组下还没有分类</option>';
+  },
+
+  /** 编辑资源时：按分类找到它所属的分组，再把两个下拉都摆好 */
+  syncFormGroup(categoryId) {
+    const groups = (this.site && this.site.groups) || [];
+    const cats = (this.site && this.site.categories) || [];
+    const gsel = document.getElementById('f-group');
+    if (!gsel) return;
+    let gid = '';
+    if (categoryId) {
+      const c = cats.find(x => x.id === categoryId);
+      gid = c ? c.groupId : '';
+    }
+    if (!groups.some(g => g.id === gid)) gid = groups.length ? groups[0].id : '';
+    gsel.value = gid || '';
+    this.fillFormCategories(gid);
   },
 
   /* ============ 网盘链接（一条资源可以挂多个网盘） ============ */
@@ -1174,7 +1198,6 @@ const Admin = {
       this.saveFooter();
     });
     this.bindCatOrder();
-    this.bindGroupOrder();
 
     // 数据看板上的「查看全部 / 快捷操作」按钮
     document.getElementById('pageDashboard').addEventListener('click', e => {
@@ -1188,66 +1211,24 @@ const Admin = {
         this.switchPage(to);
       }
     });
-    document.getElementById('catForm').addEventListener('submit', e => {
-      e.preventDefault();
-      this.addCategory();
+    /* ---------- 分组管理：左栏选分组，右栏管分类，增删改统一走弹窗 ---------- */
+    document.getElementById('groupList').addEventListener('click', e => {
+      const btn = e.target.closest('[data-gid]');
+      if (!btn) return;
+      this.currentGroupId = btn.dataset.gid;
+      this.renderGroupList();
+      this.renderCatList();
     });
 
-    /* ---------- 分组：新增 / 进入 / 排序 / 改名 / 删除 ---------- */
-    document.getElementById('groupForm').addEventListener('submit', e => {
-      e.preventDefault();
-      this.addGroup();
-    });
-
-    document.getElementById('backToGroups').addEventListener('click', () => this.backToGroups());
-
-    document.getElementById('groupList').addEventListener('click', async e => {
-      const li = e.target.closest('.cat-item');
-      if (!li) return;
-      const id = li.dataset.id;
-
-      if (e.target.closest('[data-enter]')) {
-        this.enterGroup(id);
-        return;
-      }
-      if (e.target.closest('[data-move]')) {
-        const direction = e.target.closest('[data-move]').dataset.move;
-        try {
-          await API.moveGroup(id, direction);
-          await this.refreshAll();
-          this.showGroupView();
-        } catch (err) { UI.toast(err.message); }
-        return;
-      }
-      if (e.target.closest('[data-gedit]')) {
-        this.editingGroupId = id;
-        this.renderGroupList();
-        return;
-      }
-      if (e.target.closest('[data-gsave]')) return this.saveGroupName();
-      if (e.target.closest('[data-gcancel]')) {
-        this.editingGroupId = null;
-        this.renderGroupList();
-        return;
-      }
-      if (e.target.closest('[data-gdel]')) {
-        const name = li.querySelector('.name').textContent;
-        const rev = li.dataset.rev || 0;
-        const g = ((this.site && this.site.groups) || []).find(x => x.id === id) || {};
-        const ok = await this.ask({
-          title: '确定删除这个分组？',
-          text: '分组下面还有分类时是删不掉的，需要先把分类删掉或挪到别的分组。',
-          list: [name + (g.categoryCount ? '（' + g.categoryCount + ' 个分类）' : '')],
-          okText: '删除分组'
-        });
-        if (!ok) return;
-        try {
-          await API.deleteGroup(id, Number(rev) || 0);
-          UI.toast('分组已删除');
-          await this.refreshAll();
-          this.showGroupView();
-        } catch (err) { UI.toast(err.message); }
-      }
+    document.getElementById('addGroupBtn').addEventListener('click', () => this.openCatEditor('group', 'create'));
+    document.getElementById('editGroupBtn').addEventListener('click', () => this.openCatEditor('group', 'edit'));
+    document.getElementById('delGroupBtn').addEventListener('click', () => this.deleteGroup());
+    document.getElementById('moveGroupUp').addEventListener('click', () => this.moveGroup('up'));
+    document.getElementById('moveGroupDown').addEventListener('click', () => this.moveGroup('down'));
+    document.getElementById('addCatBtn').addEventListener('click', () => this.openCatEditor('category', 'create'));
+    document.getElementById('catModalOk').addEventListener('click', () => this.saveCatEditor());
+    document.getElementById('catModalName').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); this.saveCatEditor(); }
     });
 
     document.getElementById('catList').addEventListener('click', async e => {
@@ -1265,14 +1246,8 @@ const Admin = {
         return;
       }
       if (e.target.closest('[data-edit]')) {
-        this.editingCatId = id;
-        this.renderCatList();
-        return;
-      }
-      if (e.target.closest('[data-save]')) return this.saveCatName();
-      if (e.target.closest('[data-cancel]')) {
-        this.editingCatId = null;
-        this.renderCatList();
+        this.editorCatId = id;
+        this.openCatEditor('category', 'edit');
         return;
       }
       if (e.target.closest('[data-del]')) {
@@ -1294,8 +1269,13 @@ const Admin = {
       }
     });
 
+    // 资源表单：先选分组，分类下拉只列该组（选择分组时联动）
+    document.getElementById('f-group').addEventListener('change', e => {
+      this.fillFormCategories(e.target.value);
+    });
+
     // 弹窗关闭（点遮罩 / 关闭按钮 / Esc）
-    ['formModal', 'noticeModal', 'userModal', 'addUserModal', 'adminPwModal', 'adminResetPwModal', 'adminViewPwModal', 'importModal'].forEach(id => {
+    ['formModal', 'noticeModal', 'userModal', 'addUserModal', 'adminPwModal', 'adminResetPwModal', 'adminViewPwModal', 'importModal', 'catModal'].forEach(id => {
       document.getElementById(id).addEventListener('click', e => {
         if (e.target.closest('[data-close]')) {
           this.state.editingId = null;
@@ -1452,7 +1432,7 @@ const Admin = {
     else if (target === 'users') this.loadUsers();
     else if (target === 'admins') this.loadAdmins();
     else if (target === 'account') this.loadAccount();
-    else if (target === 'categories') { this.currentGroupId = null; this.renderCatView(); }
+    else if (target === 'categories') this.renderCatView();
     else if (target === 'netdisks') this.renderNdList();
     else if (target === 'reports') this.loadReports();
     else if (target === 'backup') this.loadBackupInfo();
@@ -1760,28 +1740,6 @@ const Admin = {
       } catch (err) {
         UI.toast(err.message);
         this.renderCatList();
-      }
-    });
-  },
-
-  /* ============ 分组管理 ============ */
-  /** 分组排序序号：和分类一样，改完按回车或点别处就保存 */
-  bindGroupOrder() {
-    const box = document.getElementById('groupList');
-    if (!box) return;
-    box.addEventListener('change', async e => {
-      const input = e.target.closest('[data-order]');
-      if (!input) return;
-      const li = input.closest('.cat-item');
-      if (!li) return;
-      try {
-        await API.updateGroup(li.dataset.id, { order: input.value });
-        UI.toast('排序序号已保存');
-        await this.refreshAll();
-        this.showGroupView();
-      } catch (err) {
-        UI.toast(err.message);
-        this.renderGroupList();
       }
     });
   },
@@ -2476,238 +2434,195 @@ const Admin = {
       </li>`).join('')         : '<li class="dash-empty">还没有用户注册</li>';
   },
 
-  /* ============ 分组管理（分组 → 分类 两级） ============ */
-  /** 切到「分组管理」分页（原「分类管理」，2026-10-26 改成两级结构） */
+  /* ============ 分组管理（左：分组列表 / 右：该组分类） ============ */
+  /** 切到「分组管理」分页（原「分类管理」） */
   goCategories() {
     this.switchPage('categories');
   },
 
-  openCatModal() { this.goCategories(); },   // 旧名字，保留兼容
+  openCatModal() { this.goCategories(); },   // 旧名字，保留兼容（资源表单的「管理 / 新建分类」也走它）
 
-  /** 按当前层级刷新：进了分组就刷分类，停在列表就刷分组 */
+  /** 刷新两栏；选中的分组被删了就回落到第一个 */
   renderCatView() {
-    if (this.currentGroupId) this.enterGroup(this.currentGroupId, true);
-    else this.showGroupView();
-  },
-
-  /** 第一层：分组列表 */
-  showGroupView() {
-    const gv = document.getElementById('groupView');
-    const cv = document.getElementById('catView');
-    if (!gv || !cv) return;
-    gv.hidden = false;
-    cv.hidden = true;
-    this.renderGroupList();
-  },
-
-  /**
-   * 第二层：进入某个分组
-   * @param {boolean} silent 只是刷新（多端同步 / 保存后重绘），不重置编辑态
-   */
-  enterGroup(id, silent) {
     const groups = (this.site && this.site.groups) || [];
-    const g = groups.find(x => x.id === id);
-    if (!g) { this.currentGroupId = null; this.showGroupView(); return; }
-    this.currentGroupId = id;
-    if (!silent) this.editingCatId = null;
-    document.getElementById('groupView').hidden = true;
-    document.getElementById('catView').hidden = false;
-    document.getElementById('catGroupName').textContent = g.name;
-    document.getElementById('catViewTitle').textContent = '「' + g.name + '」下的分类';
-    const nameEl = document.getElementById('catName');
-    if (nameEl) nameEl.placeholder = '新分类名称，例如：我的世界';
+    if (!groups.length) this.currentGroupId = null;
+    else if (!groups.some(g => g.id === this.currentGroupId)) this.currentGroupId = groups[0].id;
+    this.renderGroupList();
     this.renderCatList();
   },
 
-  backToGroups() {
-    this.currentGroupId = null;
-    this.editingCatId = null;
-    this.showGroupView();
-  },
-
-  /** 渲染分组列表（含分类数 / 资源数 / 进入 / 排序 / 改名 / 删除） */
+  /** 左栏：分组列表（整行可点，点谁右边显示谁） */
   renderGroupList() {
     const box = document.getElementById('groupList');
     if (!box) return;
     const groups = (this.site && this.site.groups) || [];
     if (!groups.length) {
-      box.innerHTML = '<li class="gallery-empty">还没有任何分组，先在上面添加一个吧</li>';
+      box.innerHTML = '<li class="group-empty">还没有分组，点右上角「＋ 添加」</li>';
       return;
     }
-
-    box.innerHTML = groups.map((g, i) => {
-      if (this.editingGroupId === g.id) {
-        return `
-          <li class="cat-item editing" data-id="${UI.esc(g.id)}" data-rev="${g.rev || 0}">
-            <span class="swatch" style="background:${g.color}"></span>
-            <input class="input cat-edit" id="groupEditInput" value="${UI.esc(g.name)}" maxlength="12" />
-            <span class="ops">
-              <button class="btn btn-primary btn-sm" type="button" data-gsave>保存</button>
-              <button class="btn btn-ghost btn-sm" type="button" data-gcancel>取消</button>
-            </span>
-          </li>`;
-      }
+    box.innerHTML = groups.map(g => {
+      const on = g.id === this.currentGroupId;
       return `
-        <li class="cat-item" data-id="${UI.esc(g.id)}" data-rev="${g.rev || 0}">
-          <span class="swatch" style="background:${g.color}"></span>
-          <span class="name">${UI.esc(g.name)}</span>
-          <span class="cnt">${g.categoryCount || 0} 个分类 · ${g.resourceCount || 0} 个资源</span>
-          <label class="cat-order-wrap" title="排序序号：数字越小越靠前">
-            序号
-            <input class="cat-order" type="number" value="${g.order != null ? g.order : (i + 1) * 10}" data-order />
-          </label>
-          <span class="ops">
-            <button class="btn btn-ghost btn-sm" type="button" data-enter>进入</button>
-            <button class="icon-op" type="button" data-move="up" title="上移" ${i === 0 ? 'disabled' : ''}>${ICONS.up}</button>
-            <button class="icon-op" type="button" data-move="down" title="下移" ${i === groups.length - 1 ? 'disabled' : ''}>${ICONS.down}</button>
-            <button class="icon-op" type="button" data-gedit title="改名">${ICONS.edit}</button>
-            <button class="icon-op danger" type="button" data-gdel title="删除">${ICONS.trash}</button>
-          </span>
+        <li>
+          <button class="group-item ${on ? 'active' : ''}" type="button" data-gid="${UI.esc(g.id)}"
+            aria-pressed="${on}" title="${UI.esc(g.name)} · ${g.categoryCount || 0} 个分类">
+            <span class="g-dot" style="background:${g.color}"></span>
+            <span class="g-name">${UI.esc(g.name)}</span>
+            <span class="g-cnt">${g.categoryCount || 0}</span>
+          </button>
         </li>`;
     }).join('');
-
-    if (this.editingGroupId) {
-      const input = document.getElementById('groupEditInput');
-      if (input) {
-        input.focus();
-        input.select();
-        input.addEventListener('keydown', e => {
-          if (e.key === 'Enter') { e.preventDefault(); this.saveGroupName(); }
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            this.editingGroupId = null;
-            this.renderGroupList();
-          }
-        });
-      }
-    }
   },
 
-  async addGroup() {
-    const el = document.getElementById('groupName');
-    const name = el.value.trim();
-    if (!name) return UI.toast('请先填写分组名称');
+  /** 当前选中的分组对象 */
+  currentGroup() {
+    const groups = (this.site && this.site.groups) || [];
+    return groups.find(g => g.id === this.currentGroupId) || null;
+  },
+
+  /** 正在编辑的那条分类（点铅笔时记在 editorCatId 上） */
+  currentCat() {
+    const cats = (this.site && this.site.categories) || [];
+    return cats.find(c => c.id === this.editorCatId) || null;
+  },
+
+  /**
+   * 打开「新增 / 编辑」弹窗（分组与分类共用一套）
+   * @param {'group'|'category'} kind
+   * @param {'create'|'edit'} mode
+   */
+  openCatEditor(kind, mode) {
+    const isGroup = kind === 'group';
+    const editing = mode === 'edit';
+    const g = this.currentGroup();
+    if (!isGroup && !g) return UI.toast('先在左边选一个分组');
+
+    const target = editing ? (isGroup ? g : this.currentCat()) : null;
+    if (editing && !target) return;
+
+    this.editor = { kind, mode };
+    document.getElementById('catModalTitle').textContent =
+      (editing ? '编辑' : '添加') + (isGroup ? '分组' : '分类');
+    document.getElementById('catModalDesc').textContent = isGroup
+      ? '分组是分类的上一层，例如「游戏区域」下面可以放「我的世界」「和平精英」'
+      : '这个分类会放到「' + (g ? g.name : '') + '」分组下';
+    document.getElementById('catModalName').value = target ? target.name : '';
+    document.getElementById('catModalColor').value = target ? (target.color || '#2563eb') : '#2563eb';
+    document.getElementById('catModal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => document.getElementById('catModalName').focus(), 60);
+  },
+
+  /** 保存当前弹窗（新增或编辑） */
+  async saveCatEditor() {
+    const ed = this.editor || {};
+    const isGroup = ed.kind === 'group';
+    const editing = ed.mode === 'edit';
+    const name = document.getElementById('catModalName').value.trim();
+    const color = document.getElementById('catModalColor').value;
+    if (!name) return UI.toast('名称不能为空');
+
     try {
-      await API.createGroup({ name, color: document.getElementById('groupColor').value });
-      el.value = '';
-      UI.toast('分组「' + name + '」已添加 — 点「进入」到里面添加分类');
+      if (isGroup) {
+        if (editing) {
+          const g = this.currentGroup();
+          if (!g) return;
+          await API.updateGroup(g.id, { name, color, rev: g.rev || 0 });
+        } else {
+          await API.createGroup({ name, color });
+        }
+      } else if (editing) {
+        const c = this.currentCat();
+        if (!c) return;
+        await API.updateCategory(c.id, { name, color, rev: c.rev || 0 });
+      } else {
+        await API.createCategory({ name, color, groupId: this.currentGroupId });
+      }
+
+      document.getElementById('catModal').classList.remove('open');
+      document.body.style.overflow = '';
       await this.refreshAll();
-      this.showGroupView();
+      // 新建分组后直接选中它，省得再点一次
+      if (isGroup && !editing) {
+        const created = (this.site.groups || []).find(x => x.name === name);
+        if (created) this.currentGroupId = created.id;
+      }
+      UI.toast((editing ? '已保存' : '已添加') + '：' + name);
+      this.renderCatView();
     } catch (err) { UI.toast(err.message); }
   },
 
-  async saveGroupName() {
-    const input = document.getElementById('groupEditInput');
-    if (!input) return;
-    const name = input.value.trim();
-    if (!name) return UI.toast('分组名称不能为空');
-    const li = document.querySelector('#groupList .cat-item.editing');
-    const rev = li ? (Number(li.dataset.rev) || 0) : 0;
+  /** 删除当前分组（组里有分类时后端会拒绝） */
+  async deleteGroup() {
+    const g = this.currentGroup();
+    if (!g) return;
+    const ok = await this.ask({
+      title: '确定删除这个分组？',
+      text: '分组下面还有分类时是删不掉的，需要先把分类删掉或挪到别的分组。',
+      list: [g.name + (g.categoryCount ? '（' + g.categoryCount + ' 个分类）' : '')],
+      okText: '删除分组'
+    });
+    if (!ok) return;
     try {
-      await API.updateGroup(this.editingGroupId, { name, rev });
-      this.editingGroupId = null;
-      UI.toast('分组名称已保存');
+      await API.deleteGroup(g.id, g.rev || 0);
+      UI.toast('分组已删除');
+      this.currentGroupId = null;
       await this.refreshAll();
-      this.showGroupView();
-    } catch (err) {
-      UI.toast(err.message);
-      await this.refreshAll();
-      this.showGroupView();
-    }
+      this.renderCatView();
+    } catch (err) { UI.toast(err.message); }
   },
 
-  /** 分类列表：只显示「当前分组」下的分类 */
+  /** 分组上移 / 下移 */
+  async moveGroup(direction) {
+    const g = this.currentGroup();
+    if (!g) return;
+    try {
+      await API.moveGroup(g.id, direction);
+      await this.refreshAll();
+      this.renderGroupList();
+      this.renderCatList();
+    } catch (err) { UI.toast(err.message); }
+  },
+
+  /** 右栏：当前分组下的分类（只读展示 + 排序 / 改名 / 删除） */
   renderCatList() {
     const all = (this.site && this.site.categories) || [];
-    const cats = this.currentGroupId ? all.filter(c => c.groupId === this.currentGroupId) : all;
+    const g = this.currentGroup();
     const box = document.getElementById('catList');
     if (!box) return;
 
+    // 右栏标题跟着选中分组走；没分组时禁用「添加分类」
+    const title = document.getElementById('groupPaneTitle');
+    if (title) title.textContent = g ? g.name + ' · 分类' : '分类';
+    const addBtn = document.getElementById('addCatBtn');
+    if (addBtn) addBtn.disabled = !g;
+
+    if (!g) {
+      box.innerHTML = '<li class="gallery-empty">先在左边选一个分组</li>';
+      return;
+    }
+    const cats = all.filter(c => c.groupId === g.id);
     if (!cats.length) {
-      box.innerHTML = '<li class="gallery-empty">这个分组下还没有分类，先在上面添加一个吧</li>';
+      box.innerHTML = '<li class="gallery-empty">这个分组下还没有分类，点右上角「＋ 添加分类」</li>';
       return;
     }
 
-    box.innerHTML = cats.map((c, i) => {
-      if (this.editingCatId === c.id) {
-        return `
-          <li class="cat-item editing" data-id="${UI.esc(c.id)}" data-rev="${c.rev || 0}">
-            <span class="swatch" style="background:${c.color}"></span>
-            <input class="input cat-edit" id="catEditInput" value="${UI.esc(c.name)}" maxlength="12" />
-            <span class="ops">
-              <button class="btn btn-primary btn-sm" type="button" data-save>保存</button>
-              <button class="btn btn-ghost btn-sm" type="button" data-cancel>取消</button>
-            </span>
-          </li>`;
-      }
-      return `
-        <li class="cat-item" data-id="${UI.esc(c.id)}" data-rev="${c.rev || 0}">
-          <span class="swatch" style="background:${c.color}"></span>
-          <span class="name">${UI.esc(c.name)}</span>
-          <span class="cnt">${c.count || 0} 个资源</span>
-          <label class="cat-order-wrap" title="排序序号：数字越小越靠前；改完按回车或点别处就保存">
-            序号
-            <input class="cat-order" type="number" value="${c.order != null ? c.order : (i + 1) * 10}" data-order />
-          </label>
-          <span class="ops">
-            <button class="icon-op" type="button" data-move="up" title="上移" ${i === 0 ? 'disabled' : ''}>${ICONS.up}</button>
-            <button class="icon-op" type="button" data-move="down" title="下移" ${i === cats.length - 1 ? 'disabled' : ''}>${ICONS.down}</button>
-            <button class="icon-op" type="button" data-edit title="改名">${ICONS.edit}</button>
-            <button class="icon-op danger" type="button" data-del title="删除">${ICONS.trash}</button>
-          </span>
-        </li>`;
-    }).join('');
-
-    if (this.editingCatId) {
-      const input = document.getElementById('catEditInput');
-      if (input) {
-        input.focus();
-        input.select();
-        input.addEventListener('keydown', e => {
-          if (e.key === 'Enter') { e.preventDefault(); this.saveCatName(); }
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            this.editingCatId = null;
-            this.renderCatList();
-          }
-        });
-      }
-    }
-  },
-
-  async addCategory() {
-    if (!this.currentGroupId) return UI.toast('请先进入一个分组，再添加分类');
-    const nameEl = document.getElementById('catName');
-    const name = nameEl.value.trim();
-    const color = document.getElementById('catColor').value;
-    if (!name) return UI.toast('请先填写分类名称');
-    try {
-      await API.createCategory({ name, color, groupId: this.currentGroupId });
-      nameEl.value = '';
-      UI.toast('分类「' + name + '」已添加');
-      await this.refreshAll();
-      this.renderCatList();
-    } catch (err) { UI.toast(err.message); }
-  },
-
-  async saveCatName() {
-    const input = document.getElementById('catEditInput');
-    if (!input) return;
-    const name = input.value.trim();
-    if (!name) return UI.toast('分类名称不能为空');
-    const li = document.querySelector('#catList .cat-item.editing');
-    const rev = li ? (Number(li.dataset.rev) || 0) : 0;
-    try {
-      await API.updateCategory(this.editingCatId, { name, rev });
-      this.editingCatId = null;
-      UI.toast('分类名称已保存');
-      await this.refreshAll();
-      this.renderCatList();
-    } catch (err) {
-      UI.toast(err.message);
-      await this.refreshAll();
-      this.renderCatList();
-    }
+    box.innerHTML = cats.map((c, i) => `
+      <li class="cat-item" data-id="${UI.esc(c.id)}" data-rev="${c.rev || 0}">
+        <span class="swatch" style="background:${c.color}"></span>
+        <span class="name">${UI.esc(c.name)}</span>
+        <span class="cnt">${c.count || 0} 个资源</span>
+        <label class="cat-order-wrap" title="排序序号：数字越小越靠前；改完按回车或点别处就保存">
+          序号
+          <input class="cat-order" type="number" value="${c.order != null ? c.order : (i + 1) * 10}" data-order />
+        </label>
+        <span class="ops">
+          <button class="icon-op" type="button" data-move="up" title="上移" ${i === 0 ? 'disabled' : ''}>${ICONS.up}</button>
+          <button class="icon-op" type="button" data-move="down" title="下移" ${i === cats.length - 1 ? 'disabled' : ''}>${ICONS.down}</button>
+          <button class="icon-op" type="button" data-edit title="改名 / 换色">${ICONS.edit}</button>
+          <button class="icon-op danger" type="button" data-del title="删除">${ICONS.trash}</button>
+        </span>
+      </li>`).join('');
   },
 
   /* ============ 新增 / 编辑资源 ============ */
@@ -2722,14 +2637,17 @@ const Admin = {
     if (item) {
       document.getElementById('f-id').value = item.id;
       document.getElementById('f-title').value = item.title || '';
+      // 先按分类定位分组，再设置分类，否则分类下拉里根本没有那个选项
+      this.syncFormGroup(item.category || '');
       document.getElementById('f-category').value = item.category || '';
       document.getElementById('f-version').value = item.version || '';
       document.getElementById('f-tags').value = (item.tags || []).join(',');
       document.getElementById('f-description').value = item.description || '';
       document.getElementById('f-featured').checked = !!item.featured;
-    } else if (this.state.category !== 'all') {
-      // 正在看某个分类时点「新增资源」，默认就选这个分类，少点一次
-      document.getElementById('f-category').value = this.state.category;
+    } else {
+      // 新增资源：没筛选就默认第一个分组；正在看某个分类就顺着它的分组
+      this.syncFormGroup(this.state.category !== 'all' ? this.state.category : '');
+      if (this.state.category !== 'all') document.getElementById('f-category').value = this.state.category;
     }
 
     // 网盘链接：编辑时把已有的几行都填上，新增时给一行空白

@@ -379,6 +379,78 @@ table.admin-table { width: 100%; border-collapse: collapse; min-width: 900px; }
 .cat-crumb .crumb-sep { color: var(--border-strong); }
 .cat-crumb #catGroupName { color: var(--text-2); font-weight: 600; }
 
+/* ============ 分组管理：左右两栏 ============ */
+.cat-split {
+  display: grid;
+  grid-template-columns: 15.5rem minmax(0, 1fr);
+  gap: 1.0667rem;
+  align-items: start;
+}
+.group-pane,
+.cat-pane {
+  padding: 0.8667rem;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+.pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  min-height: 2.1333rem;
+  margin-bottom: 0.6667rem;
+}
+.pane-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pane-tools { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; justify-content: flex-end; }
+.pane-tools .link-btn { font-size: 0.8rem; }
+.pane-tools .link-btn.danger { color: var(--danger); }
+
+/* 左侧分组列表：整行可点，选中态用主色浅底 */
+.group-list { display: flex; flex-direction: column; gap: 0.2667rem; }
+.group-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.6rem 0.7rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.group-item:hover { background: var(--surface-2); color: var(--text); }
+.group-item.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.group-item .g-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.group-item .g-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-item .g-cnt { font-size: 0.7667rem; color: var(--text-3); font-weight: 400; }
+.group-empty { padding: 0.8rem 0.7rem; font-size: 0.8333rem; color: var(--text-3); }
+
+/* 弹窗里的颜色一行 */
+.color-row { display: flex; align-items: center; gap: 0.6rem; }
+.color-row .muted { font-size: 0.8rem; color: var(--text-3); }
+.cat-modal-panel { max-width: 26rem; }
+
+/* 窄屏：两栏改上下，分组列表横向可滚 */
+@media (max-width: 1024px) {
+  .cat-split { grid-template-columns: minmax(0, 1fr); }
+  .group-list { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 0.2rem; }
+  .group-item { width: auto; white-space: nowrap; }
+  .group-item .g-name { max-width: 9rem; }
+}
+
 /* ---------------- 网盘链接（多行） ---------------- */
 .link-rows { display: flex; flex-direction: column; gap: 0.5333rem; }
 .link-rows-head,

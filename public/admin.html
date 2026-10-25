@@ -673,60 +673,43 @@
             </div>
           </section>
 
-          <!-- ===== 页面四：分组管理 =====
-               两级结构：第一层是分组列表，点「进入」才看得到该分组下的分类 -->
+          <!-- ===== 页面四：分组管理（左右两栏：左边选分组，右边管分类） ===== -->
           <section class="admin-page" id="pageCategories" hidden>
-
-            <!-- 第一层：分组列表 -->
-            <div id="groupView">
-              <div class="admin-head">
-                <h2 class="admin-title">分组管理</h2>
-                <p class="admin-desc">分组是分类的上一层：先建分组（例如「游戏区域」），再点「进入」到分组里添加分类；前台左侧菜单与筛选栏都按这个层级显示</p>
-              </div>
-
-              <div class="cat-card">
-                <form class="cat-add" id="groupForm">
-                  <input class="input" id="groupName" placeholder="新分组名称，例如：游戏区域" maxlength="12" />
-                  <input class="color-input" type="color" id="groupColor" value="#2563eb" title="选一个分组颜色" />
-                  <button class="btn btn-primary" type="submit">添加分组</button>
-                </form>
-
-                <ul class="cat-list" id="groupList"></ul>
-              </div>
-
-              <p class="cat-tip">
-                分组下面还有分类时不允许删除，要先把分类删掉或挪到别的分组。
-                「通用分组」是兜底分组，历史分类默认都在这里，不能删除但可以改名。
-              </p>
+            <div class="admin-head">
+              <h2 class="admin-title">分组管理</h2>
+              <p class="admin-desc">分组是分类的上一层：左边点选分组，右边管理该分组下的分类；前台左侧菜单与筛选栏都按这个层级显示</p>
             </div>
 
-            <!-- 第二层：某个分组里的分类 -->
-            <div id="catView" hidden>
-              <div class="admin-head">
-                <p class="cat-crumb">
-                  <button class="link-btn" type="button" id="backToGroups">← 返回分组列表</button>
-                  <span class="crumb-sep">/</span>
-                  <span id="catGroupName">分组</span>
-                </p>
-                <h2 class="admin-title" id="catViewTitle">分类管理</h2>
-                <p class="admin-desc">这里只显示当前分组下的分类；改「序号」即可调整顺序，数字越小越靠前</p>
-              </div>
+            <div class="cat-split">
+              <!-- 左栏：分组列表 -->
+              <aside class="group-pane">
+                <div class="pane-head">
+                  <span class="pane-title">分组</span>
+                  <button class="btn btn-primary btn-sm" type="button" id="addGroupBtn">＋ 添加</button>
+                </div>
+                <ul class="group-list" id="groupList"></ul>
+              </aside>
 
-              <div class="cat-card">
-                <form class="cat-add" id="catForm">
-                  <input class="input" id="catName" placeholder="新分类名称，例如：我的世界" maxlength="12" />
-                  <input class="color-input" type="color" id="catColor" value="#2563eb" title="选一个分类颜色" />
-                  <button class="btn btn-primary" type="submit">添加分类</button>
-                </form>
-
+              <!-- 右栏：当前分组的分类 -->
+              <div class="cat-pane">
+                <div class="pane-head">
+                  <span class="pane-title" id="groupPaneTitle">分类</span>
+                  <span class="pane-tools">
+                    <button class="link-btn" type="button" id="editGroupBtn">改名</button>
+                    <button class="link-btn" type="button" id="moveGroupUp">上移</button>
+                    <button class="link-btn" type="button" id="moveGroupDown">下移</button>
+                    <button class="link-btn danger" type="button" id="delGroupBtn">删除分组</button>
+                    <button class="btn btn-primary btn-sm" type="button" id="addCatBtn">＋ 添加分类</button>
+                  </span>
+                </div>
                 <ul class="cat-list" id="catList"></ul>
               </div>
-
-              <p class="cat-tip">
-                小提示：分类下面还有资源时不允许删除，先把资源改到别的分类即可。
-                分类标识（英文 id）建好后一般不用改，前台分享链接会用到它。
-              </p>
             </div>
+
+            <p class="cat-tip">
+              分组下面还有分类时不允许删除，要先把分类删掉或挪到别的分组。
+              「通用分组」是兜底分组，历史分类默认都在这里，可以改名但删不掉。
+            </p>
           </section>
 
           <section class="admin-page" id="pageNetdisks" hidden>
@@ -776,6 +759,12 @@
             <div class="field full">
               <label>资源标题 <span style="color:var(--danger)">*</span></label>
               <input class="input" id="f-title" maxlength="120" placeholder="例如：Adobe Photoshop 2024 中文完整版" required />
+            </div>
+
+            <div class="field">
+              <label>所属分组</label>
+              <select class="select" id="f-group" title="先选分组，再选分类，避免选错"></select>
+              <div class="tip">分组只用来筛选分类，不会改变资源本身的归属</div>
             </div>
 
             <div class="field">
@@ -1194,6 +1183,35 @@ Premiere Pro 2024 | 软件工具 | 夸克网盘 | https://pan.quark.cn/s/yyyy | 
       <div class="confirm-foot">
         <button class="btn btn-ghost" type="button" data-close>取消</button>
         <button class="btn btn-danger" type="button" id="confirmOk">确定删除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 分组 / 分类 统一用这个弹窗新增或改名 -->
+  <div class="modal" id="catModal">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel cat-modal-panel">
+      <button class="modal-close" type="button" data-close>✕</button>
+      <div class="form-head">
+        <h2 id="catModalTitle">添加分组</h2>
+        <p id="catModalDesc">分组是分类的上一层，例如「游戏区域」下面可以放「我的世界」「和平精英」</p>
+      </div>
+      <div class="form-body">
+        <div class="field">
+          <label>名称 <span style="color:var(--danger)">*</span></label>
+          <input class="input" id="catModalName" maxlength="12" placeholder="例如：游戏区域" />
+        </div>
+        <div class="field">
+          <label>颜色</label>
+          <div class="color-row">
+            <input class="color-input" type="color" id="catModalColor" value="#2563eb" title="选一个颜色" />
+            <span class="muted">用于前台侧栏色点与卡片标签</span>
+          </div>
+        </div>
+      </div>
+      <div class="form-foot">
+        <button class="btn btn-ghost" type="button" data-close>取消</button>
+        <button class="btn btn-primary" type="button" id="catModalOk">保存</button>
       </div>
     </div>
   </div>
