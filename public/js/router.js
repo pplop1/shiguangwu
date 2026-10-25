@@ -1,6 +1,6 @@
 /* ============================================================
    router.js —— 前台菜单的同文档切换
-   目的：点「首页 / 全部资源 / 我的中心」时不再整页重载，
+   目的：点「首页 / 全部资源 / 精选 / 我的中心」时不再整页重载，
         顶栏、页脚、弹窗、浏览器标签页标题和图标都保持同一份 DOM，
         从根源上消除标签页和整页闪烁。
    ============================================================ */
@@ -9,6 +9,7 @@
   const PAGES = {
     '/': { key: 'home', script: '/js/home.js' },
     '/list': { key: 'list', script: '/js/list.js' },
+    '/featured': { key: 'featured', script: '/js/list.js' },   // 精选页与列表页共用同一套逻辑
     '/my': { key: 'my', script: '/js/my.js' }
   };
 
@@ -88,7 +89,7 @@
     if (!page) { location.href = target.href; return; }
 
     // 未登录访问会员页：直接走登录页（整页跳一次是预期行为）
-    if ((page.key === 'list' || page.key === 'my') && !API.userToken) {
+    if ((page.key === 'list' || page.key === 'featured' || page.key === 'my') && !API.userToken) {
       location.href = '/login?next=' + encodeURIComponent(target.pathname + target.search);
       return;
     }

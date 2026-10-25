@@ -821,21 +821,28 @@ log(bool(nav0) and nav0["items"] == ["全部资源", "精选", "我的中心"] a
 log(bool(nav0) and nav0["active"] == "全部资源",
     "侧栏当前页高亮正确", "高亮「%s」" % ((nav0 or {}).get("active")))
 
-# 精选子项：点击后切到 featured 视图，再点全部资源恢复
-ev("document.querySelector('.nav-child[href=\"/list?featured=1\"]').click()")
+# 精选：2026-10-26 起是独立页面 /featured（不再走 /list?featured=1）
+ev("document.querySelector('.side-nav .nav-link[href=\"/featured\"]').click()")
 pump(6)
 fav = ev("""(() => ({
   url: location.pathname + location.search,
-  active: (document.querySelector('.nav-child.active .nav-label') || {}).textContent || '',
+  active: (document.querySelector('.nav-link.active .nav-label') || {}).textContent || '',
   title: (document.querySelector('.page-title') || {}).textContent || '',
   count: (document.getElementById('resultCount') || {}).textContent || '',
-  cards: document.querySelectorAll('#resourceGrid .card').length
+  cards: document.querySelectorAll('#resourceGrid .card').length,
+  hasToolbar: !!document.querySelector('.toolbar #categorySelect, .toolbar #netdiskSelect, .toolbar #sortSelect'),
+  hasPager: !!document.getElementById('pagination'),
+  featuredChrome: (document.querySelector('main.page') || {}).className || ''
 }))()""")
-log(bool(fav) and 'featured=1' in fav["url"] and fav["active"] == "精选"
+log(bool(fav) and fav["url"] == "/featured" and fav["active"] == "精选"
     and fav["title"] == "精选资源" and "精选" in fav["count"] and fav["cards"] > 0,
-    "★ 精选子菜单：只展示精选资源，页头/计数/选中态同步",
+    "★ 精选是独立页面：URL=/featured，页头/计数/选中态同步",
     "URL=%s · 选中=%s · 标题=%s · %s" % ((fav or {}).get("url"), (fav or {}).get("active"),
                                         (fav or {}).get("title"), (fav or {}).get("count")))
+log(bool(fav) and fav["hasToolbar"] and fav["hasPager"] and "is-featured" in fav["featuredChrome"],
+    "★ 精选页与「全部资源」同一套骨架（工具条 / 网格 / 分页 / 精选金色页头）",
+    "工具条=%s · 分页=%s · main=%s" % ((fav or {}).get("hasToolbar"), (fav or {}).get("hasPager"),
+                                      (fav or {}).get("featuredChrome")))
 ev("document.querySelector('.side-nav .nav-link[href=\"/list\"]').click()")
 pump(5)
 backAll = ev("({url: location.pathname + location.search, title: (document.querySelector('.page-title')||{}).textContent||''})")

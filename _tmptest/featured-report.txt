@@ -1,0 +1,13 @@
+PASS | 老链接 /list?featured=1 → 302 /featured | 302 → /featured
+PASS | /featured 直接打开返回 200 | HTTP 200
+PASS | 直接整页打开 /featured，页面模式正确 | URL=/featured · data-page=featured
+PASS | 页头是「精选资源」+ 精选说明 | 精选资源 · 站长从全部资源里挑出的高质量条目，少而精，值得优先打开
+PASS | 工具条（分类/网盘/排序）与分页都在 | 同「全部资源」一套骨架
+PASS | 侧栏高亮「精选」 | 精选
+PASS | 卡片数 = 接口返回的精选条数 | 页面 7 / 接口 7
+PASS | 计数文案是「N 个精选」 | 共 7 个精选 · 第 1 / 1 页
+PASS | main 带 is-featured（金色页头） | page is-featured
+PASS | 侧栏仍是三项，精选与全部资源平级 | ['全部资源', '精选', '我的中心']
+PASS | 刷新后仍在精选页 | {'url': '/featured', 'title': '精选资源'}
+PASS | 点「全部资源」回到 /list 并高亮正确 | {'url': '/list', 'title': '全部资源', 'active': '全部资源'}
+PASS | 手机上精选页正常渲染 | 7 张卡片

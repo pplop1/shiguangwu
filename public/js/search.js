@@ -1,9 +1,12 @@
 /* ============================================================
-   search.js —— 顶栏搜索框的逻辑（三个页面共用）
+   search.js —— 顶栏搜索框的逻辑（各页面共用）
    输入联想、最近搜索、键盘操作、按 / 聚焦、回车搜索都在这儿。
-   搜索提交后统一跳到「全部资源」页，把关键词放进网址里。
-   注意：页面地址用的是干净网址 /list（不带 .html），改地址时别忘了这里。
+   在列表页（全部资源 / 精选）原地筛选；在别的页面提交则跳到「全部资源」。
+   注意：页面地址用的是干净网址（/list、/featured，不带 .html），改地址时别忘了这里。
    ============================================================ */
+
+/* 哪几个页面是「列表页」—— 这些页面里搜索是原地筛选，不跳转 */
+const LIST_PAGES = ['/list', '/featured'];
 
 /* ⚠️ 点击搜索框要不要弹出「联想 / 最近搜索」那个框。
    用户明确要求把这个框隐藏掉，所以设为 false：聚焦 / 输入都不再弹面板。
@@ -48,8 +51,8 @@ const Search = {
       if (composing) return;
       clearTimeout(this.suggest.timer);
       this.suggest.timer = setTimeout(() => this.updateSuggest(input.value.trim()), 220);
-      // 在「全部资源」页里，打字停顿后顺便把列表也筛了
-      if (location.pathname === '/list' && window.ListApp && ListApp.onKeywordTyping) {
+      // 在「全部资源 / 精选」页里，打字停顿后顺便把列表也筛了
+      if (LIST_PAGES.indexOf(location.pathname) !== -1 && window.ListApp && ListApp.onKeywordTyping) {
         clearTimeout(this._listTimer);
         this._listTimer = setTimeout(() => ListApp.onKeywordTyping(input.value.trim()), 450);
       }
@@ -127,14 +130,14 @@ const Search = {
     return new URLSearchParams(location.search).get('keyword') || '';
   },
 
-  /** 执行搜索：统一跳到「全部资源」页 */
+  /** 执行搜索：在列表页原地筛，其它页跳到「全部资源」 */
   submit(keyword) {
     const kw = String(keyword || '').trim();
     this.addRecent(kw);
     this.close();
 
-    // 已经在「全部资源」页了，就不跳转，直接原地筛（体验更顺）
-    if (location.pathname === '/list' && window.ListApp && ListApp.onSubmitSearch) {
+    // 已经在列表页（全部资源 / 精选）了，就不跳转，直接原地筛（体验更顺）
+    if (LIST_PAGES.indexOf(location.pathname) !== -1 && window.ListApp && ListApp.onSubmitSearch) {
       ListApp.onSubmitSearch(kw);
       this.syncUrl(kw);
       return;
@@ -147,10 +150,10 @@ const Search = {
   /**
    * 原地搜索时把关键词同步进网址（列表页 writeUrlToAddress 只写了筛选条件，
    * 不含 keyword，所以这里补上；search 是页面自己的 state 里没有的字段）。
-   * 只在本来就是「全部资源」页（/list）时才做，避免污染别的页面。
+   * 只在列表页（/list、/featured）时才做，避免污染别的页面。
    */
   syncUrl(kw) {
-    if (location.pathname !== '/list') return;
+    if (LIST_PAGES.indexOf(location.pathname) === -1) return;
     try {
       const params = new URLSearchParams(location.search);
       if (kw) params.set('keyword', kw); else params.delete('keyword');

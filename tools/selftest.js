@@ -467,6 +467,7 @@ async function uploadReq(buf, filename, token) {
       ['/', config.siteName],   // 首页标题 = 站点名称（改名不用改测试）
       [ADMIN_PATH, '后台管理'],
       ['/list', '全部资源'],
+      ['/featured', '精选资源'],
       ['/css/base.css', '--primary'],
       ['/css/layout.css', '.topbar'],
       ['/css/components.css', '.card'],
@@ -487,12 +488,24 @@ async function uploadReq(buf, filename, token) {
 
     // 干净网址专项：地址栏里不该出现 .html，老地址要能自动跳到干净地址
     for (const [from, to] of [
-      ['/list.html', '/list']
+      ['/list.html', '/list'],
+      ['/featured.html', '/featured']
     ]) {
       const res = await fetch(BASE + from, { redirect: 'manual' });
       const loc = res.headers.get('location') || '';
       log(res.status === 301 && loc === to, '老网址 ' + from + ' 会跳到 ' + to,
         'HTTP ' + res.status + ' → ' + (loc || '(无 Location)'));
+    }
+
+    // 精选已独立成页：老的 /list?featured=1 要 302 到 /featured，并且别把筛选条件弄丢
+    {
+      const res = await fetch(BASE + '/list?featured=1&category=movie', { redirect: 'manual' });
+      const loc = res.headers.get('location') || '';
+      log(res.status === 302 && loc === '/featured?category=movie',
+        '老链接 /list?featured=1 会 302 到 /featured', 'HTTP ' + res.status + ' → ' + (loc || '(无)'));
+      const plain = await fetch(BASE + '/list?featured=1', { redirect: 'manual' });
+      log(plain.status === 302 && (plain.headers.get('location') || '') === '/featured',
+        '老链接不带其它条件时也跳到 /featured', 'HTTP ' + plain.status);
     }
 
     // 后台专项：老地址 /admin 与 /admin.html 必须都 404（不能跳转，跳转等于把新地址说出去）

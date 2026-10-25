@@ -1,12 +1,16 @@
 /* ============================================================
-   list.js —— 「全部资源」页的逻辑
-   这里才是完整的资源库：搜索、分类/网盘筛选、排序、翻页、双视图。
+   list.js —— 资源列表页的逻辑
+   一套代码服务两个独立页面：
+     · /list      →「全部资源」（body[data-page="list"]）
+     · /featured  →「精选资源」（body[data-page="featured"]，数据限定 featured=true）
+   两页的 HTML 骨架、工具条、卡片、分页完全一致，只是取数条件不同。
    筛选条件会同步到网址上，可以直接复制给别人。
    ============================================================ */
 
 const ListApp = {
   _loadSeq: 0,       // 列表请求序号：只认最后一次
   _detailSeq: 0,     // 详情请求序号：关闭/再点时丢弃旧响应
+  mode: 'list',      // 'list' = 全部资源；'featured' = 精选页（init 时按 body 标记确定）
   state: {
     keyword: '',
     category: 'all',
@@ -21,6 +25,10 @@ const ListApp = {
 
   /* ============ 启动 ============ */
   async init() {
+    // 哪个页面：由 HTML 的 body[data-page] 决定（软导航时 router 会先写好）
+    this.mode = document.body.dataset.page === 'featured' ? 'featured' : 'list';
+    this.state.featured = this.mode === 'featured';
+
     // 中心要登录才能进：没登录直接送去登录页
     // ⚠️ 带上 next：分享链接 /list?open=xxx 在登录后才能回到原来那条资源，而不是一落地就丢了
     if (!API.userToken) {
@@ -29,7 +37,7 @@ const ListApp = {
     }
 
     this.initTheme();
-    Layout.render('list');
+    Layout.render(this.mode);
     Layout.bindCommon();
 
     try {
@@ -196,7 +204,7 @@ const ListApp = {
 
       this.state.page = data.page;
       document.getElementById('resultCount').textContent =
-        `共 ${data.total} 个${this.state.featured ? '精选' : '资源'} · 第 ${data.page} / ${data.totalPages} 页`;
+        `共 ${data.total} 个${this.mode === 'featured' ? '精选' : '资源'} · 第 ${data.page} / ${data.totalPages} 页`;
       UI.renderPagination(data.page, data.totalPages);
       this.writeUrlToAddress();
       this.syncChips();
@@ -254,7 +262,7 @@ const ListApp = {
   /* ============ 筛选状态 ============ */
   hasFilter() {
     return !!this.state.keyword || this.state.category !== 'all'
-      || this.state.netdisk !== 'all' || this.state.featured;
+      || this.state.netdisk !== 'all';
   },
 
   resetFilters() {
@@ -262,7 +270,7 @@ const ListApp = {
     this.state.category = 'all';
     this.state.netdisk = 'all';
     this.state.sort = 'new';
-    this.state.featured = false;
+    this.state.featured = this.mode === 'featured';   // 精选页永远是精选，不会被清掉
     this.state.page = 1;
     this.syncControls();
     this.loadList();
@@ -279,7 +287,6 @@ const ListApp = {
     document.getElementById('netdiskSelect').value = this.state.netdisk;
     document.getElementById('sortSelect').value = this.state.sort;
     this.syncChips();
-    this.syncFeaturedChrome();
 
     // 视图模式（记住上次选择）
     const savedView = localStorage.getItem('view');
@@ -287,21 +294,6 @@ const ListApp = {
       this.state.view = 'list';
       document.querySelectorAll('.view-btn').forEach(b => b.classList.toggle('active', b.dataset.view === 'list'));
       document.getElementById('resourceGrid').classList.add('list-view');
-    }
-  },
-
-  /** 精选视图：页头文案 + 金色状态，和侧栏子项保持一致 */
-  syncFeaturedChrome() {
-    const featured = !!this.state.featured;
-    const page = document.querySelector('main.page');
-    if (page) page.classList.toggle('is-featured', featured);
-    const title = document.querySelector('.page-title');
-    if (title) title.textContent = featured ? '精选资源' : '全部资源';
-    const desc = document.querySelector('.page-desc');
-    if (desc) {
-      desc.textContent = featured
-        ? '站长从全部资源里挑出的高质量条目，少而精，值得优先打开'
-        : '搜索、按分类或网盘筛选，也可以用下面的排序换个角度看';
     }
   },
 
@@ -319,7 +311,8 @@ const ListApp = {
     this.state.category = params.get('category') || 'all';
     this.state.netdisk = params.get('netdisk') || 'all';
     this.state.sort = params.get('sort') || 'new';
-    this.state.featured = params.get('featured') === '1' || params.get('featured') === 'true';
+    // 「精选」是独立页面，不再走网址参数
+    this.state.featured = this.mode === 'featured';
     this.state.page = Math.max(1, Number(params.get('page')) || 1);
   },
 
@@ -329,12 +322,10 @@ const ListApp = {
     if (this.state.category !== 'all') params.set('category', this.state.category);
     if (this.state.netdisk !== 'all') params.set('netdisk', this.state.netdisk);
     if (this.state.sort !== 'new') params.set('sort', this.state.sort);
-    if (this.state.featured) params.set('featured', '1');
     if (this.state.page > 1) params.set('page', this.state.page);
     const qs = params.toString();
+    // 路径沿用当前页面：/list 还是 /featured 由页面决定，这里只改查询串
     history.replaceState(null, '', qs ? location.pathname + '?' + qs : location.pathname);
-    // 精选开关也会影响侧栏选中态，地址更新后同步一次
-    if (typeof Layout !== 'undefined' && Layout.renderSideNav) Layout.renderSideNav('list');
   },
 
   scrollTop() {
@@ -356,5 +347,7 @@ const ListApp = {
 window.ListApp = ListApp;
 window.Pages = window.Pages || {};
 window.Pages.list = ListApp;
+// 精选页复用同一套逻辑，只是取数条件是 featured=true
+window.Pages.featured = ListApp;
 
 document.addEventListener('DOMContentLoaded', () => ListApp.init());

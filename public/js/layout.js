@@ -16,13 +16,12 @@ const Layout = {
     },
     {
       key: 'list', href: '/list', label: '全部资源', group: '中心',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="3.6" width="7" height="7" rx="1.5"/><rect x="13.4" y="3.6" width="7" height="7" rx="1.5"/><rect x="3.6" y="13.4" width="7" height="7" rx="1.5"/><rect x="13.4" y="13.4" width="7" height="7" rx="1.5"/></svg>',
-      children: [
-        {
-          key: 'featured', href: '/list?featured=1', label: '精选',
-          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.8l2.5 5.1 5.6.8-4.05 3.95.96 5.58L12 16.6l-5.01 2.63.96-5.58L3.9 9.7l5.6-.8z"/></svg>'
-        }
-      ]
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="3.6" width="7" height="7" rx="1.5"/><rect x="13.4" y="3.6" width="7" height="7" rx="1.5"/><rect x="3.6" y="13.4" width="7" height="7" rx="1.5"/><rect x="13.4" y="13.4" width="7" height="7" rx="1.5"/></svg>'
+    },
+    {
+      // 精选是独立页面（/featured），不再挂在「全部资源」下面当子项
+      key: 'featured', href: '/featured', label: '精选', group: '中心',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.8l2.5 5.1 5.6.8-4.05 3.95.96 5.58L12 16.6l-5.01 2.63.96-5.58L3.9 9.7l5.6-.8z"/></svg>'
     },
     {
       // bottom: true —— 不进「中心」那一组，单独钉在侧栏最下方（层级更清楚）
@@ -56,26 +55,19 @@ const Layout = {
   renderSideNav(current) {
     const host = document.getElementById('sideNavHost');
     if (!host) return;
-    // 这个页面有左侧二级菜单（只有中心那两个页面有）——
+    // 这个页面有左侧二级菜单（只有中心那几个页面有）——
     // 给 body 打个标记，页脚对齐等样式只对这些页面生效（首页没有左栏，就不该缩进）
     document.body.classList.add('has-side-nav');
-    const featured = current === 'list' &&
-      new URLSearchParams(location.search).get('featured') === '1';
 
     const existing = host.querySelector('.side-nav');
     if (existing) {
+      // 选中态按「href 对应的导航项 key === 当前页」判断，加/减页面都不用改这里
       existing.querySelectorAll('.nav-link').forEach(a => {
-        const href = a.getAttribute('href');
-        let active = false;
-        if (href === '/list') active = current === 'list' && !featured;
-        else if (href === '/list?featured=1') active = current === 'list' && featured;
-        else if (href === '/my') active = current === 'my';
+        const item = this.NAV.find(n => n.href === a.getAttribute('href'));
+        const active = !!item && item.key === current;
         a.classList.toggle('active', active);
         if (active) a.setAttribute('aria-current', 'page');
         else a.removeAttribute('aria-current');
-      });
-      existing.querySelectorAll('.nav-group').forEach(g => {
-        g.classList.toggle('has-active-child', !!g.querySelector('.nav-child.active'));
       });
       return;
     }
@@ -83,36 +75,19 @@ const Layout = {
     const sub = this.NAV.filter(item => item.group);
     // 「我的中心」这类 bottom 项不进上面的分组，单独放在菜单最下方
     const bottom = this.NAV.filter(item => item.bottom);
+    const link = (item, sizeClass) => {
+      const active = item.key === current;
+      return `<a class="nav-link ${sizeClass || ''} ${active ? 'active' : ''}" href="${item.href}"
+        ${active ? 'aria-current="page"' : ''}>
+        <span class="nav-icon" aria-hidden="true">${item.icon}</span>
+        <span class="nav-label">${item.label}</span>
+      </a>`;
+    };
     host.innerHTML = `
     <nav class="side-nav" aria-label="中心">
       <span class="side-nav-head">中心</span>
-      ${sub.map(item => {
-        const parentActive = item.key === current && !(featured && item.children);
-        const children = (item.children || []).map(child => {
-          const active = item.key === 'list' && child.key === 'featured' && featured;
-          return `<a class="nav-link nav-child ${active ? 'active' : ''}" href="${child.href}"
-            ${active ? 'aria-current="page"' : ''}>
-            <span class="nav-icon" aria-hidden="true">${child.icon}</span>
-            <span class="nav-label">${child.label}</span>
-          </a>`;
-        }).join('');
-        return `<div class="nav-group ${children && featured ? 'has-active-child' : ''}">
-          <a class="nav-link ${parentActive ? 'active' : ''}" href="${item.href}"
-             ${parentActive ? 'aria-current="page"' : ''}>
-            <span class="nav-icon" aria-hidden="true">${item.icon}</span>
-            <span class="nav-label">${item.label}</span>
-          </a>
-          ${children ? `<div class="nav-sub">${children}</div>` : ''}
-        </div>`;
-      }).join('')}
-      ${bottom.length ? `<div class="nav-bottom">${bottom.map(item => {
-        const active = item.key === current;
-        return `<a class="nav-link ${active ? 'active' : ''}" href="${item.href}"
-          ${active ? 'aria-current="page"' : ''}>
-          <span class="nav-icon" aria-hidden="true">${item.icon}</span>
-          <span class="nav-label">${item.label}</span>
-        </a>`;
-      }).join('')}</div>` : ''}
+      ${sub.map(item => link(item)).join('')}
+      ${bottom.length ? `<div class="nav-bottom">${bottom.map(item => link(item)).join('')}</div>` : ''}
     </nav>`;
   },
 
@@ -150,7 +125,7 @@ const Layout = {
       <!-- 一级导航：首页 + 中心 -->
       <nav class="top-nav">
         <a class="top-link ${current === 'home' ? 'active' : ''}" href="/">首页</a>
-        <a class="top-link ${current === 'list' || current === 'my' ? 'active' : ''}" href="/list" id="navCenter">中心</a>
+        <a class="top-link ${current === 'list' || current === 'my' || current === 'featured' ? 'active' : ''}" href="/list" id="navCenter">中心</a>
       </nav>
 
       <!-- 搜索框：顶栏右侧「输入框 + 搜索按钮」一体式 -->

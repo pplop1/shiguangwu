@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <script>
+    // 在样式表之前决定主题：深色用户不会先看到一闪的白底
+    (function () {
+      try {
+        var t = localStorage.getItem('theme');
+        if (!t) t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <meta name="robots" content="noindex, nofollow" />
+  <title>拾光坞</title>
+  <meta name="description" content="站长精选：从全部资源里挑出的高质量条目，支持搜索、分类与网盘筛选。" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261023" />
+
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+  <link rel="stylesheet" href="/css/responsive.css" />
+</head>
+<body class="sky-bg" data-page="featured">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <noscript><div class="noscript-tip">本站导航和资源列表需要 JavaScript，请开启后刷新；也可以直接<a href="/login">登录</a>。</div></noscript>
+  <div id="topbarHost"></div>
+
+  <!-- 主体：左侧站内导航 + 右侧内容（与「全部资源」同一套骨架，只是数据限定为精选） -->
+  <div class="container site-body">
+    <aside class="site-side" id="sideNavHost"></aside>
+
+    <main class="page is-featured" id="main">
+
+    <!-- ==================== 页面标题 ==================== -->
+    <div class="page-head">
+      <h1 class="page-title">精选资源</h1>
+      <p class="page-desc">站长从全部资源里挑出的高质量条目，少而精，值得优先打开</p>
+    </div>
+
+    <!-- ==================== 工具条 ==================== -->
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <span class="result-count" id="resultCount">正在加载…</span>
+        <button class="clear-filter" id="clearFilterBtn" type="button" hidden>清除筛选</button>
+      </div>
+
+      <div class="toolbar-right">
+        <label class="select-wrap">
+          <span class="select-label">分类：</span>
+          <select id="categorySelect" title="按分类筛选" aria-label="按分类筛选"></select>
+        </label>
+        <label class="select-wrap">
+          <span class="select-label">网盘：</span>
+          <select id="netdiskSelect" title="按网盘筛选" aria-label="按网盘筛选"></select>
+        </label>
+        <label class="select-wrap">
+          <span class="select-label">排序：</span>
+          <select id="sortSelect" title="排序方式" aria-label="排序方式">
+            <option value="new">最新发布</option>
+            <option value="hot">最多浏览</option>
+            <option value="likes">最多点赞</option>
+            <option value="title">名称排序</option>
+          </select>
+        </label>
+        <div class="view-toggle" id="viewToggle">
+          <button class="view-btn active" type="button" data-view="grid" title="网格视图" aria-label="网格视图">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="3.5" y="3.5" width="7" height="7" rx="1.4" />
+              <rect x="13.5" y="3.5" width="7" height="7" rx="1.4" />
+              <rect x="3.5" y="13.5" width="7" height="7" rx="1.4" />
+              <rect x="13.5" y="13.5" width="7" height="7" rx="1.4" />
+            </svg>
+          </button>
+          <button class="view-btn" type="button" data-view="list" title="列表视图" aria-label="列表视图">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M4 6.5h16M4 12h16M4 17.5h16" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 精选资源卡片渲染到这里 -->
+    <div class="grid" id="resourceGrid"></div>
+
+    <!-- 分页渲染到这里 -->
+    <div class="pagination" id="pagination"></div>
+
+    </main>
+  </div>
+
+  <div id="footerHost"></div>
+  <div id="modalHost"></div>
+  <div id="toastHost"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/layout.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/user.js"></script>
+  <script src="/js/search.js"></script>
+  <script src="/js/list.js"></script>
+  <script src="/js/router.js"></script>
+</body>
+</html>

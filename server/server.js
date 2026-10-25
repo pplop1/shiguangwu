@@ -46,6 +46,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
  */
 const PAGES = {
   '/list': 'list.html',
+  '/featured': 'featured.html',          // 精选：独立页面（和「全部资源」同一套骨架，数据限定 featured）
   '/login': 'login.html',
   '/my': 'my.html',                      // 我的中心：账号信息 / 改密码 / 我点赞的 / 我收藏的
   [config.staffPath]: 'admin.html',      // 协助管理员入口：同一套界面、另一个地址
@@ -60,6 +61,7 @@ const PAGES = {
  */
 const LEGACY_HTML = {
   '/list.html': '/list',
+  '/featured.html': '/featured',
 };
 
 /**
@@ -1631,6 +1633,16 @@ const server = http.createServer(async (req, res) => {
         resources: stats.total,
         time: new Date().toISOString()
       }));
+    } else if (pathname === '/list' && /^(1|true)$/i.test(String(parsed.query.featured || ''))) {
+      // 「精选」已经是独立页面：老的 /list?featured=1 一律 302 过去，
+      // 其它筛选条件（分类 / 网盘 / 排序 / 关键词）原样带过去，旧分享链接不会失效。
+      const keep = new URLSearchParams();
+      Object.keys(parsed.query).forEach(k => {
+        if (k !== 'featured') keep.set(k, String(parsed.query[k]));
+      });
+      const qs = keep.toString();
+      res.writeHead(302, { Location: '/featured' + (qs ? '?' + qs : ''), 'Cache-Control': 'no-store' });
+      res.end();
     } else if (pathname === '/robots.txt') {
       // 公开页只有首页；登录/我的中心不希望被收录
       const body = 'User-agent: *\nAllow: /\nDisallow: /my\nDisallow: /login\n\n'
