@@ -263,7 +263,7 @@ if edited:
 else:
     log(False, '编辑资源时「分组」自动对上该资源的分类', '没能打开编辑弹窗')
 
-# ---------------- 前台：分组只在自己的下拉里，侧栏不再列分组 ----------------
+# ---------------- 前台：侧栏分组区块 + 工具栏分组下拉，两者都要有 ----------------
 ev("document.getElementById('formModal').classList.remove('open')"); time.sleep(0.3)
 ev("localStorage.setItem('userToken', %s)" % json.dumps(utok))
 send("Page.navigate", {"url": BASE + "/list"}); time.sleep(3.0)
@@ -278,39 +278,64 @@ side = ev("""(() => ({
   hasGroupSel: !!document.getElementById('groupSelect'),
   opts: [...document.querySelectorAll('#groupSelect option')].map(o=>o.textContent.trim())
 }))()""")
-log(side["heads"] == ['中心'], '侧栏只剩「中心」一段（分组区块已移除）', side["heads"])
-log(len(side["groups"]) == 0, '侧栏不再出现分组条目', side["groups"])
+log(side["heads"] == ['中心', '分组'], '侧栏保留「分组」这段二级菜单', side["heads"])
+log(len(side["groups"]) >= 2, '侧栏列出分组条目', side["groups"])
 log(side["active"] == ['全部资源'], '未选分组时高亮「全部资源」', side["active"])
 log(side["hasGroupSel"] is True and len(side["opts"]) >= 3,
-    '工具栏保留「分组」下拉并列出分组', side["opts"])
+    '工具栏同时保留「分组」下拉', side["opts"])
 
-# 用工具栏下拉按分组筛：侧栏仍只高亮「全部资源」，不会出现两个选中
-ev("""(() => { const s=document.getElementById('groupSelect');
-  s.value=s.options[1].value; s.dispatchEvent(new Event('change',{bubbles:true})); })()""")
-time.sleep(2.0)
+_shot = send("Page.captureScreenshot", {"format": "png"})
+if _shot.get("result", {}).get("data"):
+    open(os.path.join(SHOTS, "groups-front.png"), "wb").write(base64.b64decode(_shot["result"]["data"]))
+
+_shot = send("Page.captureScreenshot", {"format": "png"})
+if _shot.get("result", {}).get("data"):
+    open(os.path.join(SHOTS, "groups-front.png"), "wb").write(base64.b64decode(_shot["result"]["data"]))
+
+# 点侧栏的分组：只有它高亮，全部资源取消
+target_group = side["groups"][0]
+ev("""(() => { const a=[...document.querySelectorAll('.side-nav [data-group]')]
+  .find(x => x.textContent.trim()===%s); if(a) a.click(); })()""" % json.dumps(target_group))
+time.sleep(2.4)
 one = ev("""(() => ({
   active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
   url: location.pathname + location.search,
   cats: [...document.querySelectorAll('#categorySelect option')].map(o=>o.textContent.trim())
 }))()""")
-log(one["active"] == ['全部资源'], '按分组筛选后侧栏仍只高亮「全部资源」（不会双高亮）', one["active"])
+log(one["active"] == [target_group], '点侧栏分组后只有该分组高亮', one["active"])
 log('group=' in one["url"], '网址带上 group 参数', one["url"])
-log(one["cats"][:1] == ['全部分类'], '分类下拉仍是「全部分类」占位，且只列该组分类', one["cats"])
+log(one["cats"][:1] == ['全部分类'] and len(one["cats"]) >= 2,
+    '分类下拉只列该分组的分类', one["cats"])
 
-# 选回「全部分组」→ 网址去掉 group，侧栏不变
-ev("""(() => { const s=document.getElementById('groupSelect');
-  s.value='all'; s.dispatchEvent(new Event('change',{bubbles:true})); })()""")
-time.sleep(2.0)
+# 点回「全部资源」：分组取消高亮
+ev("""(() => { const a=document.querySelector('.side-nav .nav-link[href="/list"]'); if(a) a.click(); })()""")
+time.sleep(2.4)
 back2 = ev("""(() => ({
   active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
   url: location.pathname + location.search
 }))()""")
 log(back2["active"] == ['全部资源'] and 'group=' not in back2["url"],
-    '选回「全部分组」后网址不再带 group，侧栏仍是全部资源', back2)
+    '点回「全部资源」后分组取消高亮', back2)
 
-_shot = send("Page.captureScreenshot", {"format": "png"})
-if _shot.get("result", {}).get("data"):
-    open(os.path.join(SHOTS, "groups-front.png"), "wb").write(base64.b64decode(_shot["result"]["data"]))
+# 工具栏下拉选分组：同样互斥
+ev("""(() => { const s=document.getElementById('groupSelect');
+  s.value=s.options[1].value; s.dispatchEvent(new Event('change',{bubbles:true})); })()""")
+time.sleep(2.0)
+by3 = ev("""(() => ({
+  active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
+  url: location.pathname + location.search
+}))()""")
+log('group=' in by3["url"] and len(by3["active"]) == 1, '工具栏下拉筛分组后侧栏只有一个高亮', by3)
+
+# 我的中心：不该出现分组区块
+send("Page.navigate", {"url": BASE + "/my"}); time.sleep(2.6)
+my = ev("""(() => ({
+  heads: [...document.querySelectorAll('.side-nav .side-nav-head')].map(x=>x.textContent.trim()),
+  groups: document.querySelectorAll('.side-nav [data-group]').length,
+  hasGroupSel: !!document.getElementById('groupSelect')
+}))()""")
+log(my["heads"] == ['中心'] and my["groups"] == 0 and not my["hasGroupSel"],
+    '我的中心页没有分组入口（只有全部资源/精选才有）', my)
 
 # ---------------- 精选页也要有「分组」下拉，且能筛 ----------------
 send("Page.navigate", {"url": BASE + "/featured"}); time.sleep(2.8)

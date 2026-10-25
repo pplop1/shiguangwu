@@ -49,6 +49,9 @@ const ListApp = {
     }
 
     UI.setSiteInfo(this.site);
+    // 侧栏「分组」区块要等站点数据回来才知道有哪些分组（我的中心页不显示，见 layout.js 的页面判断）
+    Layout.SIDE_GROUPS = this.site.groups || [];
+    Layout.renderSideNav(this.mode);
     const siteName = this.site.siteName || '拾光坞';
     document.getElementById('siteName').textContent = siteName;
 

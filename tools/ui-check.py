@@ -823,9 +823,9 @@ log(bool(nav0) and nav0["items"] == ["全部资源", "精选", "我的中心"] a
     "共 %s 项：%s" % (len((nav0 or {}).get("items", [])), "、".join((nav0 or {}).get("items", []))))
 log(bool(nav0) and nav0["active"] == "全部资源",
     "侧栏当前页高亮正确", "高亮「%s」" % ((nav0 or {}).get("active")))
-log(bool(nav0) and nav0["heads"] == ["中心"] and len(nav0["groups"]) == 0,
-    "★ 侧栏只有「中心」一段（分组改由页面里的下拉选，不再占侧栏）",
-    "标题=%s · 侧栏分组=%s" % ((nav0 or {}).get("heads"), (nav0 or {}).get("groups")))
+log(bool(nav0) and nav0["heads"] == ["中心", "分组"] and len(nav0["groups"]) >= 1,
+    "★ 侧栏保留「分组」二级菜单（只有全部资源 / 精选页显示）",
+    "标题=%s · 分组=%s" % ((nav0 or {}).get("heads"), (nav0 or {}).get("groups")))
 
 # 精选：2026-10-26 起是独立页面 /featured（不再走 /list?featured=1）
 ev("document.querySelector('.side-nav .nav-link[href=\"/featured\"]').click()")

@@ -49,11 +49,17 @@ const Layout = {
     if (first && typeof User !== 'undefined' && User.init) User.init();
   },
 
+  /* 侧栏「分组」区块的数据（分组 → 分类 → 资源 的第一层）。
+     由 list.js 在拿到 /api/site 后塞进来；只有「全部资源 / 精选」两页会用到。 */
+  SIDE_GROUPS: [],
+
   /* ---------------- 左侧竖列：放「中心」的二级菜单 ----------------
      一级（首页 / 中心）在顶栏，二级（全部资源 / 精选）在这里，
-     「我的中心」不属于这一组，单独钉在侧栏最下方。
-     ⚠️ 分组只在「全部资源 / 精选」两页的工具栏下拉里选，侧栏不再列分组
-        （2026-10-26 按用户要求去掉，别再往这里加 [data-group] 的链接）。 */
+     再下面是「分组」这一段（点一下 = 按这个分组筛资源），
+     「我的中心」不属于这些组，单独钉在侧栏最下方。
+
+     ⚠️ 分组只属于「全部资源 / 精选」这两个页面：别的页面（比如我的中心）
+        侧栏里不该出现分组，所以下面用 onCenterPage 卡了一道。 */
   renderSideNav(current) {
     const host = document.getElementById('sideNavHost');
     if (!host) return;
@@ -61,36 +67,65 @@ const Layout = {
     // 给 body 打个标记，页脚对齐等样式只对这些页面生效（首页没有左栏，就不该缩进）
     document.body.classList.add('has-side-nav');
 
+    const onCenterPage = current === 'list' || current === 'featured';
+    const groups = onCenterPage
+      ? ((this.SIDE_GROUPS && this.SIDE_GROUPS.length)
+        ? this.SIDE_GROUPS
+        : ((typeof UI !== 'undefined' && UI.groups) || []))
+      : [];
+    const groupsKey = groups.map(g => g.id).join(',');
+    const activeGroup = onCenterPage
+      ? (new URLSearchParams(location.search).get('group') || '')
+      : '';
+    // ⚠️ 选中态互斥：「全部资源 / 精选」是页面，「分组」是筛选条件。
+    //    选了某个分组时只高亮那个分组，页面项不高亮；没选分组时页面项正常高亮。
+    const groupFilterOn = !!activeGroup;
+    const isActiveItem = item => !!item && item.key === current && !groupFilterOn;
+
     const existing = host.querySelector('.side-nav');
-    if (existing) {
-      // 选中态按「href 对应的导航项 key === 当前页」判断，加/减页面都不用改这里；
-      // 带 ?group= 时仍然是「全部资源/精选」这一页，所以照常高亮。
+    const renderedGroups = existing ? existing.querySelectorAll('[data-group]').length : -1;
+    if (existing && existing.dataset.groups === groupsKey && renderedGroups === groups.length) {
       existing.querySelectorAll('.nav-link').forEach(a => {
+        const gid = a.dataset.group;
         const item = this.NAV.find(n => n.href === a.getAttribute('href'));
-        const active = !!item && item.key === current;
+        const active = gid ? (gid === activeGroup) : isActiveItem(item);
         a.classList.toggle('active', active);
         if (active) a.setAttribute('aria-current', 'page');
         else a.removeAttribute('aria-current');
       });
       return;
     }
+    if (existing) existing.remove();      // 分组列表变了 / 换了页面 → 整体重画
 
     const sub = this.NAV.filter(item => item.group);
     // 「我的中心」这类 bottom 项不进上面的分组，单独放在菜单最下方
     const bottom = this.NAV.filter(item => item.bottom);
     const link = (item, sizeClass) => {
-      const active = item.key === current;
+      const active = isActiveItem(item);
       return `<a class="nav-link ${sizeClass || ''} ${active ? 'active' : ''}" href="${item.href}"
         ${active ? 'aria-current="page"' : ''}>
         <span class="nav-icon" aria-hidden="true">${item.icon}</span>
         <span class="nav-label">${item.label}</span>
       </a>`;
     };
+    // 分组项：图标统一用一个「盒子」，和页面区分开
+    const groupIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 7.2a1.7 1.7 0 0 1 1.7-1.7h3.3l1.7 1.9h7.7a1.7 1.7 0 0 1 1.7 1.7v7.2a1.7 1.7 0 0 1-1.7 1.7H5.3a1.7 1.7 0 0 1-1.7-1.7z"/></svg>';
 
     host.innerHTML = `
-    <nav class="side-nav" aria-label="中心">
+    <nav class="side-nav" aria-label="中心" data-groups="${groupsKey}">
       <span class="side-nav-head">中心</span>
       ${sub.map(item => link(item)).join('')}
+      ${groups.length ? `
+      <span class="side-nav-head side-nav-head-sub">分组</span>
+      ${groups.map(g => {
+        const active = g.id === activeGroup;
+        return `<a class="nav-link nav-group-link ${active ? 'active' : ''}"
+          href="/list?group=${encodeURIComponent(g.id)}" data-group="${g.id}"
+          ${active ? 'aria-current="page"' : ''}>
+          <span class="nav-icon" aria-hidden="true">${groupIcon}</span>
+          <span class="nav-label">${UI.esc(g.name)}</span>
+        </a>`;
+      }).join('')}` : ''}
       ${bottom.length ? `<div class="nav-bottom">${bottom.map(item => link(item)).join('')}</div>` : ''}
     </nav>`;
   },
