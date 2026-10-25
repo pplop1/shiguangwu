@@ -456,7 +456,7 @@ listp = ev("""(() => ({
   grid: document.querySelectorAll('#resourceGrid .card').length,
   // 分类胶囊行已按要求删除（改由工具栏的分类下拉承担），这里改为检查工具栏的四个控件
   chips: document.querySelectorAll('#categoryChips .chip').length,
-  ctrls: ['categorySelect', 'netdiskSelect', 'sortSelect'].filter(id => !!document.getElementById(id)).length,
+  ctrls: ['groupSelect', 'categorySelect', 'netdiskSelect', 'sortSelect'].filter(id => !!document.getElementById(id)).length,
   labels: [...document.querySelectorAll('.select-label')].map(e => e.textContent.trim()),
   toolbar: !!document.querySelector('.toolbar'),
   catTiles: !!document.getElementById('catTiles'),
@@ -464,9 +464,10 @@ listp = ev("""(() => ({
   title: (document.querySelector('.page-title') || {}).textContent || ''
 }))()""")
 log(bool(listp) and listp["grid"] >= 1 and listp["toolbar"] and listp["chips"] == 0
-    and listp["ctrls"] == 3 and listp["labels"] == ["分类：", "网盘：", "排序："],
-    "★ 「全部资源」页：分类胶囊行已删，工具条含分类/网盘/排序三个带标签的下拉",
-    "%s 张卡片 / %s 个分类胶囊" % ((listp or {}).get("grid"), (listp or {}).get("chips")))
+    and listp["ctrls"] == 4 and listp["labels"] == ["分组：", "分类：", "网盘：", "排序："],
+    "★ 「全部资源」页：分类胶囊行已删，工具条含分组/分类/网盘/排序四个带标签的下拉（分组在最左）",
+    "%s 张卡片 / %s 个分类胶囊 / 标签=%s" % ((listp or {}).get("grid"), (listp or {}).get("chips"),
+                                              (listp or {}).get("labels")))
 log(bool(listp) and not listp["catTiles"] and not listp["featured"],
     "「全部资源」页不含首页的精选区与分类大块")
 
@@ -489,7 +490,7 @@ ev("""(() => { const b=document.querySelector('.view-btn[data-view="grid"]'); if
 pump(4)
 
 # ==================== 我的中心 / 点赞收藏（2026-10-03 新增） ====================
-navitems = ev("""(() => [...document.querySelectorAll('.side-nav .nav-link')].map(a => a.textContent.trim()))()""")
+navitems = ev("""(() => [...document.querySelectorAll('.side-nav .nav-link:not([data-group])')].map(a => a.textContent.trim()))()""")
 log(bool(navitems) and "我的中心" in navitems and "全部资源" in navitems,
     "★ 左侧二级菜单含「全部资源 / 我的中心」", "菜单项 = %s" % navitems)
 
@@ -811,8 +812,10 @@ pump(3)
 print("\n--- 站内导航 ---")
 goto("/list")
 nav0 = ev("""(() => ({
-  items: [...document.querySelectorAll('.side-nav .nav-link')].map(a => a.textContent.trim()),
-  hrefs: [...document.querySelectorAll('.side-nav .nav-link')].map(a => a.getAttribute('href')),
+  items: [...document.querySelectorAll('.side-nav .nav-link:not([data-group])')].map(a => a.textContent.trim()),
+  hrefs: [...document.querySelectorAll('.side-nav .nav-link:not([data-group])')].map(a => a.getAttribute('href')),
+  heads: [...document.querySelectorAll('.side-nav .side-nav-head')].map(x => x.textContent.trim()),
+  groups: [...document.querySelectorAll('.side-nav [data-group]')].map(a => a.textContent.trim()),
   active: (document.querySelector('.nav-link.active .nav-label') || {}).textContent || ''
 }))()""")
 log(bool(nav0) and nav0["items"] == ["全部资源", "精选", "我的中心"] and not any("/categories" in h for h in (nav0 or {}).get("hrefs", [])),
@@ -820,6 +823,9 @@ log(bool(nav0) and nav0["items"] == ["全部资源", "精选", "我的中心"] a
     "共 %s 项：%s" % (len((nav0 or {}).get("items", [])), "、".join((nav0 or {}).get("items", []))))
 log(bool(nav0) and nav0["active"] == "全部资源",
     "侧栏当前页高亮正确", "高亮「%s」" % ((nav0 or {}).get("active")))
+log(bool(nav0) and len(nav0["heads"]) == 2 and nav0["heads"][1] == "分组" and len(nav0["groups"]) >= 1,
+    "★ 侧栏有「分组」区块（小标题与「中心」同款），列在精选下方",
+    "标题=%s · 分组=%s" % ((nav0 or {}).get("heads"), (nav0 or {}).get("groups")))
 
 # 精选：2026-10-26 起是独立页面 /featured（不再走 /list?featured=1）
 ev("document.querySelector('.side-nav .nav-link[href=\"/featured\"]').click()")

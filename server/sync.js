@@ -109,6 +109,7 @@ function stamp(file) {
 function fingerprint() {
   const files = {
     resources: 'resources.json',
+    groups: 'groups.json',
     categories: 'categories.json',
     netdisks: 'netdisks.json',
     users: 'users.json',

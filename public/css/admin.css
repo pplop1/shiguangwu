@@ -367,6 +367,18 @@ table.admin-table { width: 100%; border-collapse: collapse; min-width: 900px; }
 .icon-op:disabled:hover { background: none; color: var(--text-3); }
 .cat-tip { margin-top: 1.0667rem; font-size: 0.8333rem; line-height: 1.75; color: var(--text-3); }
 
+/* 分组管理第二层：面包屑（返回分组列表 / 当前分组名） */
+.cat-crumb {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.4rem;
+  font-size: 0.8333rem;
+  color: var(--text-3);
+}
+.cat-crumb .crumb-sep { color: var(--border-strong); }
+.cat-crumb #catGroupName { color: var(--text-2); font-weight: 600; }
+
 /* ---------------- 网盘链接（多行） ---------------- */
 .link-rows { display: flex; flex-direction: column; gap: 0.5333rem; }
 .link-rows-head,

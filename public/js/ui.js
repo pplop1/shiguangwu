@@ -23,6 +23,7 @@ const UI = {
   /** 保存站点配置（分类、网盘） */
   setSiteInfo(site) {
     this.categories = site.categories || [];
+    this.groups = site.groups || [];          // 分组（分类的上一层）
     this.netdisks = site.netdisks || [];
     this.avatars = site.avatars || [];
     this.siteName = site.siteName || '拾光坞';
@@ -307,11 +308,28 @@ const UI = {
   },
 
   /** 分类筛选下拉框（与顶部的分类胶囊是同一份数据，互为同步） */
-  renderCategoryOptions(active = 'all') {
+  /** 分组筛选下拉框 */
+  renderGroupOptions(active = 'all') {
+    const box = document.getElementById('groupSelect');
+    if (!box) return;
+    box.innerHTML = '<option value="all">全部分组</option>' +
+      this.groups.map(g =>
+        `<option value="${this.esc(g.id)}" ${active === g.id ? 'selected' : ''}>${this.esc(g.name)}</option>`
+      ).join('');
+  },
+
+  /**
+   * 分类筛选下拉框
+   * @param {string} groupId 当前选中的分组（'all' = 不限）；给了就只列这个组下的分类
+   */
+  renderCategoryOptions(active = 'all', groupId = 'all') {
     const box = document.getElementById('categorySelect');
     if (!box) return;
+    const cats = (groupId && groupId !== 'all')
+      ? this.categories.filter(c => c.groupId === groupId)
+      : this.categories;
     box.innerHTML = '<option value="all">全部分类</option>' +
-      this.categories.map(cat =>
+      cats.map(cat =>
         `<option value="${this.esc(cat.id)}" ${active === cat.id ? 'selected' : ''}>${this.esc(cat.name)}</option>`
       ).join('');
   },

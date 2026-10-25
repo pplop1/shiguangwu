@@ -277,6 +277,13 @@ function query(q = {}) {
     list = list.filter(item => (item.links || []).some(l => l.netdisk === q.netdisk));
   }
 
+  // 3.5) 分组筛选：调用方先按「分组 → 分类」算好分类 id 列表再传进来
+  //      （数据层不直接依赖 categories.js，避免循环 require）
+  if (Array.isArray(q.categoryIds)) {
+    const ids = new Set(q.categoryIds);
+    list = list.filter(item => ids.has(item.category));
+  }
+
   // 4) 只看精选
   if (String(q.featured) === 'true') {
     list = list.filter(item => item.featured);

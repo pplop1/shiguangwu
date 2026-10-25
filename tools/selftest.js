@@ -280,6 +280,56 @@ async function uploadReq(buf, filename, token) {
     r = await req('GET', '/api/categories');
     log(!r.json.data.some(c => c.id === catId), '删除后分类列表里不再有它');
 
+    /* ---------- 分组（分类的上一层：分组 → 分类 → 资源） ---------- */
+    r = await req('GET', '/api/groups');
+    const defaultGroup = (r.json?.data || []).find(g => g.id === 'general');
+    log(r.status === 200 && !!defaultGroup, 'GET /api/groups 有兜底的「通用分组」',
+      `${(r.json?.data || []).length} 个分组 · 默认组 ${defaultGroup?.categoryCount} 个分类`);
+    log(!!defaultGroup && (r.json?.data || []).every(g =>
+      typeof g.categoryCount === 'number' && typeof g.resourceCount === 'number'),
+      '分组列表带「分类数 / 资源数」');
+
+    r = await req('POST', '/api/groups', { name: '自测分组' });
+    log(r.status === 401, '未登录不能新增分组', 'HTTP ' + r.status);
+
+    r = await req('POST', '/api/groups', { name: '自测分组', color: '#0ea5e9' }, TOKEN);
+    const groupId = (r.json?.data || []).find(g => g.name === '自测分组')?.id;
+    log(r.status === 200 && !!groupId, '新增分组', 'id=' + groupId);
+
+    r = await req('POST', '/api/groups', { name: '自测分组' }, TOKEN);
+    log(r.status === 400, '重名分组被拒绝', r.json?.message);
+
+    r = await req('POST', '/api/categories', { name: '自测分组分类', groupId }, TOKEN);
+    const gcatId = r.json?.data?.id;
+    log(r.status === 200 && r.json.data.groupId === groupId, '分类可以指定所属分组',
+      `${r.json?.data?.name} → ${r.json?.data?.groupId}`);
+
+    r = await req('POST', '/api/categories', { name: '自测孤儿分类', groupId: 'no-such-group' }, TOKEN);
+    log(r.status === 400, '分类不能挂到不存在的分组', r.json?.message);
+
+    r = await req('DELETE', '/api/groups/' + groupId, null, TOKEN);
+    log(r.status === 400 && /分类/.test(r.json?.message || ''), '分组下还有分类时不允许删除', r.json?.message);
+
+    r = await req('POST', '/api/resources', {
+      title: '【自测】分组下的资源', category: gcatId, link: 'https://example.com/g', netdisk: '百度网盘'
+    }, TOKEN);
+    const gResId = r.json?.data?.id;
+    r = await req('GET', '/api/resources?group=' + groupId);
+    log(r.status === 200 && r.json.data.total === 1, '按分组能筛出该组分类下的资源',
+      `命中 ${r.json?.data?.total} 条`);
+    r = await req('GET', '/api/resources?group=general');
+    log(r.status === 200 && !(r.json?.data?.list || []).some(x => x.id === gResId),
+      '默认分组筛不到别的组的资源', `命中 ${r.json?.data?.total} 条`);
+
+    await req('DELETE', '/api/resources/' + gResId, null, TOKEN);
+    r = await req('DELETE', '/api/categories/' + gcatId, null, TOKEN);
+    log(r.status === 200, '删除分组内的分类');
+    r = await req('DELETE', '/api/groups/' + groupId, null, TOKEN);
+    log(r.status === 200, '清空后可以删除分组');
+
+    r = await req('DELETE', '/api/groups/general', null, TOKEN);
+    log(r.status === 400 && /兜底/.test(r.json?.message || ''), '兜底分组不允许删除', r.json?.message);
+
     /* ---------- 图片上传 ---------- */
     r = await req('GET', '/api/covers');
     log(r.status === 200 && r.json.data.length >= 20, 'GET /api/covers 内置封面列表', `${r.json?.data?.length} 张`);

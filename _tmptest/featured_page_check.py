@@ -124,7 +124,7 @@ st = ev("""(() => ({
   toolbar: !!document.querySelector('#categorySelect') && !!document.querySelector('#netdiskSelect') && !!document.querySelector('#sortSelect'),
   pager: !!document.getElementById('pagination'),
   isFeaturedMain: (document.querySelector('main.page') || {}).className || '',
-  sidebar: [...document.querySelectorAll('.side-nav .nav-link')].map(a => a.textContent.trim())
+  sidebar: [...document.querySelectorAll('.side-nav .nav-link:not([data-group])')].map(a => a.textContent.trim())
 }))()""")
 log(st["url"] == "/featured" and st["bodyPage"] == "featured", "直接整页打开 /featured，页面模式正确",
     "URL=%s · data-page=%s" % (st["url"], st["bodyPage"]))
@@ -136,7 +136,7 @@ log(st["cards"] == min(api_featured["total"], api_featured["pageSize"]) and st["
     "卡片数 = 接口返回的精选条数", "页面 %s / 接口 %s" % (st["cards"], api_featured["total"]))
 log("精选" in st["count"], "计数文案是「N 个精选」", st["count"])
 log("is-featured" in st["isFeaturedMain"], "main 带 is-featured（金色页头）", st["isFeaturedMain"])
-log(st["sidebar"] == ["全部资源", "精选", "我的中心"], "侧栏仍是三项，精选与全部资源平级", st["sidebar"])
+log(st["sidebar"] == ["全部资源", "精选", "我的中心"], "侧栏一级仍是一样三项，精选与全部资源平级（分组是另一段）", st["sidebar"])
 
 shot = send("Page.captureScreenshot", {"format": "png"})
 if shot.get("result", {}).get("data"):

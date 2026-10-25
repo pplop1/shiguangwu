@@ -30,6 +30,8 @@ const My = {
       return;
     }
     UI.setSiteInfo(this.site);
+    Layout.SIDE_GROUPS = this.site.groups || [];
+    Layout.renderSideNav('my');
     const siteName = this.site.siteName || '拾光坞';
     document.getElementById('siteName').textContent = siteName;
     this.pageSize = this.site.pageSize || 15;

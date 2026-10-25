@@ -156,7 +156,7 @@
                     <path d="M12 11.4v4M10 13.4h4" />
                   </svg>
                 </span>
-                <span class="tab-label">管理分类</span>
+                <span class="tab-label">分组管理</span>
               </button>
                 <button class="page-tab rail-sub" type="button" data-page="netdisks">
                 <span class="tab-icon" aria-hidden="true">
@@ -673,27 +673,60 @@
             </div>
           </section>
 
-          <!-- ===== 页面四：分类管理（和公告一样是个分页，不是弹窗） ===== -->
+          <!-- ===== 页面四：分组管理 =====
+               两级结构：第一层是分组列表，点「进入」才看得到该分组下的分类 -->
           <section class="admin-page" id="pageCategories" hidden>
-            <div class="admin-head">
-              <h2 class="admin-title">分类管理</h2>
-              <p class="admin-desc">增删改会立刻同步到前台筛选栏；改「序号」即可调整顺序，数字越小越靠前</p>
+
+            <!-- 第一层：分组列表 -->
+            <div id="groupView">
+              <div class="admin-head">
+                <h2 class="admin-title">分组管理</h2>
+                <p class="admin-desc">分组是分类的上一层：先建分组（例如「游戏区域」），再点「进入」到分组里添加分类；前台左侧菜单与筛选栏都按这个层级显示</p>
+              </div>
+
+              <div class="cat-card">
+                <form class="cat-add" id="groupForm">
+                  <input class="input" id="groupName" placeholder="新分组名称，例如：游戏区域" maxlength="12" />
+                  <input class="color-input" type="color" id="groupColor" value="#2563eb" title="选一个分组颜色" />
+                  <button class="btn btn-primary" type="submit">添加分组</button>
+                </form>
+
+                <ul class="cat-list" id="groupList"></ul>
+              </div>
+
+              <p class="cat-tip">
+                分组下面还有分类时不允许删除，要先把分类删掉或挪到别的分组。
+                「通用分组」是兜底分组，历史分类默认都在这里，不能删除但可以改名。
+              </p>
             </div>
 
-            <div class="cat-card">
-              <form class="cat-add" id="catForm">
-                <input class="input" id="catName" placeholder="新分类名称，例如：动漫资源" maxlength="12" />
-                <input class="color-input" type="color" id="catColor" value="#2563eb" title="选一个分类颜色" />
-                <button class="btn btn-primary" type="submit">添加分类</button>
-              </form>
+            <!-- 第二层：某个分组里的分类 -->
+            <div id="catView" hidden>
+              <div class="admin-head">
+                <p class="cat-crumb">
+                  <button class="link-btn" type="button" id="backToGroups">← 返回分组列表</button>
+                  <span class="crumb-sep">/</span>
+                  <span id="catGroupName">分组</span>
+                </p>
+                <h2 class="admin-title" id="catViewTitle">分类管理</h2>
+                <p class="admin-desc">这里只显示当前分组下的分类；改「序号」即可调整顺序，数字越小越靠前</p>
+              </div>
 
-              <ul class="cat-list" id="catList"></ul>
+              <div class="cat-card">
+                <form class="cat-add" id="catForm">
+                  <input class="input" id="catName" placeholder="新分类名称，例如：我的世界" maxlength="12" />
+                  <input class="color-input" type="color" id="catColor" value="#2563eb" title="选一个分类颜色" />
+                  <button class="btn btn-primary" type="submit">添加分类</button>
+                </form>
+
+                <ul class="cat-list" id="catList"></ul>
+              </div>
+
+              <p class="cat-tip">
+                小提示：分类下面还有资源时不允许删除，先把资源改到别的分类即可。
+                分类标识（英文 id）建好后一般不用改，前台分享链接会用到它。
+              </p>
             </div>
-
-            <p class="cat-tip">
-              小提示：分类下面还有资源时不允许删除，先把资源改到别的分类即可。
-              分类标识（英文 id）建好后一般不用改，前台分享链接会用到它。
-            </p>
           </section>
 
           <section class="admin-page" id="pageNetdisks" hidden>

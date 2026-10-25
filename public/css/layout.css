@@ -127,6 +127,12 @@
   letter-spacing: 0.3px;
   color: var(--text-3);
 }
+/* 第二个小标题（分组）：和上面的「中心」同一套字，只是加一条分隔线区分层级 */
+.side-nav-head-sub {
+  margin-top: 0.5rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--border);
+}
 .nav-link {
   position: relative;    /* 给选中态的指示条做定位基准 */
   display: flex;

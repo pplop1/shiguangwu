@@ -182,17 +182,45 @@ const API = {
 
   /* -------------------- 分类管理 -------------------- */
 
+  /* ---------------- 分组（分类的上一层：分组 → 分类） ---------------- */
+  /** 分组列表（带每个分组下的分类数与资源数） */
+  getGroups() {
+    return this.request('/groups');
+  },
+
+  /** 新增分组：{ name, color?, id? } */
+  createGroup(data) {
+    return this.request('/groups', { method: 'POST', body: data, admin: true });
+  },
+
+  /** 修改分组：{ name?, color?, order?, rev? } */
+  updateGroup(id, data) {
+    return this.request('/groups/' + id, { method: 'PUT', body: data, admin: true });
+  },
+
+  /** 删除分组（组里还有分类时会被拒绝） */
+  deleteGroup(id, rev) {
+    return this.request('/groups/' + id, { method: 'DELETE', params: rev ? { rev } : undefined, admin: true });
+  },
+
+  /** 分组排序：direction = 'up' | 'down' */
+  moveGroup(id, direction) {
+    return this.request('/groups/' + id + '/move', {
+      method: 'POST', body: { direction }, admin: true
+    });
+  },
+
   /** 分类列表（带每个分类下的资源数量） */
   getCategories() {
     return this.request('/categories');
   },
 
-  /** 新增分类：{ name, color, id? }   id 留空会自动生成 */
+  /** 新增分类：{ name, color, groupId?, id? }   id 留空会自动生成 */
   createCategory(data) {
     return this.request('/categories', { method: 'POST', body: data, admin: true });
   },
 
-  /** 修改分类：{ name?, color? } */
+  /** 修改分类：{ name?, color?, groupId?, order?, rev? } */
   updateCategory(id, data) {
     return this.request('/categories/' + id, { method: 'PUT', body: data, admin: true });
   },

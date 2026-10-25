@@ -17,6 +17,7 @@ const config = require('./config');
 const db = require('./db');
 const marks = require('./marks');   // 用户点赞 / 收藏（每个账号对每条资源只记一次）
 const categories = require('./categories');
+const groups = require('./groups');   // 分组：分类的上层（分组 → 分类 → 资源）
 const netdisks = require('./netdisks');
 const announcements = require('./announcements');
 const users = require('./users');
@@ -524,6 +525,23 @@ function sendCompressed(req, res, data, headers) {
  * @param {string} filePath 磁盘上的绝对路径
  * @param {boolean} allowFallback 找不到时是否返回一个 HTML 版的 404 页
  */
+/** 分组列表 + 统计（分类数 / 资源数），后台和前台侧栏都用这一份 */
+function groupsWithCounts() {
+  const catCount = categories.countsByGroup();
+  const groupOf = {};
+  categories.readAll().forEach(c => { groupOf[c.id] = c.groupId; });
+  const resCount = {};
+  db.readAll().forEach(r => {
+    const gid = groupOf[r.category];
+    if (gid) resCount[gid] = (resCount[gid] || 0) + 1;
+  });
+  return groups.readAll().map(g => ({
+    ...g,
+    categoryCount: catCount[g.id] || 0,
+    resourceCount: resCount[g.id] || 0
+  }));
+}
+
 /** 站点名称 / 标签页标题 / 图标：设置优先，空则回退 config 与默认 favicon */
 function siteMeta() {
   const pub = settings.publicRead();
@@ -1034,6 +1052,7 @@ async function handleApi(req, res, pathname, query) {
         // 只回自定义图标；没传时前端保持原来的线性品牌图标，favicon 仍由服务端注入默认值
         siteIcon: pub.siteIcon || '',
         categories: categories.withCounts(),
+        groups: groupsWithCounts(),        // 来自 data/groups.json（分组的上一级：分组 → 分类）
         netdisks: netdisks.withCounts(),  // 来自 data/netdisks.json（后台可改，带每个网盘的资源数）
         pageSize: config.pageSize,
         stats: db.stats(),
@@ -1046,6 +1065,58 @@ async function handleApi(req, res, pathname, query) {
   /* ---------- 统计 ---------- */
   if (pathname === '/api/stats' && method === 'GET') {
     return sendJson(res, 200, { ok: true, data: db.stats() });
+  }
+
+  /* ---------- 分组（分组 → 分类 的两级结构的上一层） ---------- */
+  if (pathname === '/api/groups' && method === 'GET') {
+    return sendJson(res, 200, { ok: true, data: groupsWithCounts() });
+  }
+
+  if (pathname === '/api/groups' && method === 'POST') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const item = groups.create(body);
+    logAction(req, '添加分组', { type: '分组', id: item.id, name: item.name },
+      null, { name: item.name, color: item.color, order: item.order });
+    return sendJson(res, 200, { ok: true, data: groupsWithCounts(), message: '分组「' + item.name + '」已添加' });
+  }
+
+  const groupMoveMatch = pathname.match(/^\/api\/groups\/([^/]+)\/move$/);
+  if (groupMoveMatch && method === 'POST') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const target = groups.get(groupMoveMatch[1]);
+    const list = groups.move(groupMoveMatch[1], body.direction);
+    if (list === null) return sendJson(res, 404, { ok: false, message: '分组不存在' });
+    logAction(req, '调整分组顺序', { type: '分组', id: groupMoveMatch[1], name: (target || {}).name },
+      null, { direction: body.direction });
+    return sendJson(res, 200, { ok: true, data: groupsWithCounts() });
+  }
+
+  const groupMatch = pathname.match(/^\/api\/groups\/([^/]+)$/);
+  if (groupMatch) {
+    const id = groupMatch[1];
+    if (method === 'PUT') {
+      if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+      const body = await readBody(req);
+      const before = groups.get(id);
+      const item = groups.update(id, body);
+      if (!item) return sendJson(res, 404, { ok: false, message: '分组不存在' });
+      logAction(req, '修改分组', { type: '分组', id, name: item.name },
+        before ? { name: before.name, color: before.color, order: before.order } : null,
+        { name: item.name, color: item.color, order: item.order });
+      return sendJson(res, 200, { ok: true, data: groupsWithCounts(), message: '分组已保存' });
+    }
+    if (method === 'DELETE') {
+      if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+      const target = groups.get(id);
+      const catCount = categories.countsByGroup()[id] || 0;
+      const done = groups.remove(id, query.rev, catCount);
+      if (!done) return sendJson(res, 404, { ok: false, message: '分组不存在' });
+      logAction(req, '删除分组', { type: '分组', id, name: (target || {}).name },
+        target ? { name: target.name } : null, null);
+      return sendJson(res, 200, { ok: true, data: groupsWithCounts(), message: '分组已删除' });
+    }
   }
 
   /* ---------- 分类 ---------- */
@@ -1275,10 +1346,19 @@ async function handleApi(req, res, pathname, query) {
     if (!canReadResources(req)) {
       return sendJson(res, 401, { ok: false, message: '请先登录后再浏览资源' });
     }
+    // 分组筛选：先按「分组 → 分类」算出这个组下所有分类 id，再交给数据层过滤
+    let categoryIds;
+    if (query.group && query.group !== 'all') {
+      categoryIds = categories.readAll()
+        .filter(c => c.groupId === query.group)
+        .map(c => c.id);
+    }
     const result = db.query({
       keyword: query.keyword,
       category: query.category,
       netdisk: query.netdisk,
+      group: query.group,
+      categoryIds,
       sort: query.sort,
       page: query.page,
       pageSize: query.pageSize,

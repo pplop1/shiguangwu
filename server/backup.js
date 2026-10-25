@@ -82,6 +82,7 @@ const DATA_DIR = process.env.DATA_DIR
 // 参与备份的数据文件（顺序就是导出文件里的字段顺序）
 const FILES = {
   resources:     { file: 'resources.json',     type: 'array',  label: '资源' },
+  groups:        { file: 'groups.json',        type: 'array',  label: '分组' },
   categories:    { file: 'categories.json',    type: 'array',  label: '分类' },
   netdisks:      { file: 'netdisks.json',      type: 'array',  label: '网盘类型' },
   users:         { file: 'users.json',         type: 'array',  label: '用户' },
@@ -203,6 +204,7 @@ function validate(bundle) {
   };
   checkList('users', ['id', 'username', 'password']);
   checkList('admins', ['id', 'username', 'password']);
+  checkList('groups', ['id', 'name']);
   checkList('categories', ['id', 'name']);
   checkList('netdisks', ['name']);
   checkList('announcements', ['id', 'title']);

@@ -2,7 +2,10 @@
  * ============================================================
  *  分类数据层  server/categories.js
  *  分类存在 data/categories.json，第一次运行会拿 config.js 里的默认分类做初始化
- *  之后在后台「分类管理」里增删改排序，改的都是这个文件
+ *  之后在后台「分组管理 → 进入某个分组」里增删改排序，改的都是这个文件
+ *
+ *  ⚠️ 层级：分组 → 分类 → 资源。每个分类用 groupId 指向自己的分组；
+ *     老数据没有 groupId 时自动归到 groups.DEFAULT_ID（通用分组），不会丢分类。
  * ============================================================
  */
 
@@ -10,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const config = require('./config');
 const db = require('./db');
+const groups = require('./groups');
 const sync = require('./sync');
 
 // 数据文件位置（可用 DATA_DIR 环境变量改成临时目录，自测脚本会这么用）
@@ -51,10 +55,17 @@ function readAll() {
   // ⚠️ 每个分类都有一个「排序序号」order：
   //    老数据没有这个字段时，按原来的数组顺序自动补上（10、20、30…）；
   //    返回时**按 order 从小到大排** —— 前台的分类胶囊、分类页、后台都跟着这个顺序走。
+  // ⚠️ 同时补齐 groupId：老分类没有归属时落到「通用分组」，
+  //    分组被删掉后残留的 groupId 也在这里被纠正，保证不会出现“无主分类”。
   let changed = false;
+  const groupIds = new Set(groups.readAll().map(g => g.id));
   list.forEach((c, i) => {
     if (typeof c.order !== 'number' || Number.isNaN(c.order)) {
       c.order = (i + 1) * 10;
+      changed = true;
+    }
+    if (!c.groupId || !groupIds.has(c.groupId)) {
+      c.groupId = groups.DEFAULT_ID;
       changed = true;
     }
   });
@@ -92,8 +103,19 @@ function pickColor(list) {
   return free || COLORS[list.length % COLORS.length];
 }
 
-/** 生成 / 校验分类标识（id） */
-function makeId(input, list) {
+/**
+ * 校验「这个分类属于哪个分组」
+ * - 不传：新增时落到默认分组（老调用方不用改）
+ * - 传了但不存在：直接报错，别让分类挂到一个已经不存在的分组上
+ */
+function resolveGroup(id) {
+  const raw = String(id == null ? '' : id).trim();
+  if (!raw) return groups.DEFAULT_ID;
+  if (!groups.has(raw)) throw badRequest('这个分组不存在（可能刚被删掉），请刷新后重试');
+  return raw;
+}
+
+/** 生成 / 校验分类标识（id） */function makeId(input, list) {
   const raw = String(input || '').trim().toLowerCase();
   if (raw) {
     if (!/^[a-z0-9][a-z0-9_-]{0,29}$/.test(raw)) {
@@ -119,6 +141,7 @@ function create(input = {}) {
   const item = {
     id: makeId(input.id, list),
     name,
+    groupId: resolveGroup(input.groupId),
     color: /^#[0-9a-fA-F]{6}$/.test(String(input.color || '')) ? input.color : pickColor(list),
     // 排序序号：不填就自动排在最后（上一个的序号 + 10）
     order: (input.order !== undefined && input.order !== '' && Number.isFinite(Number(input.order)))
@@ -145,6 +168,8 @@ function update(id, input = {}) {
     list[index].name = name;
   }
   if (/^#[0-9a-fA-F]{6}$/.test(String(input.color || ''))) list[index].color = input.color;
+  // 换分组：分组必须真实存在
+  if (input.groupId !== undefined) list[index].groupId = resolveGroup(input.groupId);
   // 排序序号：数字越小越靠前
   if (input.order !== undefined && input.order !== '') {
     const n = Number(input.order);
@@ -173,23 +198,30 @@ function remove(id, rev) {
   return true;
 }
 
-/** 上移 / 下移分类：就是把两个分类的排序序号对调 */
+/**
+ * 上移 / 下移分类：就是把两个分类的排序序号对调
+ * ⚠️ 只在「同一个分组内部」对调 —— 否则会把别的分组的分类卷进来，
+ *    表现为「在 A 组点下移，B 组的分类顺序也变了」。
+ */
 function move(id, direction) {
   const list = readAll();                        // 已经按 order 排好
-  const index = list.findIndex(c => c.id === id);
-  if (index === -1) return null;
+  const current = list.find(c => c.id === id);
+  if (!current) return null;
 
+  const siblings = list.filter(c => c.groupId === current.groupId);
+  const index = siblings.findIndex(c => c.id === id);
   const target = direction === 'up' ? index - 1 : index + 1;
-  if (target < 0 || target >= list.length) return list;   // 已经在最前 / 最后，不用动
+  if (target < 0 || target >= siblings.length) return list;   // 已经是组内第一个 / 最后一个
 
-  // 万一两个序号填成一样的，先给它俩拉开，保证对调一定有效
-  if (list[index].order === list[target].order) {
-    list[target].order = list[index].order + (direction === 'up' ? -1 : 1);
+  const other = siblings[target];
+  // 万一两个序号填成一样的，先拉开，保证对调一定有效
+  if (current.order === other.order) {
+    current.order = other.order + (direction === 'up' ? -1 : 1);
   }
-  const tmp = list[index].order;
-  list[index].order = list[target].order;
-  list[target].order = tmp;
-  sync.bump(list[index]); sync.bump(list[target]);   // 两个都算被改过
+  const tmp = current.order;
+  current.order = other.order;
+  other.order = tmp;
+  sync.bump(current); sync.bump(other);         // 两个都算被改过
   writeAll(list);
   return readAll();
 }
@@ -203,4 +235,11 @@ function withCounts() {
   return readAll().map(c => ({ ...c, count: counts[c.id] || 0 }));
 }
 
-module.exports = { readAll, withCounts, get, create, update, remove, move, COLORS };
+/** 每个分组下有多少个分类：{ groupId: n }（分组列表要显示） */
+function countsByGroup() {
+  const out = {};
+  readAll().forEach(c => { out[c.groupId] = (out[c.groupId] || 0) + 1; });
+  return out;
+}
+
+module.exports = { readAll, withCounts, countsByGroup, get, create, update, remove, move, COLORS };

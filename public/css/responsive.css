@@ -5,8 +5,8 @@
 
 /* 窄屏：左侧导航收成横向一条（与 layout.css 的 >=900px 悬浮侧栏正好互补） */
 @media (max-width: 899px) {
-  .site-side { position: static; }
-  .side-nav { flex-direction: row; align-items: center; overflow-x: auto; padding: 0.4rem; }
+  .site-side { position: static; min-width: 0; }
+  .side-nav { flex-direction: row; align-items: center; overflow-x: auto; padding: 0.4rem; min-width: 0; }
   .side-nav-head { display: none; }
   .nav-link { width: auto; white-space: nowrap; padding: 0.4667rem 0.8rem; }
   /* 横排时「我的中心」直接并进这一行，不再占一行、也不再需要分隔线 */
@@ -18,8 +18,10 @@
   /* 资源网格：一行 4 张 */
   .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.0667rem; }
   .grid.list-view .card-cover { width: 13.3333rem; }
-  /* 左侧导航在中小屏变成横向一条，内容占满整行 */
-  .site-body { grid-template-columns: 1fr; gap: 1.3333rem; }
+  /* 左侧导航在中小屏变成横向一条，内容占满整行
+     ⚠️ 必须 minmax(0,1fr)：分组一多，横向导航的 min-content 会把单列网格撑宽，
+        表现为整页左右能拖动（卡片右边被切掉）。 */
+  .site-body { grid-template-columns: minmax(0, 1fr); gap: 1.3333rem; }
 }
 
 /* 小平板 / 大屏手机：搜索框自动占满剩余宽度 */
@@ -155,11 +157,12 @@
   .grid { grid-template-columns: 1fr; }
 }
 
-/* 手机筛选工具条：三个下拉等宽一行，避免被标签挤成「…」 */
+/* 手机筛选工具条：下拉等宽排列，避免被标签挤成「…」
+   （2026-10-26 加了「分组」下拉后是 4 个，排 2×2 比硬塞一行更好按） */
 @media (max-width: 640px) {
   .toolbar-right {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.5rem;
     width: 100%;
   }

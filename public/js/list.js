@@ -13,6 +13,7 @@ const ListApp = {
   mode: 'list',      // 'list' = 全部资源；'featured' = 精选页（init 时按 body 标记确定）
   state: {
     keyword: '',
+    group: 'all',      // 分组筛选（分类的上一层）
     category: 'all',
     netdisk: 'all',
     sort: 'new',
@@ -48,6 +49,9 @@ const ListApp = {
     }
 
     UI.setSiteInfo(this.site);
+    // 侧栏「分组」区块要等站点数据回来才知道有哪些分组
+    Layout.SIDE_GROUPS = this.site.groups || [];
+    Layout.renderSideNav(this.mode);
     const siteName = this.site.siteName || '拾光坞';
     document.getElementById('siteName').textContent = siteName;
 
@@ -59,8 +63,9 @@ const ListApp = {
     // 支持用网址分享筛选条件，如 /list?category=movie&keyword=4K
     this.readUrlFromAddress();
 
+    UI.renderGroupOptions(this.state.group);
+    UI.renderCategoryOptions(this.state.category, this.state.group);
     UI.renderNetdiskOptions(this.state.netdisk);
-    UI.renderCategoryOptions(this.state.category);
 
     Search.init();
     this.bindEvents();
@@ -84,6 +89,21 @@ const ListApp = {
   /* ============ 事件绑定 ============ */
   bindEvents() {
     // 分类胶囊
+
+    // 分组筛选：换了分组之后，分类下拉只列这个组下的分类
+    document.getElementById('groupSelect').addEventListener('change', e => {
+      this.state.group = e.target.value || 'all';
+      const cats = this.state.group === 'all'
+        ? (this.site.categories || [])
+        : (this.site.categories || []).filter(c => c.groupId === this.state.group);
+      // 原来选的分类不在新分组里 → 自动退回「全部分类」，避免出现"空结果"的假故障
+      if (this.state.category !== 'all' && !cats.some(c => c.id === this.state.category)) {
+        this.state.category = 'all';
+      }
+      this.state.page = 1;
+      UI.renderCategoryOptions(this.state.category, this.state.group);
+      this.loadList();
+    });
 
     // 分类筛选下拉：与顶部胶囊是同一个筛选条件，改哪个另一边都会跟着变
     document.getElementById('categorySelect').addEventListener('change', e => {
@@ -186,6 +206,7 @@ const ListApp = {
     try {
       const data = await API.getResources({
         keyword: this.state.keyword,
+        group: this.state.group === 'all' ? undefined : this.state.group,
         category: this.state.category,
         netdisk: this.state.netdisk,
         sort: this.state.sort,
@@ -261,17 +282,20 @@ const ListApp = {
 
   /* ============ 筛选状态 ============ */
   hasFilter() {
-    return !!this.state.keyword || this.state.category !== 'all'
-      || this.state.netdisk !== 'all';
+    return !!this.state.keyword || this.state.group !== 'all'
+      || this.state.category !== 'all' || this.state.netdisk !== 'all';
   },
 
   resetFilters() {
     this.state.keyword = '';
+    this.state.group = 'all';
     this.state.category = 'all';
     this.state.netdisk = 'all';
     this.state.sort = 'new';
     this.state.featured = this.mode === 'featured';   // 精选页永远是精选，不会被清掉
     this.state.page = 1;
+    UI.renderGroupOptions('all');
+    UI.renderCategoryOptions('all', 'all');
     this.syncControls();
     this.loadList();
   },
@@ -299,6 +323,8 @@ const ListApp = {
 
   /** 分类条件现在只有工具栏那一个下拉，这里把它的选中值刷成当前状态即可 */
   syncChips() {
+    const gsel = document.getElementById('groupSelect');
+    if (gsel) gsel.value = this.state.group;
     const sel = document.getElementById('categorySelect');
     if (sel) sel.value = this.state.category;
   },
@@ -308,6 +334,7 @@ const ListApp = {
     const params = new URLSearchParams(location.search);
     // 软导航时状态会保留，所以这里必须按 URL 全量重置，不能只在有值时覆盖
     this.state.keyword = params.get('keyword') || '';
+    this.state.group = params.get('group') || 'all';
     this.state.category = params.get('category') || 'all';
     this.state.netdisk = params.get('netdisk') || 'all';
     this.state.sort = params.get('sort') || 'new';
@@ -319,6 +346,7 @@ const ListApp = {
   writeUrlToAddress() {
     const params = new URLSearchParams();
     if (this.state.keyword) params.set('keyword', this.state.keyword);
+    if (this.state.group !== 'all') params.set('group', this.state.group);
     if (this.state.category !== 'all') params.set('category', this.state.category);
     if (this.state.netdisk !== 'all') params.set('netdisk', this.state.netdisk);
     if (this.state.sort !== 'new') params.set('sort', this.state.sort);
@@ -326,6 +354,8 @@ const ListApp = {
     const qs = params.toString();
     // 路径沿用当前页面：/list 还是 /featured 由页面决定，这里只改查询串
     history.replaceState(null, '', qs ? location.pathname + '?' + qs : location.pathname);
+    // 侧栏里的分组入口要跟着高亮（?group=xxx）
+    if (typeof Layout !== 'undefined' && Layout.renderSideNav) Layout.renderSideNav(this.mode);
   },
 
   scrollTop() {
