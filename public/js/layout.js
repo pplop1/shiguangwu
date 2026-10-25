@@ -62,19 +62,29 @@ const Layout = {
     // 给 body 打个标记，页脚对齐等样式只对这些页面生效（首页没有左栏，就不该缩进）
     document.body.classList.add('has-side-nav');
 
-    const groups = this.SIDE_GROUPS || [];
+    // 分组数据由页面拿到 /api/site 后塞进 SIDE_GROUPS；万一某页忘了塞，就退回 UI.groups
+    const groups = (this.SIDE_GROUPS && this.SIDE_GROUPS.length)
+      ? this.SIDE_GROUPS
+      : ((typeof UI !== 'undefined' && UI.groups) || []);
     const groupsKey = groups.map(g => g.id).join(',');
     const activeGroup = new URLSearchParams(location.search).get('group') || '';
+    // ⚠️ 选中态必须互斥：「全部资源 / 精选」是页面，「分组」是筛选条件。
+    //    带了 ?group= 时只高亮那个分组，页面项一律不高亮（反之亦然），
+    //    否则会出现「全部资源」和某个分组同时是蓝底的情况。
+    const onCenterPage = current === 'list' || current === 'featured';
+    const groupFilterOn = !!activeGroup && onCenterPage;
+    const isActiveItem = item => !!item && item.key === current && !groupFilterOn;
 
     const existing = host.querySelector('.side-nav');
-    if (existing && existing.dataset.groups === groupsKey) {
+    const renderedGroups = existing ? existing.querySelectorAll('[data-group]').length : -1;
+    if (existing && existing.dataset.groups === groupsKey && renderedGroups === groups.length) {
       // 选中态按「href 对应的导航项 key === 当前页」判断，加/减页面都不用改这里
       existing.querySelectorAll('.nav-link').forEach(a => {
         const gid = a.dataset.group;
         const item = this.NAV.find(n => n.href === a.getAttribute('href'));
         const active = gid
-          ? (activeGroup === gid)
-          : (!!item && item.key === current);
+          ? (gid === activeGroup && onCenterPage)
+          : isActiveItem(item);
         a.classList.toggle('active', active);
         if (active) a.setAttribute('aria-current', 'page');
         else a.removeAttribute('aria-current');
@@ -87,7 +97,7 @@ const Layout = {
     // 「我的中心」这类 bottom 项不进上面的分组，单独放在菜单最下方
     const bottom = this.NAV.filter(item => item.bottom);
     const link = (item, sizeClass) => {
-      const active = item.key === current;
+      const active = isActiveItem(item);
       return `<a class="nav-link ${sizeClass || ''} ${active ? 'active' : ''}" href="${item.href}"
         ${active ? 'aria-current="page"' : ''}>
         <span class="nav-icon" aria-hidden="true">${item.icon}</span>
@@ -104,7 +114,7 @@ const Layout = {
       ${groups.length ? `
       <span class="side-nav-head side-nav-head-sub">分组</span>
       ${groups.map(g => {
-        const active = activeGroup === g.id;
+        const active = activeGroup === g.id && onCenterPage;
         return `<a class="nav-link nav-group-link ${active ? 'active' : ''}"
           href="/list?group=${encodeURIComponent(g.id)}" data-group="${g.id}"
           ${active ? 'aria-current="page"' : ''}>

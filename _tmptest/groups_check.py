@@ -263,6 +263,52 @@ if edited:
 else:
     log(False, '编辑资源时「分组」自动对上该资源的分类', '没能打开编辑弹窗')
 
+# ---------------- 前台侧栏：分组区块能显示，且选中态互斥 ----------------
+ev("document.getElementById('formModal').classList.remove('open')"); time.sleep(0.3)
+ev("localStorage.setItem('userToken', %s)" % json.dumps(utok))
+send("Page.navigate", {"url": BASE + "/list"}); time.sleep(3.0)
+ev("""(() => { const b=[...document.querySelectorAll('#noticeModal button')]
+  .find(x=>x.textContent.trim()==='我知道了'); if(b) b.click(); })()""")
+time.sleep(0.5)
+
+side = ev("""(() => ({
+  heads: [...document.querySelectorAll('.side-nav .side-nav-head')].map(x=>x.textContent.trim()),
+  groups: [...document.querySelectorAll('.side-nav [data-group]')].map(a=>a.textContent.trim()),
+  active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
+  groupSel: [...document.querySelectorAll('#groupSelect option')].map(o=>o.textContent.trim())
+}))()""")
+log(side["heads"] == ['中心', '分组'], '侧栏有「分组」小标题', side["heads"])
+log(len(side["groups"]) >= 2, '分组条目真实渲染出来了（不是只剩全部资源/精选）', side["groups"])
+log(side["active"] == ['全部资源'], '未选分组时只有「全部资源」高亮', side["active"])
+log(len(side["groupSel"]) >= 3, '工具栏「分组」下拉有分组可选', side["groupSel"])
+
+# 点某个分组：只能有它一个亮
+target_group = side["groups"][0]
+ev("""(() => { const a=[...document.querySelectorAll('.side-nav [data-group]')]
+  .find(x => x.textContent.trim()===%s); if(a) a.click(); })()""" % json.dumps(target_group))
+time.sleep(2.4)
+one = ev("""(() => ({
+  active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
+  url: location.pathname + location.search,
+  groupVal: (() => { const s=document.getElementById('groupSelect');
+    return s && s.selectedIndex >= 0 ? s.options[s.selectedIndex].text : ''; })(),
+  cats: [...document.querySelectorAll('#categorySelect option')].map(o=>o.textContent.trim())
+}))()""")
+log(one["active"] == [target_group], '选分组后只有该分组高亮（全部资源已取消）',
+    "%s · %s" % (one["active"], one["url"]))
+log('group=' in one["url"], '网址带上 group 参数', one["url"])
+log(one["groupVal"] == target_group, '工具栏「分组」下拉同步选中该分组', one["groupVal"])
+
+# 再点「全部资源」：分组要取消高亮
+ev("""(() => { const a=document.querySelector('.side-nav .nav-link[href="/list"]'); if(a) a.click(); })()""")
+time.sleep(2.4)
+back2 = ev("""(() => ({
+  active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
+  url: location.pathname + location.search
+}))()""")
+log(back2["active"] == ['全部资源'], '点回「全部资源」后分组取消高亮', back2["active"])
+log('group=' not in back2["url"], '点回全部资源后网址不再带 group', back2["url"])
+
 print("\n===== 通过 %d 项，失败 %d 项 =====" % (len(report) - fails, fails))
 open(os.path.join(PROJECT, "_tmptest", "groups-report.txt"), "w", encoding="utf-8").write("\n".join(report))
 sys.exit(1 if fails else 0)
