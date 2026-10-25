@@ -1,0 +1,45 @@
+{
+  "home": {
+    "first": {
+      "kb": 76.6,
+      "req": 14,
+      "cls": 0,
+      "shifts": []
+    },
+    "second": {
+      "kb": 76.6,
+      "req": 15,
+      "cls": 0
+    }
+  },
+  "list": {
+    "first": {
+      "kb": 81.1,
+      "req": 16,
+      "cls": 0.034,
+      "shifts": [
+        {
+          "v": 0.023,
+          "s": [
+            "FOOTER",
+            "DIV",
+            "LABEL",
+            "LABEL",
+            "::after"
+          ]
+        },
+        {
+          "v": 0.011,
+          "s": [
+            "FOOTER"
+          ]
+        }
+      ]
+    },
+    "second": {
+      "kb": 79.8,
+      "req": 17,
+      "cls": 0.112
+    }
+  }
+}

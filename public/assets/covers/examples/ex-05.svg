@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="g5" x1="0" y1="0" x2="640" y2="360" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0f172a"/><stop offset="1" stop-color="#64748b"/>
+    </linearGradient>
+    <radialGradient id="r5" cx="0" cy="0" r="1" gradientTransform="translate(486 168) rotate(85) scale(250 220)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffffff" stop-opacity=".18"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="d5" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1.2" fill="#ffffff" opacity=".14"/>
+    </pattern>
+  </defs>
+  <rect width="640" height="360" fill="url(#g5)"/>
+  <rect width="640" height="360" fill="url(#r5)"/>
+  <rect width="640" height="360" fill="url(#d5)"/>
+  <circle cx="486" cy="168" r="132" fill="#ffffff" opacity=".055"/>
+  <circle cx="486" cy="168" r="176" fill="none" stroke="#ffffff" stroke-opacity=".14" stroke-width="1.5"/>
+  <circle cx="86" cy="300" r="120" fill="#020617" opacity=".18"/>
+  <g fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" opacity=".95">
+    <path d="M246 130 196 180 246 230"/><path d="M354 130 404 180 354 230"/><path d="M320 116 288 244"/>
+  </g>
+  <text x="58" y="74" fill="#ffffff" opacity=".72" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="600" letter-spacing="5">RESOURCE LIBRARY</text>
+  <text x="58" y="258" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="46" font-weight="700" letter-spacing="4">SOFTWARE</text>
+  <text x="58" y="292" fill="#ffffff" opacity=".78" font-family="Arial, Helvetica, sans-serif" font-size="16" letter-spacing="2">影音工具</text>
+  <rect x="58" y="310" width="58" height="3" rx="1.5" fill="#ffffff" opacity=".6"/>
+  <text x="582" y="72" text-anchor="end" fill="#ffffff" opacity=".5" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="600" letter-spacing="2">CASE 05</text>
+</svg>

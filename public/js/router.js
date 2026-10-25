@@ -1,0 +1,192 @@
+/* ============================================================
+   router.js —— 前台菜单的同文档切换
+   目的：点「首页 / 全部资源 / 我的中心」时不再整页重载，
+        顶栏、页脚、弹窗、浏览器标签页标题和图标都保持同一份 DOM，
+        从根源上消除标签页和整页闪烁。
+   ============================================================ */
+
+(function () {
+  const PAGES = {
+    '/': { key: 'home', script: '/js/home.js' },
+    '/list': { key: 'list', script: '/js/list.js' },
+    '/my': { key: 'my', script: '/js/my.js' }
+  };
+
+  let seq = 0;
+  let controller = null;
+
+  function pageOf(url) {
+    try {
+      const u = new URL(url, location.href);
+      return u.origin === location.origin ? PAGES[u.pathname] || null : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-soft-module="' + src + '"]');
+      if (existing) {
+        existing.addEventListener('load', resolve, { once: true });
+        existing.addEventListener('error', reject, { once: true });
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = src;
+      s.dataset.softModule = src;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.body.appendChild(s);
+    });
+  }
+
+  function loadCss(href) {
+    if (document.querySelector('link[rel="stylesheet"][href="' + href + '"]')) return Promise.resolve();
+    return new Promise(resolve => {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = href;
+      l.onload = resolve;
+      l.onerror = resolve;
+      document.head.appendChild(l);
+    });
+  }
+
+  function closeOverlays() {
+    ['modal', 'authModal', 'noticeModal', 'avatarModal'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('open');
+    });
+    if (typeof UI !== 'undefined' && UI.unlockScroll) UI.unlockScroll();
+    if (typeof Search !== 'undefined' && Search.close) Search.close();
+    const userBtn = document.getElementById('userBtn');
+    if (userBtn) userBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  /** 保留常驻 DOM：顶栏/页脚/弹窗/提示，只换页面主体 */
+  function chromeNodes() {
+    return {
+      topbar: document.querySelector('.topbar'),
+      footer: document.querySelector('.site-footer'),
+      backTop: document.getElementById('backTop'),
+      modal: document.getElementById('modal'),
+      notice: document.getElementById('noticeModal'),
+      toast: document.getElementById('toast')
+    };
+  }
+
+  function putBack(hostId, node) {
+    const host = document.getElementById(hostId);
+    if (host && node) { host.replaceWith(node); return; }
+    if (!host && node && !document.contains(node)) document.body.appendChild(node);
+  }
+
+  async function softNavigate(url, push) {
+    const target = new URL(url, location.href);
+    const page = PAGES[target.pathname];
+    if (!page) { location.href = target.href; return; }
+
+    // 未登录访问会员页：直接走登录页（整页跳一次是预期行为）
+    if ((page.key === 'list' || page.key === 'my') && !API.userToken) {
+      location.href = '/login?next=' + encodeURIComponent(target.pathname + target.search);
+      return;
+    }
+
+    const mySeq = ++seq;
+    if (controller) controller.abort();
+    controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+
+    try {
+      const res = await fetch(target.href, {
+        credentials: 'same-origin',
+        signal: controller ? controller.signal : undefined,
+        headers: { 'X-Soft-Nav': '1' }
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const html = await res.text();
+      if (mySeq !== seq) return;
+
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const newMain = doc.querySelector('main#main');
+      if (!newMain) throw new Error('页面结构不完整');
+
+      // 页面专属样式（我的中心）先加载好，避免切换后裸样式闪一下
+      if (page.key === 'my') await loadCss('/css/my.css');
+      if (mySeq !== seq) return;
+
+      const chrome = chromeNodes();
+      closeOverlays();
+
+      // 目标页里的 <script> 不执行；模块由 router 负责加载/复用
+      doc.body.querySelectorAll('script').forEach(s => s.remove());
+      document.body.className = doc.body.className || 'sky-bg';
+      document.body.dataset.page = page.key;
+      document.body.innerHTML = doc.body.innerHTML;
+
+      putBack('topbarHost', chrome.topbar);
+      putBack('footerHost', chrome.footer);
+      putBack('modalHost', chrome.modal);
+      putBack('toastHost', chrome.toast);
+      if (chrome.backTop) document.body.appendChild(chrome.backTop);
+      if (chrome.notice) document.body.appendChild(chrome.notice);
+
+      // 顶栏搜索框是常驻的：把输入值和目标页的 keyword 对齐
+      const kw = target.searchParams.get('keyword') || '';
+      const searchInput = document.getElementById('searchInput');
+      if (searchInput) {
+        searchInput.value = kw;
+        const clearBtn = document.getElementById('searchClear');
+        if (clearBtn) clearBtn.hidden = !kw;
+      }
+
+      if (push) {
+        history.pushState({ soft: true }, '', target.pathname + target.search + target.hash);
+      }
+
+      if (!window.Pages || !window.Pages[page.key]) await loadScript(page.script);
+      if (mySeq !== seq) return;
+
+      await window.Pages[page.key].init();
+      if (mySeq !== seq) return;
+      window.scrollTo(0, 0);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      // 软导航失败就退回普通跳转，保证功能不丢
+      location.href = target.href;
+    }
+  }
+
+  function onClick(e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!a || a.hasAttribute('download') || a.hasAttribute('data-no-soft')) return;
+    if (a.target && a.target !== '_self') return;
+    const href = a.getAttribute('href');
+    if (!href || href.charAt(0) === '#') return;
+    if (/^(mailto:|tel:|javascript:)/i.test(href)) return;
+
+    const u = new URL(href, location.href);
+    if (u.origin !== location.origin || !PAGES[u.pathname]) return;
+    e.preventDefault();
+
+    const menu = document.getElementById('authModal');
+    if (menu) menu.classList.remove('open');
+    softNavigate(u.href, true);
+  }
+
+  // 暴露给搜索框等组件，让站内跳转也走软导航
+  window.SoftRouter = {
+    go(url) { softNavigate(url, true); }
+  };
+
+  function boot() {
+    document.addEventListener('click', onClick);
+    window.addEventListener('popstate', () => {
+      if (PAGES[location.pathname]) softNavigate(location.href, false);
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();

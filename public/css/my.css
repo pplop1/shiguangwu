@@ -1,0 +1,242 @@
+/* ============================================================
+   my.css —— 「我的中心」页面专用样式
+   只在这个页面引入，其它页面不受影响
+   ============================================================ */
+
+/* ---------------- 账号卡 ---------------- */
+.my-account {
+  margin-bottom: 1.6rem;
+  padding: 1.4rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.my-account-head {
+  display: flex;
+  align-items: center;
+  gap: 0.9333rem;
+}
+
+.my-avatar {
+  flex-shrink: 0;
+  width: 3.4667rem;
+  height: 3.4667rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid var(--primary-border);
+  font-size: 1.4667rem;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+
+.my-account-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+.my-name { font-size: 1.2rem; font-weight: 600; color: var(--text); }
+.my-mail {
+  font-size: 0.8667rem;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 三项事实：UID / 注册时间 / 上次登录 */
+.my-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin-top: 1.2rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--border);
+}
+.my-facts > div { min-width: 0; }
+.my-facts dt { font-size: 0.8rem; color: var(--text-3); }
+.my-facts dd {
+  margin-top: 0.2667rem;
+  font-size: 0.9333rem;
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------- 修改密码 ---------------- */
+.my-pw {
+  margin-top: 1.2rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--border);
+  max-width: 22rem;
+}
+.my-pw h3 { font-size: 0.9333rem; font-weight: 600; margin-bottom: 0.8rem; }
+.my-pw-actions { display: flex; gap: 0.5333rem; margin-top: 0.2667rem; }
+
+/* ---------------- 我点赞的 / 我收藏的 ---------------- */
+.my-lists { margin-top: 0.4rem; }
+
+.my-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 1.0667rem;
+  padding-bottom: 0.6667rem;
+  border-bottom: 1px solid var(--border);
+}
+.my-tabs .spacer { flex: 1; }
+
+.my-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 99px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.9333rem;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease);
+}
+.my-tab:hover { background: var(--surface-2); color: var(--text); }
+.my-tab.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: var(--primary-border);
+  font-weight: 600;
+}
+.my-tab b {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.0667rem 0.4rem;
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.my-tab.active b { background: var(--surface); color: var(--primary); }
+
+/* 小屏：事实三项改单列，账号卡更紧凑 */
+@media (max-width: 640px) {
+  .my-facts { grid-template-columns: 1fr; gap: 0.6rem; }
+  .my-account { padding: 1.0667rem; }
+  .my-account-head { flex-wrap: wrap; }
+}
+
+/* 账号卡：更换头像 + 修改密码并排 */
+.my-account-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.my-avatar { overflow: hidden; }
+.my-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+
+/* ---------------- 更换头像弹窗 ---------------- */
+.avatar-panel {
+  width: min(44rem, calc(100vw - 2rem));
+  max-width: 44rem;
+  padding: 1.6rem 1.6rem 1.2rem;
+  overflow: auto;
+  max-height: calc(100vh - 2rem);
+}
+.avatar-panel-head { padding-right: 2.4rem; }
+.avatar-panel-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  color: var(--text);
+}
+.avatar-panel-head p {
+  margin: 0.35rem 0 1.2rem;
+  font-size: 0.8667rem;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.avatar-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.35rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+              box-shadow var(--dur-fast) var(--ease);
+}
+.avatar-option:hover { background: var(--surface-2); border-color: var(--border-strong); }
+.avatar-option.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+.avatar-option.is-busy { opacity: 0.55; pointer-events: none; }
+.avatar-pic {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.avatar-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar-name {
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.avatar-check {
+  display: none;
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.avatar-option.active .avatar-check { display: grid; }
+.avatar-tip {
+  margin: 1rem 0 0;
+  font-size: 0.78rem;
+  color: var(--text-3);
+}
+
+@media (max-width: 780px) {
+  .avatar-panel { width: min(36rem, calc(100vw - 2rem)); max-width: 36rem; }
+  .avatar-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .avatar-panel { padding: 1.2rem 1.1rem 1rem; }
+  .avatar-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+  .my-account-actions { width: 100%; margin-left: 0; justify-content: flex-end; }
+}

@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    // 在样式表之前决定主题：深色用户不会先看到一闪的白底
+    (function () {
+      try {
+        var t = localStorage.getItem('theme');
+        if (!t) t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <meta name="robots" content="noindex, nofollow" />
+  <title>拾光坞</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261023" />
+  <!-- ⚠️ 这段必须放在最前面：刷新时如果本地已经有「对应入口」的凭证，
+       就在首屏渲染前把「检查中占位 / 登录卡片」都藏掉，
+       否则会先闪一下登录界面再跳进面板（用户报过这个 bug）。
+       ⚠️ 关键：要根据「当前入口」判断 —— 站长入口看 adminToken，
+       管理员入口看 staffToken。否则在站长浏览器里打开管理员入口，
+       会被错误地藏掉登录框、导致管理员进不去（曾经出过的真实 bug）。 -->
+  <script>
+    (function () {
+      var el = document.documentElement;
+      var entry = window.__ADMIN_ENTRY__ || 'owner';
+      var key = entry === 'staff' ? 'staffToken' : 'adminToken';
+      el.setAttribute('data-boot', localStorage.getItem(key) ? 'panel' : 'login');
+    })();
+  </script>
+
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+  <link rel="stylesheet" href="/css/responsive.css" />
+  <link rel="stylesheet" href="/css/admin.css" />
+</head>
+<body>
+
+  <!-- ==================== 顶部 ==================== -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 7.5 12 3.2l8 4.3-8 4.3z" />
+            <path d="M4 12.6 12 16.9l8-4.3" />
+          </svg>
+        </span>
+        <span class="brand-name">后台管理</span>
+      </a>
+      <div class="topbar-actions">
+        <button class="theme-switch" id="themeBtn" type="button" title="切换深色 / 浅色"
+                aria-label="切换深色 / 浅色模式">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.1" />
+            <path d="M12 2.6v2.2M12 19.2v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.6 12h2.2M19.2 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6" />
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z" />
+          </svg>
+        </button>
+        <button class="btn btn-ghost btn-sm" id="logoutBtn" hidden>退出登录</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container admin-wrap">
+
+    <!-- ==================== 一、登录界面 ==================== -->
+    <section class="login-card" id="loginView" hidden>
+      <div class="login-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7.5 10.5V7.8a4.5 4.5 0 0 1 9 0v2.7" />
+          <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" />
+          <path d="M12 14.4v2.2" />
+        </svg>
+      </div>
+      <h1 id="loginTitle">后台管理</h1>
+      <p id="loginDesc">请输入管理密码后进入后台<br />（密码在 server/config.js 里修改）</p>
+
+      <!-- 两种身份分开登录：站长用「后台密码」，协助管理员用「用户名或邮箱 + 密码」 -->
+      <div class="auth-tabs" id="loginTabs">
+        <button class="auth-tab active" type="button" data-login="owner">站长登录</button>
+        <button class="auth-tab" type="button" data-login="staff">管理员登录</button>
+      </div>
+
+      <!-- 站长：只要一个后台密码 -->
+      <form id="loginForm">
+        <div class="field">
+          <input class="input" type="password" id="passwordInput" placeholder="请输入后台密码" autocomplete="current-password" />
+        </div>
+        <button class="btn btn-primary btn-block" type="submit" id="loginBtn">进入后台</button>
+      </form>
+
+      <!-- 协助管理员：独立的一套，多了用户名/邮箱 -->
+      <form id="staffForm" hidden>
+        <div class="field">
+          <label>用户名或邮箱</label>
+          <input class="input" id="staffAccount" autocomplete="username" placeholder="管理员用户名或邮箱" />
+        </div>
+        <div class="field">
+          <label>密码</label>
+          <input class="input" id="staffPassword" type="password" autocomplete="current-password" placeholder="管理员密码" />
+        </div>
+        <button class="btn btn-primary btn-block" type="submit" id="staffLoginBtn">登录</button>
+        <p class="login-hint">协助管理员账号由站长在「用户 → 管理员」里添加；能做什么取决于站长给你的权限开关。</p>
+      </form>
+    </section>
+
+    <!-- 校验登录凭证期间的占位（避免刷新时闪一下登录界面） -->
+    <div class="admin-boot" id="bootView">正在检查登录状态…</div>
+
+    <!-- ==================== 二、管理面板 ==================== -->
+    <section id="panelView" hidden>
+      <div class="admin-layout">
+        <!-- 左侧导航栏：保持原样（公告 / 资源管理 / 用户） -->
+        <nav class="admin-rail" id="adminPages">
+              <span class="rail-head">管理菜单</span>
+              <button class="page-tab active" type="button" data-page="dashboard">
+                <span class="tab-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5V13M9.3 19.5V8M14.7 19.5v-4.5M20 19.5V5" />
+                  </svg>
+                </span>
+                <span class="tab-label">数据看板</span>
+              </button>
+
+              <!-- 资源管理：二级菜单（资源列表 / 管理分类） -->
+              <div class="rail-block">
+                <span class="rail-group">资源管理</span>
+                <button class="page-tab rail-sub" type="button" data-page="resources">
+                <span class="tab-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3.6" y="3.6" width="7" height="7" rx="1.5" />
+                    <rect x="13.4" y="3.6" width="7" height="7" rx="1.5" />
+                    <rect x="3.6" y="13.4" width="7" height="7" rx="1.5" />
+                    <rect x="13.4" y="13.4" width="7" height="7" rx="1.5" />
+                  </svg>
+                </span>
+                <span class="tab-label">资源列表</span>
+              </button>
+                <button class="page-tab rail-sub" type="button" data-page="categories">
+                <span class="tab-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3.6 7.2a1.7 1.7 0 0 1 1.7-1.7h3.3l1.7 1.9h7.7a1.7 1.7 0 0 1 1.7 1.7v7.2a1.7 1.7 0 0 1-1.7 1.7H5.3a1.7 1.7 0 0 1-1.7-1.7z" />
+                    <path d="M12 11.4v4M10 13.4h4" />
+                  </svg>
+                </span>
+                <span class="tab-label">管理分类</span>
+              </button>
+                <button class="page-tab rail-sub" type="button" data-page="netdisks">
+                <span class="tab-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M7.2 17.4a4.2 4.2 0 0 1-.5-8.37 5.4 5.4 0 0 1 10.36-1.02A3.9 3.9 0 0 1 17.6 17.4z" />
+                    <path d="M12 10.6v5.6M9.8 13.6h4.4" />
+                  </svg>
+                </span>
+                <span class="tab-label">网盘管理</span>
+              </button>
+                <button class="page-tab rail-sub" type="button" data-page="reports">
+                <span class="tab-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 4.2 3.4 19h17.2z" />
+                    <path d="M12 9.6v4.2M12 16.6v.2" />
+                  </svg>
+                </span>
+                <span class="tab-label">失效反馈</span>
+                <span class="tab-badge" id="reportBadge" hidden>0</span>
+              </button>
+              </div>
+              
+              
+              <div class="rail-block">
+                <span class="rail-group">用户</span>
+                <button class="page-tab rail-sub" type="button" data-page="users">
+                <span class="tab-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="8" r="3.6" />
+                    <path d="M4.8 20c0-3.6 3.2-5.6 7.2-5.6s7.2 2 7.2 5.6" />
+                  </svg>
+                </span>
+                <span class="tab-label">用户列表</span>
+              </button>
+                <button class="page-tab rail-sub" type="button" data-page="admins">
+                  <span class="tab-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.8 5 6.6v5.1c0 4.2 2.9 7.3 7 8.5 4.1-1.2 7-4.3 7-8.5V6.6z"/><path d="M9.2 12.3l2 2 3.6-3.9"/></svg>
+                  </span>
+                  <span class="tab-label">管理员</span>
+                </button>
+                <button class="page-tab rail-sub" type="button" data-page="account">
+                  <span class="tab-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.6"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3"/></svg>
+                  </span>
+                  <span class="tab-label">账户设置</span>
+                </button>
+              </div>
+
+
+
+              
+
+              <div class="rail-block">
+              <!-- 系统设置：二级菜单（公告 / 页脚） -->
+                <span class="rail-group">系统设置</span>
+                <button class="page-tab rail-sub" type="button" data-page="notice">
+                  <span class="tab-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                         stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 10.5v3a1.5 1.5 0 0 0 1.5 1.5H7l4.5 3.4V6.6L7 10H5.5A1.5 1.5 0 0 0 4 10.5z" />
+                      <path d="M15 9.2a4 4 0 0 1 0 5.6" />
+                      <path d="M17.6 6.6a7.6 7.6 0 0 1 0 10.8" />
+                    </svg>
+                  </span>
+                  <span class="tab-label">公告</span>
+                </button>
+                <button class="page-tab rail-sub" type="button" data-page="footer">
+                  <span class="tab-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                         stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3.4" y="4.6" width="17.2" height="14.8" rx="2.2" />
+                      <path d="M3.4 9.4h17.2M7.4 14.4h9" />
+                    </svg>
+                  </span>
+                  <span class="tab-label">站点设置</span>
+                </button>
+                <button class="page-tab rail-sub" type="button" data-page="audit">
+                  <span class="tab-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                         stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M13.4 3.2 4.6 12l8.8 8.8M4.6 12h10.4a5.4 5.4 0 0 1 0 10.8" />
+                    </svg>
+                  </span>
+                  <span class="tab-label">操作日志</span>
+                </button>
+                <button class="page-tab rail-sub" type="button" data-page="backup">
+                  <span class="tab-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                         stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3.6v10.2M8.2 10l3.8 3.8 3.8-3.8" />
+                      <path d="M4.4 16.4v2.2a1.8 1.8 0 0 0 1.8 1.8h11.6a1.8 1.8 0 0 0 1.8-1.8v-2.2" />
+                    </svg>
+                  </span>
+                  <span class="tab-label">备份与恢复</span>
+                </button>
+              </div>
+            </nav>
+
+        <div class="admin-work" id="adminWork">
+                    <div class="admin-main">
+          <!-- ===== 页面零：数据看板（只看用户增长与互动，没有资源） ===== -->
+          <section class="admin-page" id="pageDashboard">
+            <div class="admin-head">
+              <h2 class="admin-title">数据看板</h2>
+              <p class="admin-desc">看用户增长与互动情况（浏览 / 点赞）</p>
+            </div>
+
+            <div class="stat-row" id="dashStats"></div>
+
+            <div class="dash-card">
+              <div class="dash-card-head">
+                <b>最新注册的用户</b>
+                <button class="link-btn" type="button" data-goto="users">查看全部</button>
+              </div>
+              <ul class="dash-recent" id="dashUsers"></ul>
+            </div>
+          </section>
+
+          <!-- ===== 页面一：资源管理 ===== -->
+          <section class="admin-page" id="pageResources" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">资源管理</h2>
+              <p class="admin-desc">所有资源都在这里新增、修改、删除；勾选多行可以批量删除</p>
+            </div>
+
+            <!-- 数据总览 -->
+            <div class="stat-row" id="statRow"></div>
+
+            <aside class="admin-side" id="catSideBox">
+            <div class="side-head">
+              <span>资源分类</span>
+              <button class="link-btn" id="manageCatBtn" type="button">管理分类</button>
+            </div>
+            <nav class="side-list" id="sideCategories"></nav>
+          </aside>
+
+            <div class="admin-toolbar">
+              <div class="search-inline">
+                <input class="input" id="adminSearch" type="search" placeholder="搜索标题 / 标签…" />
+              </div>
+              <label class="select-wrap">
+                <select id="filterNetdisk" title="按网盘筛选"></select>
+              </label>
+              <label class="select-wrap">
+                <select id="filterSort" title="排序方式">
+                  <option value="new">最新发布</option>
+                  <option value="hot">最多浏览</option>
+                  <option value="likes">最多点赞</option>
+                  <option value="title">名称排序</option>
+                </select>
+              </label>
+              <span class="result-count" id="adminCount"></span>
+              <div class="grow"></div>
+              <button class="btn btn-primary btn-sm" id="addBtn" type="button">新增资源</button>
+              <button class="btn btn-ghost btn-sm" id="importBtn" type="button">批量导入</button>
+              <button class="btn btn-ghost btn-sm" id="exportBtn" type="button">导出数据</button>
+              <button class="btn btn-ghost btn-sm" id="reloadBtn" type="button">刷新</button>
+            </div>
+
+            <!-- 勾选资源后出现的批量操作条 -->
+            <div class="batch-bar" id="batchBar" hidden>
+              <span>已选 <b id="batchCount">0</b> 项</span>
+              <button class="link-btn" id="batchClear" type="button">取消选择</button>
+              <div class="grow"></div>
+              <button class="btn btn-danger btn-sm" id="batchDeleteBtn" type="button">批量删除</button>
+            </div>
+
+            <div class="table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th class="cell-check"><input type="checkbox" id="checkAll" title="选中本页全部" /></th>
+                    <th>资源</th>
+                    <th>分类</th>
+                    <th>网盘</th>
+                    <th>大小</th>
+                    <th>浏览</th>
+                    <th>点赞</th>
+                    <th>更新时间</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+              </table>
+            </div>
+
+            <div class="pagination" id="adminPagination"></div>
+          </section>
+
+          <!-- ===== 分页：失效反馈（用户报「链接打不开」） ===== -->
+          <section class="admin-page" id="pageReports" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">失效反馈</h2>
+              <p class="admin-desc">访客在资源页点了「链接失效？告诉站长」就会出现在这里；核实后可以标记处理，或直接把资源下架</p>
+            </div>
+
+            <div class="admin-toolbar">
+              <label class="select-wrap">
+                <select id="reportStatus" title="筛选处理状态">
+                  <option value="pending">待处理</option>
+                  <option value="resolved">已处理</option>
+                  <option value="ignored">已忽略</option>
+                  <option value="all">全部</option>
+                </select>
+              </label>
+              <span class="result-count" id="reportCount">正在加载…</span>
+              <div class="grow"></div>
+              <button class="btn btn-ghost btn-sm" id="reloadReportsBtn" type="button">刷新</button>
+            </div>
+
+            <ul class="report-list" id="reportList"></ul>
+          </section>
+
+          <!-- ===== 页面二：公告 ===== -->
+          <section class="admin-page" id="pageNotice" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">公告</h2>
+              <p class="admin-desc">访客第一次打开网站时会弹窗展示，随时可以停用或置顶</p>
+            </div>
+
+            <div class="admin-toolbar">
+              <span class="result-count" id="noticeCount"></span>
+              <div class="grow"></div>
+              <button class="btn btn-primary btn-sm" id="addNoticeBtn" type="button">发布公告</button>
+              <button class="btn btn-ghost btn-sm" id="reloadNoticeBtn" type="button">刷新</button>
+            </div>
+            <ul class="notice-list" id="noticeList"></ul>
+
+          </section>
+
+          <!-- ===== 页面三：用户 ===== -->
+          <section class="admin-page" id="pageUsers" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">用户</h2>
+              <p class="admin-desc">查看账号、启用或禁用；用户忘记密码时可以在「编辑」里帮他重置</p>
+            </div>
+
+            <div class="admin-toolbar">
+              <div class="search-inline">
+                <input class="input" id="userSearch" type="search" placeholder="搜索用户名 / 邮箱…" />
+              </div>
+              <span class="result-count" id="userCount"></span>
+              <div class="grow"></div>
+              <button class="btn btn-primary btn-sm" id="addUserBtn" type="button">＋ 添加用户</button>
+              <button class="btn btn-ghost btn-sm" id="reloadUsersBtn" type="button">刷新</button>
+            </div>
+            <div class="table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>用户 ID</th>
+                    <th>用户</th>
+                    <th>邮箱</th>
+                    <th>注册时间</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="userTableBody"></tbody>
+              </table>
+            </div>
+            <p class="cat-tip" id="userTip">
+              小提示：用户在前台右上角「登录 / 注册」处自己注册；这里可以查看、禁用或删除账号。
+            </p>
+          </section>
+
+
+          <!-- ===== 分页：页脚（在「系统设置」分组下） ===== -->
+          <section class="admin-page" id="pageFooter" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">站点设置</h2>
+              <p class="admin-desc">站点名称、浏览器标签页标题与图标，以及底部页脚</p>
+            </div>
+
+            <!-- 站点信息：显示在顶栏、浏览器标签页与页脚 -->
+            <div class="admin-card" style="margin-top:0">
+              <div class="admin-card-head">
+                <b>站点信息</b>
+                <span class="admin-card-tip">显示在顶栏、浏览器标签页和页脚</span>
+              </div>
+
+              <div class="field">
+                <label for="siteNameInput">站点名称</label>
+                <input class="input" id="siteNameInput" maxlength="30" placeholder="例如：拾光坞" />
+                <p class="tip">留空 = 使用默认名称（server/config.js 里的 siteName）。</p>
+              </div>
+
+              <div class="field">
+                <label for="siteTitleInput">浏览器标签页标题</label>
+                <input class="input" id="siteTitleInput" maxlength="60"
+                       placeholder="留空 = 使用站点名称" />
+                <p class="tip">显示在浏览器标签页；留空时使用站点名称（不会暴露服务器 IP）。</p>
+              </div>
+
+              <div class="field">
+                <label>站点图标</label>
+                <div class="site-icon-row">
+                  <img class="site-icon-preview" id="siteIconPreview" src="/favicon.svg?v=20261023" alt="站点图标预览" />
+                  <div class="site-icon-actions">
+                    <input type="file" id="siteIconFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+                    <button class="btn btn-ghost btn-sm" type="button" id="siteIconPick">上传图标</button>
+                    <button class="btn btn-ghost btn-sm" type="button" id="siteIconReset">用默认图标</button>
+                    <span class="muted" id="siteIconState">当前：默认</span>
+                  </div>
+                </div>
+                <p class="tip">建议正方形 PNG（至少 64×64），不超过 5MB；会同时用于浏览器标签页和顶栏。</p>
+              </div>
+
+              <div class="row-actions">
+                <button class="btn btn-primary btn-sm" id="saveSiteInfoBtn" type="button">保存站点信息</button>
+              </div>
+            </div>
+
+            <!-- 页脚设置：不填就显示默认页脚 -->
+            <div class="admin-card">
+              <div class="admin-card-head">
+                <b>页脚设置</b>
+                <span class="admin-card-tip">不改动的话，前台一直显示默认页脚</span>
+              </div>
+
+              <div class="field">
+                <label>页脚内容</label>
+                <textarea class="textarea code-input" id="footerContent"
+                          placeholder="留空 = 用默认页脚；填文字 = 按文字显示；填 HTML 标签 = 按代码渲染"></textarea>
+                <p class="tip">
+                  不用选形式，系统自动判断：内容里出现 HTML 标签就按代码渲染，
+                  否则按纯文字显示（换行会保留）。代码只保留少量排版标签（a / b / strong /
+                  i / em / u / s / br / p / span / div / small / ul / ol / li / code），
+                  脚本、图片、样式和 on* 事件会被自动移除。
+                </p>
+              </div>
+
+              <div class="row-actions">
+                <button class="btn btn-primary btn-sm" id="saveFooterBtn" type="button">保存页脚</button>
+                <button class="btn btn-ghost btn-sm" id="resetFooterBtn" type="button">恢复默认</button>
+              </div>
+            </div>
+          </section>
+
+
+          <!-- ===== 分页：备份与恢复（只有站长能看） ===== -->
+          <section class="admin-page" id="pageBackup" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">备份与恢复</h2>
+              <p class="admin-desc">把 data 目录里的全部数据打包成一个 JSON 文件下载；恢复前会自动把当前数据另存一份</p>
+            </div>
+
+            <div class="admin-card" style="margin-top:0">
+              <div class="admin-card-head">
+                <b>下载备份</b>
+                <span class="admin-card-tip">建议每次大批量改资源前先存一份</span>
+              </div>
+              <p class="tip">
+                备份包含：资源、分类、网盘类型、用户、管理员、公告、失效反馈、点赞收藏、站点设置、操作日志，以及<b>资源实际引用到的封面图</b>（没被引用的图片不会打包）。
+                <br />
+                <b>注意：</b>文件里含<b>后台密码</b>与用户密码哈希，请妥善保管，不要发到公开群聊或提交到代码仓库。
+                管理员的登录令牌和「可查看密码」的密文不会导出。
+              </p>
+              <div class="row-actions">
+                <button class="btn btn-primary btn-sm" id="backupDownloadBtn" type="button">下载备份文件</button>
+              </div>
+            </div>
+
+            <div class="admin-card">
+              <div class="admin-card-head">
+                <b>从备份恢复</b>
+                <span class="admin-card-tip">危险操作：会覆盖现有数据</span>
+              </div>
+              <p class="tip">
+                选择之前下载的备份文件，确认后会覆盖资源、分类、用户等数据，并把备份里的封面图写回上传目录（不会删除你其它的图片）。
+                恢复前的数据会自动存到 <code>data/_restore-backup-时间戳/</code>，万一恢复错了还能手工找回。
+              </p>
+              <div class="row-actions">
+                <button class="btn btn-ghost btn-sm" id="backupPickBtn" type="button">选择备份文件…</button>
+                <span class="muted" id="backupFileName">还没有选择文件</span>
+                <input type="file" id="backupFile" accept="application/json,.json" hidden />
+              </div>
+            </div>
+          </section>
+
+          <!-- ===== 分页：操作日志（只有站长能看，记录管理员的操作行为） ===== -->
+          <section class="admin-page" id="pageAudit" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">操作日志</h2>
+              <p class="admin-desc">记录管理员在后台的操作（谁、做了什么、改了什么），可按操作人 / 类型筛选，支持分页</p>
+            </div>
+
+            <div class="admin-toolbar">
+              <div class="search-inline">
+                <input class="input" id="auditKeyword" type="search" placeholder="搜索操作人 / 类型 / 内容…" />
+              </div>
+              <label class="select-wrap">
+                <select id="auditActor" title="按操作人筛选">
+                  <option value="all">全部操作人</option>
+                </select>
+              </label>
+              <label class="select-wrap">
+                <select id="auditAction" title="按操作类型筛选">
+                  <option value="all">全部类型</option>
+                </select>
+              </label>
+              <span class="result-count" id="auditCount"></span>
+              <div class="grow"></div>
+              <button class="btn btn-ghost btn-sm" id="reloadAuditBtn" type="button">刷新</button>
+            </div>
+
+            <div class="table-wrap">
+              <table class="admin-table" id="auditTable">
+                <thead>
+                  <tr>
+                    <th>操作时间</th>
+                    <th>操作人</th>
+                    <th>操作类型</th>
+                    <th>操作对象</th>
+                    <th>变更前 → 变更后</th>
+                  </tr>
+                </thead>
+                <tbody id="auditBody"></tbody>
+              </table>
+            </div>
+
+            <div class="pagination" id="auditPagination"></div>
+          </section>
+
+
+          <!-- ===== 分页：管理员（用户分组下，用于招募协助人员） ===== -->
+          <section class="admin-page" id="pageAdmins" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">管理员</h2>
+              <p class="admin-desc">给帮忙管理的人开账号，并按需开关各项权限</p>
+            </div>
+
+            <div class="admin-card" style="margin-top:0">
+              <div class="admin-card-head">
+                <b>超级管理员（站长本人）</b>
+                <span class="admin-card-tip">用「后台密码」登录，拥有全部权限且不可被限制</span>
+              </div>
+              <div class="admin-row">
+                <span class="admin-row-main">
+                  <b data-site-name>拾光坞</b>
+                  <i>可管理全部资源、分类、用户、管理员与站点设置</i>
+                </span>
+                <button class="btn btn-ghost btn-sm" id="changeAdminPwBtn" type="button">修改后台密码</button>
+              </div>
+            </div>
+
+            <div class="admin-card">
+              <div class="admin-card-head">
+                <b>招募的管理员</b>
+                <span class="admin-card-tip">每个权限都可以单独开关，随时调整</span>
+              </div>
+              <form class="cat-add" id="addAdminForm">
+                <input class="input" id="adm-name" maxlength="20" placeholder="给个名字，例如：小李" autocomplete="off" />
+                <input class="input" id="adm-pwd" type="text" placeholder="初始密码，至少 6 位" autocomplete="off" />
+                <button class="btn btn-primary" type="submit">添加管理员</button>
+              </form>
+              <div class="adm-list" id="adminList"></div>
+            </div>
+          </section>
+
+
+          <!-- ===== 分页：账户信息设置（当前登录的管理员自助维护） ===== -->
+          <section class="admin-page" id="pageAccount" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">账户信息设置</h2>
+              <p class="admin-desc">维护你自己的用户名、邮箱与登录密码</p>
+            </div>
+
+            <div class="admin-card" style="margin-top:0">
+              <div class="admin-card-head">
+                <b>基础资料</b>
+                <span class="admin-card-tip">只能改你自己的账号</span>
+              </div>
+
+              <form id="accountForm">
+                <div class="field">
+                  <label>用户名</label>
+                  <input class="input" id="acc-name" maxlength="20" autocomplete="off" />
+                  <p class="field-err" id="err-name" hidden></p>
+                </div>
+
+                <div class="field">
+                  <label>邮箱</label>
+                  <input class="input" id="acc-email" type="email" autocomplete="off" />
+                  <p class="field-err" id="err-email" hidden></p>
+                  <p class="tip">改了邮箱会标记为「未验证」，不影响你现在用用户名或邮箱登录。</p>
+                </div>
+
+                <hr class="sep" />
+                <p class="field-err" id="err-pwd" hidden></p>
+
+                <div class="field">
+                  <label>当前密码（改密码时必填）</label>
+                  <input class="input" id="acc-old" type="password" autocomplete="current-password" />
+                </div>
+
+                <div class="field">
+                  <label>新密码（不改就留空）</label>
+                  <input class="input" id="acc-new" type="password" autocomplete="new-password" />
+                </div>
+
+                <div class="field">
+                  <label>确认新密码</label>
+                  <input class="input" id="acc-new2" type="password" autocomplete="new-password" />
+                </div>
+
+                <div class="row-actions">
+                  <button class="btn btn-primary btn-sm" type="submit" id="saveAccountBtn">保存修改</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <!-- ===== 页面四：分类管理（和公告一样是个分页，不是弹窗） ===== -->
+          <section class="admin-page" id="pageCategories" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">分类管理</h2>
+              <p class="admin-desc">增删改会立刻同步到前台筛选栏；改「序号」即可调整顺序，数字越小越靠前</p>
+            </div>
+
+            <div class="cat-card">
+              <form class="cat-add" id="catForm">
+                <input class="input" id="catName" placeholder="新分类名称，例如：动漫资源" maxlength="12" />
+                <input class="color-input" type="color" id="catColor" value="#2563eb" title="选一个分类颜色" />
+                <button class="btn btn-primary" type="submit">添加分类</button>
+              </form>
+
+              <ul class="cat-list" id="catList"></ul>
+            </div>
+
+            <p class="cat-tip">
+              小提示：分类下面还有资源时不允许删除，先把资源改到别的分类即可。
+              分类标识（英文 id）建好后一般不用改，前台分享链接会用到它。
+            </p>
+          </section>
+
+          <section class="admin-page" id="pageNetdisks" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">网盘管理</h2>
+              <p class="admin-desc">这里配置的网盘类型，会出现在前台「网盘」筛选和资源编辑的表单里；改名会自动同步到已经用了它的资源</p>
+            </div>
+
+            <div class="cat-card">
+              <form class="cat-add" id="ndForm">
+                <input class="input" id="ndName" placeholder="新网盘名称，例如：迅雷云盘" maxlength="12" />
+                <input class="color-input" type="color" id="ndColor" value="#2b6cff" title="选一个网盘颜色" />
+                <button class="btn btn-primary" type="submit">添加网盘</button>
+              </form>
+
+              <ul class="cat-list" id="ndList"></ul>
+            </div>
+
+            <p class="cat-tip">
+              小提示：网盘下面还有资源时不允许删除，先把资源改成别的网盘即可；
+              改名是安全的 —— 系统会把引用它的资源一起改过来。
+            </p>
+          </section>
+          </div><!-- /admin-main -->
+        </div><!-- /admin-work -->
+      </div><!-- /admin-layout -->
+    </section>
+  </main>
+
+  <!-- ==================== 四、新增 / 编辑资源弹窗 ==================== -->
+  <div class="modal" id="formModal">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel form-panel">
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+
+      <div class="form-head">
+        <h2 id="formTitle">新增资源</h2>
+        <p>带 <span style="color:var(--danger)">*</span> 的是必填项；封面图直接上传图片即可，会自动保存到服务器</p>
+      </div>
+
+      <div class="form-body">
+        <form id="resourceForm">
+          <input type="hidden" id="f-id" />
+          <input type="hidden" id="f-cover" />
+
+          <div class="form-grid">
+            <div class="field full">
+              <label>资源标题 <span style="color:var(--danger)">*</span></label>
+              <input class="input" id="f-title" maxlength="120" placeholder="例如：Adobe Photoshop 2024 中文完整版" required />
+            </div>
+
+            <div class="field">
+              <div class="field-label-row">
+                <label>资源分类 <span style="color:var(--danger)">*</span></label>
+                <button class="link-btn" type="button" id="formManageCat">＋ 管理 / 新建分类</button>
+              </div>
+              <select class="select" id="f-category" required></select>
+            </div>
+
+            <div class="field">
+              <label>版本信息</label>
+              <input class="input" id="f-version" maxlength="40" placeholder="例如 v25.0 中文版" />
+            </div>
+
+            <!-- 网盘链接：一条资源可以挂多个网盘 -->
+            <div class="field full">
+              <label>网盘链接 <span style="color:var(--danger)">*</span></label>
+              <div class="link-rows-head">
+                <span>网盘类型</span>
+                <span>分享链接</span>
+                <span>提取码</span>
+                <span>文件大小</span>
+                <span></span>
+              </div>
+              <div class="link-rows" id="linkRows"></div>
+              <button class="btn btn-ghost btn-sm add-link-btn" type="button" id="addLinkBtn">添加一个网盘</button>
+              <div class="tip">同一条资源可以放多个网盘（例如百度 + 夸克），前台会让访客自己挑一个用</div>
+            </div>
+
+            <div class="field full">
+              <label>标签</label>
+              <input class="input" id="f-tags" placeholder="用逗号分隔：PS,修图,设计" />
+            </div>
+
+            <!-- 封面图：直接上传 -->
+            <div class="field full">
+              <label>资源封面图</label>
+              <div class="upload-box" id="uploadBox">
+                <input type="file" id="coverFile" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+                <div class="upload-preview" id="uploadPreview">
+                  <img id="coverPreview" src="/assets/covers/default.svg" alt="封面预览" />
+                  <div class="upload-empty">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                         stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 16.5V5M7.5 9.5 12 5l4.5 4.5" />
+                      <path d="M4 15.5v2.2A2.3 2.3 0 0 0 6.3 20h11.4a2.3 2.3 0 0 0 2.3-2.3v-2.2" />
+                    </svg>
+                    <b>点击选择图片，或把图片拖到这里</b>
+                    <span>支持 JPG / PNG / GIF / WEBP，单张不超过 5MB</span>
+                  </div>
+                </div>
+                <div class="upload-foot">
+                  <span id="uploadStatus">还没有选择图片（留空则使用默认封面）</span>
+                  <button class="link-btn" type="button" id="removeCover" hidden>移除封面</button>
+                </div>
+              </div>
+
+              <!-- 图库：内置封面 / 已上传 -->
+              <details class="gallery-wrap">
+                <summary>或者从图库里挑一张</summary>
+                <div class="gallery-tabs">
+                  <button class="tab-btn active" type="button" data-tab="builtin">内置封面</button>
+                  <button class="tab-btn" type="button" data-tab="uploaded">我上传过的</button>
+                </div>
+                <div class="gallery" id="coverGallery"></div>
+              </details>
+            </div>
+
+            <div class="field full">
+              <label>资源简介</label>
+              <textarea class="textarea" id="f-description" maxlength="5000" placeholder="简单介绍资源内容、包含什么、适合谁用…"></textarea>
+            </div>
+
+            <div class="field full">
+              <label class="check-row">
+                <input type="checkbox" id="f-featured" />
+                设为「站长精选」（前台卡片上会出现精选角标）
+              </label>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- 操作栏：固定在弹窗底部，表单再长也能随手点到保存 -->
+      <div class="form-foot">
+        <button class="btn btn-ghost" type="button" data-close>取消</button>
+        <button class="btn btn-ghost" type="button" id="saveNextBtn">保存并继续添加</button>
+        <button class="btn btn-primary" type="submit" form="resourceForm" id="saveBtn">保存资源</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 四、公告 新增 / 编辑弹窗 ==================== -->
+  <div class="modal" id="noticeModal">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel form-panel notice-panel">
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+
+      <div class="form-head">
+        <h2 id="noticeFormTitle">发布公告</h2>
+        <p>公告会在访客第一次打开网站时以弹窗形式展示，可随时停用</p>
+      </div>
+
+      <div class="form-body">
+        <form id="noticeForm">
+          <input type="hidden" id="n-id" />
+          <div class="field">
+            <label>公告标题 <span class="muted">选填，留空时前台显示为「站点公告」</span></label>
+            <input class="input" id="n-title" maxlength="40" placeholder="例如：本站新增夸克网盘资源" />
+          </div>
+          <div class="field">
+            <label>公告内容 <span style="color:var(--danger)">*</span></label>
+            <textarea class="textarea" id="n-content" maxlength="20000" required
+                      placeholder="想告诉大家的内容，支持换行；这一项必填…"></textarea>
+          </div>
+          <div class="field">
+            <label class="check-row"><input type="checkbox" id="n-active" checked /> 启用（前台弹窗展示）</label>
+          </div>
+          <div class="field">
+            <label class="check-row"><input type="checkbox" id="n-pinned" /> 置顶（排在其它公告前面）</label>
+          </div>
+        </form>
+      </div>
+
+      <div class="form-foot">
+        <button class="btn btn-ghost" type="button" data-close>取消</button>
+        <button class="btn btn-primary" type="submit" form="noticeForm" id="saveNoticeBtn">保存公告</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 五、用户 编辑弹窗 ==================== -->
+  <div class="modal" id="userModal">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel form-panel user-panel">
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+
+      <div class="form-head">
+        <h2 id="userFormTitle">编辑用户</h2>
+        <p>可以改用户名 / 邮箱 / 状态，也可以帮他重置密码</p>
+      </div>
+
+      <div class="form-body">
+        <form id="userForm">
+          <input type="hidden" id="u-id" />
+          <div class="form-grid">
+            <div class="field">
+              <label>用户 ID（唯一标识，不可改）</label>
+              <input class="input" id="u-regno" disabled />
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <p class="tip">用户 ID 是唯一的随机标识，用于区分和查找用户（前台「我的账号」里也能看到）。</p>
+            </div>
+            <div class="field">
+              <label>用户名 <span style="color:var(--danger)">*</span></label>
+              <input class="input" id="u-username" maxlength="12" autocomplete="off" placeholder="1～12 个字符" />
+            </div>
+            <div class="field">
+              <label>邮箱</label>
+              <input class="input" id="u-email" type="email" placeholder="留空表示不填" autocomplete="off" />
+            </div>
+            <div class="field">
+              <div class="field-label-row">
+                <label>新密码（帮用户重置）</label>
+                <span class="pw-tools">
+                  <button class="link-btn" type="button" data-pw-gen="u-password">随机生成</button>
+                  <button class="link-btn" type="button" data-pw-copy="u-password">复制</button>
+                </span>
+              </div>
+              <div class="pw-box">
+                <input class="input" id="u-password" type="password" placeholder="留空则不改密码，至少 6 位" autocomplete="off" />
+                <button class="pw-eye" type="button" data-eye="u-password" title="查看 / 隐藏密码" aria-label="查看或隐藏密码">
+                  <svg class="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                  <svg class="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2.5 12S6 5.8 12 5.8a9.5 9.5 0 0 1 3.2.5M21.5 12S18 18.2 12 18.2a9.6 9.6 0 0 1-3.3-.6" />
+                    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+                    <path d="M3.5 20.5l17-17" />
+                  </svg>
+                </button>
+              </div>
+              <p class="tip">
+                用户原来设置的密码是加密保存的，谁也查看不了；
+                忘记密码时在这里填一个新密码并保存，然后把新密码告诉用户即可。
+                点「随机生成」最省事，点小眼睛可以查看刚填的密码。留空则不改密码。
+              </p>
+            </div>
+            <div class="field">
+              <label>账号状态</label>
+              <label class="check-row"><input type="checkbox" id="u-active" checked /> 启用（允许登录）</label>
+              <p class="tip">重置密码后，该用户原来的登录状态会失效、需要重新登录。</p>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div class="form-foot">
+        <button class="btn btn-ghost" type="button" data-close>取消</button>
+        <button class="btn btn-primary" type="submit" form="userForm" id="saveUserBtn">保存</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== 添加用户弹窗 ==================== -->
+  <div class="modal" id="addUserModal">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel form-panel user-panel">
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+      <div class="form-head">
+        <h2>添加用户</h2>
+        <p>直接创建一个账号，把用户名和密码告诉对方即可</p>
+      </div>
+      <div class="form-body">
+        <form id="addUserForm">
+          <div class="field">
+            <label>用户名 <span style="color:var(--danger)">*</span></label>
+            <input class="input" id="a-username" maxlength="12" autocomplete="off" placeholder="1～12 个字符" />
+          </div>
+          <div class="field">
+            <label>邮箱</label>
+            <input class="input" id="a-email" type="email" autocomplete="off" placeholder="留空表示不填" />
+          </div>
+          <div class="field">
+            <div class="field-label-row">
+              <label>初始密码 <span style="color:var(--danger)">*</span></label>
+              <span class="pw-tools">
+                <button class="link-btn" type="button" data-pw-gen="a-password">随机生成</button>
+                <button class="link-btn" type="button" data-pw-copy="a-password">复制</button>
+              </span>
+            </div>
+            <div class="pw-box">
+              <input class="input" id="a-password" type="password" autocomplete="off" placeholder="至少 6 位" />
+              <button class="pw-eye" type="button" data-eye="a-password" title="查看 / 隐藏密码">
+                <svg class="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.8 12 5.8a9.5 9.5 0 0 1 3.2.5M21.5 12S18 18.2 12 18.2a9.6 9.6 0 0 1-3.3-.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3.5 20.5l17-17"/></svg>
+              </button>
+            </div>
+            <p class="tip">创建后把用户名和密码发给对方，让他登录后自己改密码。用户 ID 会自动分配。</p>
+          </div>
+        </form>
+      </div>
+      <div class="form-foot">
+        <button class="btn btn-ghost" type="button" data-close>取消</button>
+        <button class="btn btn-primary" type="submit" form="addUserForm" id="saveAddUserBtn">创建用户</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 修改后台密码弹窗 ==================== -->
+  <div class="modal" id="adminPwModal">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel form-panel user-panel">
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+      <div class="form-head">
+        <h2>修改后台密码</h2>
+        <p>改完请记牢，下次进后台要用新密码</p>
+      </div>
+      <div class="form-body">
+        <form id="adminPwForm">
+          <div class="field"><label>当前密码</label><input class="input" id="ap-old" type="password" autocomplete="current-password" /></div>
+          <div class="field"><label>新密码</label><input class="input" id="ap-new" type="password" autocomplete="new-password" placeholder="至少 8 位" /></div>
+          <div class="field"><label>确认新密码</label><input class="input" id="ap-confirm" type="password" autocomplete="new-password" /></div>
+          <p class="tip">原密码在 server/config.js 里；这里改的会覆盖它，保存在 data/settings.json。忘了密码可以删掉该文件里这一项回到 config.js 的值。</p>
+        </form>
+      </div>
+      <div class="form-foot">
+        <button class="btn btn-ghost" type="button" data-close>取消</button>
+        <button class="btn btn-primary" type="submit" form="adminPwForm" id="saveAdminPwBtn">保存新密码</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 为某个招募管理员重置登录密码（站长专用；分页本身对协助管理员隐藏） -->
+  <div class="modal" id="adminResetPwModal">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel form-panel user-panel">
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+      <div class="form-head">
+        <h2>重置管理员密码</h2>
+        <p>给「<b id="arp-name">—</b>」设置一个新的登录密码</p>
+      </div>
+      <div class="form-body" id="arp-form-area">
+        <form id="adminResetPwForm">
+          <div class="field">
+            <div class="field-label-row">
+              <label>新密码 <span style="color:var(--danger)">*</span></label>
+              <span class="pw-tools">
+                <button class="link-btn" type="button" data-pw-gen="arp-new">随机生成</button>
+                <button class="link-btn" type="button" data-pw-copy="arp-new">复制</button>
+              </span>
+            </div>
+            <div class="pw-box">
+              <input class="input" id="arp-new" type="password" placeholder="6～64 位" autocomplete="new-password" />
+              <button class="pw-eye" type="button" data-eye="arp-new" title="查看 / 隐藏密码" aria-label="查看或隐藏密码">
+                <svg class="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg class="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2.5 12S6 5.8 12 5.8a9.5 9.5 0 0 1 3.2.5M21.5 12S18 18.2 12 18.2a9.6 9.6 0 0 1-3.3-.6" />
+                  <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+                  <path d="M3.5 20.5l17-17" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="field">
+            <label>确认新密码 <span style="color:var(--danger)">*</span></label>
+            <input class="input" id="arp-confirm" type="password" placeholder="再输一遍，防止打错" autocomplete="new-password" />
+          </div>
+          <p class="tip">
+            密码是加盐哈希保存的，<b>任何人都查看不了原文，只能像这样重设</b>（这是所有正规站点的做法）。
+            点「随机生成」最省事，点小眼睛可以查看刚填的密码；保存后记得把新密码告诉这位管理员。
+          </p>
+        </form>
+      </div>
+      <!-- 重置成功后的结果视图：把新密码明文亮出来（关掉窗口就不再显示），当场复制发给对方 -->
+      <div class="form-body" id="arp-done-area" hidden>
+        <p class="arp-done-tip">已重置「<b id="arp-done-name">—</b>」的登录密码</p>
+        <div class="arp-done-box">
+          <input class="input arp-done-input" id="arp-done-pw" readonly />
+          <button class="btn btn-ghost btn-sm" type="button" data-pw-copy="arp-done-pw">复制</button>
+        </div>
+        <p class="tip">关掉这个窗口后就看不到了（服务器只保存哈希、不留明文），请先把上面这串复制发给对方。</p>
+      </div>
+      <div class="form-foot" id="arp-foot-form">
+        <button class="btn btn-ghost" type="button" data-close>取消</button>
+        <button class="btn btn-ghost" type="button" id="arpGenSaveBtn">生成并直接生效</button>
+        <button class="btn btn-primary" type="submit" form="adminResetPwForm" id="saveAdminResetPwBtn">保存新密码</button>
+      </div>
+      <div class="form-foot" id="arp-foot-done" hidden>
+        <button class="btn btn-primary" type="button" data-close>完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 查看某个管理员的登录密码（⚠️ 仅站长可用；每次查看都会记进操作日志） -->
+  <div class="modal" id="adminViewPwModal">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel form-panel user-panel">
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+      <div class="form-head">
+        <h2>管理员登录密码</h2>
+        <p>「<b id="avp-name">—</b>」当前可直接登录的密码</p>
+      </div>
+      <div class="form-body">
+        <div class="arp-done-box">
+          <input class="input arp-done-input" id="avp-pw" readonly />
+          <button class="btn btn-ghost btn-sm" type="button" data-pw-copy="avp-pw">复制</button>
+        </div>
+        <p class="tip">
+          <b>本次查看已记入操作日志</b>（谁、什么时候、看了谁）。这个密码在服务器上除了一份不可逆的哈希，
+          还存了一份<b>加密密文</b>（密钥在 <code>data/.secret.key</code>，与数据分开保存）——
+          备份或迁移时不要把密钥和数据一起带出去。
+        </p>
+      </div>
+      <div class="form-foot">
+        <button class="btn btn-primary" type="button" data-close>知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 六、通用确认窗口（代替浏览器自带的 confirm） ==================== -->
+  <!-- 批量导入：粘贴多行，一次建多条资源 -->
+  <div class="modal" id="importModal">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel import-panel">
+      <button class="modal-close" type="button" data-close aria-label="关闭">✕</button>
+      <div class="import-head">
+        <h2>批量导入资源</h2>
+        <p>每行一条，用 <code>|</code> 分隔：标题 | 分类 | 网盘 | 链接 | 提取码 | 大小 | 简介</p>
+      </div>
+      <div class="import-body">
+        <textarea class="textarea code-input" id="importText" spellcheck="false"
+                  placeholder="Photoshop 2024 完整版 | 软件工具 | 百度网盘 | https://pan.baidu.com/s/xxxx | ps24 | 3.24 GB | 解压即用
+Premiere Pro 2024 | 软件工具 | 夸克网盘 | https://pan.quark.cn/s/yyyy | 8x2k"></textarea>
+        <p class="tip">
+          分类可以写中文名或 id；网盘、提取码、大小、简介可以留空；<code>#</code> 开头的行当注释。
+          一次最多 200 行，导入前会逐行校验，不合格的行会在下面列出原因。
+        </p>
+        <div class="import-result" id="importResult" hidden></div>
+      </div>
+      <div class="import-foot">
+        <button class="btn btn-ghost btn-sm" type="button" data-close>取消</button>
+        <button class="btn btn-primary btn-sm" id="importSubmit" type="button">开始导入</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal confirm-host" id="confirmModal">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel confirm-panel">
+      <div class="confirm-body">
+        <div class="confirm-icon" id="confirmIcon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 9v4.5" />
+            <path d="M12 17h.01" />
+            <path d="M10.3 3.9 2.7 17.1A2 2 0 0 0 4.4 20h15.2a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0z" />
+          </svg>
+        </div>
+        <h3 id="confirmTitle">确定要删除吗？</h3>
+        <p id="confirmText"></p>
+        <div class="confirm-list" id="confirmList" hidden></div>
+        <p class="confirm-more" id="confirmMore" hidden></p>
+      </div>
+      <div class="confirm-foot">
+        <button class="btn btn-ghost" type="button" data-close>取消</button>
+        <button class="btn btn-danger" type="button" id="confirmOk">确定删除</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/admin.js"></script>
+</body>
+</html>

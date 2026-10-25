@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <script>
+    // 在样式表之前决定主题：深色用户不会先看到一闪的白底
+    (function () {
+      try {
+        var t = localStorage.getItem('theme');
+        if (!t) t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <meta name="robots" content="noindex, nofollow" />
+  <title>拾光坞</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261023" />
+
+  <!-- ⚠️ 和其它页面保持一致：先把上次选的主题读出来，避免深色用户进登录页闪一下白 -->
+  <script>
+    (function () {
+      var t = localStorage.getItem('theme');
+      if (!t) t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+  <link rel="stylesheet" href="/css/responsive.css" />
+</head>
+<body class="login-body sky-bg">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <noscript><div class="noscript-tip">本站导航和资源列表需要 JavaScript，请开启后刷新；也可以直接<a href="/login">登录</a>。</div></noscript>
+
+  <main class="login-wrap" id="main">
+    <!-- 站标 + 站名：进入资源中心前先在这登录 -->
+    <a class="login-brand" href="/">
+      <span class="login-brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 7.2 12 3l8 4.2-8 4.2z" fill="currentColor" fill-opacity=".14" />
+          <path d="M4 12.2 12 16.4l8-4.2" />
+          <path d="M4 17.2 12 21.4l8-4.2" />
+        </svg>
+      </span>
+      <b data-site-name>拾光坞</b>
+    </a>
+    <p class="login-tagline">登录后即可进入资源中心；点赞、收藏也会记在你名下</p>
+
+    <div class="login-card" id="authModal">
+      <div class="auth-panel">
+        <div class="auth-split">
+<div class="auth-split">
+        <!-- ===== 左：品牌区（主色底） ===== -->
+        <aside class="auth-brand">
+          <span class="auth-brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                 stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 7.5 12 3.2l8 4.3-8 4.3z" />
+              <path d="M4 12.6 12 16.9l8-4.3" />
+            </svg>
+          </span>
+          <b class="auth-brand-name" data-site-name>拾光坞</b>
+          <p class="auth-brand-desc">网盘资源分享导航</p>
+
+          <ul class="auth-brand-list">
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+              多网盘可选
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+              资源一站直达
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+              完全免费使用
+            </li>
+          </ul>
+        </aside>
+
+        <!-- ===== 右：登录 / 注册 / 我的账号 ===== -->
+        <div class="auth-main">
+          <!-- 未登录 -->
+          <div id="authFormView">
+            <h2 id="authTitle">登录</h2>
+            <p class="auth-sub" id="authSub">输入用户名、邮箱或用户 ID，以及密码</p>
+
+            <div class="auth-tabs">
+              <button class="auth-tab active" type="button" data-auth="login">登录</button>
+              <button class="auth-tab" type="button" data-auth="register">注册</button>
+            </div>
+
+            <form id="authForm">
+              <div class="field" id="authAccountField">
+                <label for="authAccount">用户名 / 邮箱 / 用户 ID</label>
+                <input class="input" id="authAccount" autocomplete="username" placeholder="用户名、邮箱或用户 ID" />
+              </div>
+              <div class="field" id="authUsernameField" hidden>
+                <label for="authUsername">用户名</label>
+                <input class="input" id="authUsername" autocomplete="username" maxlength="12" placeholder="1～12 个字符" />
+                <p class="auth-error" id="authError" hidden></p>
+              </div>
+              <div class="field" id="authEmailField" hidden>
+                <label for="authEmail">邮箱</label>
+                <input class="input" id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" />
+              </div>
+              <div class="field">
+                <label for="authPassword">密码</label>
+                <input class="input" id="authPassword" type="password" autocomplete="current-password" placeholder="至少 6 位" />
+              </div>
+              <button class="btn btn-primary btn-block" type="submit" id="authSubmit">登录</button>
+              <p class="auth-tip">登录后可以点赞、收藏；账号只保存在本站</p>
+            </form>
+          </div>
+
+          <!-- 已登录：我的账号 -->
+          <div id="accountView" hidden>
+            <h2>我的账号</h2>
+            <p class="auth-sub">已登录，点赞等操作会记在你名下</p>
+
+            <div class="account-card">
+              <span class="account-avatar" id="accountAvatar">资</span>
+              <span class="account-id">
+                <b class="account-name" id="accountName">—</b>
+                <span class="account-mail" id="accountMail">—</span>
+              </span>
+            </div>
+
+
+            <p class="account-uid">用户 ID：<b id="accountUid">—</b></p>
+
+            <div class="account-foot" id="accountFoot">
+              <a class="btn btn-ghost btn-block" href="/my">我的中心</a>
+              <button class="btn btn-ghost btn-block" type="button" id="authLogout">退出登录</button>
+            </div>
+          </div>
+      </div>
+      </div>
+    </div>
+
+    <a class="login-back" href="/">先回首页逛逛</a>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/user.js"></script>
+  <script>
+    // ⚠️ 注意：user.js 里是 `const User = {...}`，const/let 不会挂到 window 上，
+    //    所以必须用 typeof 判断（和 layout.js 里的写法保持一致），
+    //    写成 window.User 会永远是 undefined，导致这个页面的所有事件都绑不上。
+    async function initLoginPage() {
+      if (typeof User === 'undefined' || !User.init) return;
+      await User.init();
+      // 已经是登录状态：直接回资源中心（带 next 就回原来那页）
+      if (User.me) { User.goAfterLogin(); return; }
+
+      // 再兜一层：直接给「登录 / 注册」两个标签挂 onclick，保证一定点得动
+      setTimeout(function () {
+        document.querySelectorAll('#authModal .auth-tab').forEach(function (t) {
+          t.onclick = function () { User.setMode(t.dataset.auth); };
+        });
+        User.setMode('login');
+      }, 150);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initLoginPage);
+    } else {
+      initLoginPage();
+    }
+
+  </script>
+</body>
+</html>

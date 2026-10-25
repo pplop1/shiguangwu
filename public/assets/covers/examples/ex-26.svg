@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="g26" x1="0" y1="0" x2="0" y2="360" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6d28d9"/><stop offset="1" stop-color="#c084fc"/>
+    </linearGradient>
+    <radialGradient id="r26" cx="0" cy="0" r="1" gradientTransform="translate(486 168) rotate(82) scale(250 220)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffffff" stop-opacity=".18"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="d26" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1.2" fill="#ffffff" opacity=".14"/>
+    </pattern>
+  </defs>
+  <rect width="640" height="360" fill="url(#g26)"/>
+  <rect width="640" height="360" fill="url(#r26)"/>
+  <rect width="640" height="360" fill="url(#d26)"/>
+  <circle cx="486" cy="168" r="132" fill="#ffffff" opacity=".055"/>
+  <circle cx="486" cy="168" r="176" fill="none" stroke="#ffffff" stroke-opacity=".14" stroke-width="1.5"/>
+  <circle cx="86" cy="300" r="120" fill="#2e1065" opacity=".18"/>
+  <g fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" opacity=".95">
+    <circle cx="320" cy="186" r="76"/><path d="M302 150 360 186 302 222Z" fill="#ffffff" stroke="none"/>
+  </g>
+  <text x="58" y="74" fill="#ffffff" opacity=".72" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="600" letter-spacing="5">RESOURCE LIBRARY</text>
+  <text x="58" y="258" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="46" font-weight="700" letter-spacing="4">MEDIA</text>
+  <text x="58" y="292" fill="#ffffff" opacity=".78" font-family="Arial, Helvetica, sans-serif" font-size="16" letter-spacing="2">电影合集</text>
+  <rect x="58" y="310" width="58" height="3" rx="1.5" fill="#ffffff" opacity=".6"/>
+  <text x="582" y="72" text-anchor="end" fill="#ffffff" opacity=".5" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="600" letter-spacing="2">CASE 26</text>
+</svg>

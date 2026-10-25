@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <script>
+    // 在样式表之前决定主题：深色用户不会先看到一闪的白底
+    (function () {
+      try {
+        var t = localStorage.getItem('theme');
+        if (!t) t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <meta name="robots" content="noindex, nofollow" />
+  <title>拾光坞</title>
+  <meta name="description" content="账号信息、修改密码，以及点赞和收藏过的资源。" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261023" />
+
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+  <link rel="stylesheet" href="/css/responsive.css" />
+  <link rel="stylesheet" href="/css/my.css" />
+</head>
+<body class="sky-bg">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <noscript><div class="noscript-tip">本站导航和资源列表需要 JavaScript，请开启后刷新；也可以直接<a href="/login">登录</a>。</div></noscript>
+  <div id="topbarHost"></div>
+
+  <div class="container site-body">
+    <aside class="site-side" id="sideNavHost"></aside>
+
+    <main class="page" id="main">
+
+      <div class="page-head">
+        <h1 class="page-title">我的中心</h1>
+        <p class="page-desc">账号信息、修改密码，以及我点赞过和收藏过的资源</p>
+      </div>
+
+      <!-- ==================== 账号卡 ==================== -->
+      <section class="my-account">
+        <div class="my-account-head">
+          <span class="my-avatar" id="myAvatar"></span>
+          <div class="my-account-id">
+            <b class="my-name" id="myName">—</b>
+            <span class="my-mail" id="myMail">—</span>
+          </div>
+          <div class="my-account-actions">
+            <button class="btn btn-ghost btn-sm" type="button" id="myAvatarBtn">更换头像</button>
+            <button class="btn btn-ghost btn-sm" type="button" id="myPwToggle">修改密码</button>
+          </div>
+        </div>
+
+        <dl class="my-facts">
+          <div><dt>用户 ID</dt><dd id="myUid">—</dd></div>
+          <div><dt>注册时间</dt><dd id="myCreated">—</dd></div>
+          <div><dt>上次登录</dt><dd id="myLastLogin">—</dd></div>
+        </dl>
+
+        <!-- 修改密码：默认收起，点「修改密码」才展开 -->
+        <div class="my-pw" id="myPwBox" hidden>
+          <form id="passwordForm">
+            <div class="field">
+              <label>当前密码</label>
+              <input class="input" id="pwOld" type="password" autocomplete="current-password" placeholder="输入当前的密码" />
+            </div>
+            <div class="field">
+              <label>新密码</label>
+              <input class="input" id="pwNew" type="password" autocomplete="new-password" placeholder="至少 6 位" />
+            </div>
+            <div class="field">
+              <label>确认新密码</label>
+              <input class="input" id="pwConfirm" type="password" autocomplete="new-password" placeholder="再输入一遍新密码" />
+            </div>
+            <div class="my-pw-actions">
+              <button class="btn btn-primary" type="submit" id="pwSave">保存新密码</button>
+              <button class="btn btn-ghost" type="button" id="pwCancel">取消</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== 我点赞的 / 我收藏的 ==================== -->
+      <section class="my-lists">
+        <div class="my-tabs" id="myTabs">
+          <button class="my-tab active" type="button" data-tab="likes">我点赞的 <b id="cntLikes">0</b></button>
+          <button class="my-tab" type="button" data-tab="favorites">我收藏的 <b id="cntFavs">0</b></button>
+          <span class="spacer"></span>
+          <span class="result-count" id="resultCount">正在加载…</span>
+        </div>
+
+        <div class="grid" id="resourceGrid"></div>
+        <div class="pagination" id="pagination"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- 更换头像：内置头像网格 -->
+  <div class="modal" id="avatarModal" role="dialog" aria-modal="true" aria-label="更换头像">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel avatar-panel">
+      <button class="modal-close" type="button" data-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+      <div class="avatar-panel-head">
+        <h2>更换头像</h2>
+        <p>选择一张喜欢的头像，点击即可生效</p>
+      </div>
+      <div class="avatar-grid" id="avatarGrid"></div>
+      <p class="avatar-tip">点击头像立即生效，会同步到顶栏和账号菜单。</p>
+    </div>
+  </div>
+
+  <div id="footerHost"></div>
+  <div id="modalHost"></div>
+  <div id="toastHost"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/layout.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/user.js"></script>
+  <script src="/js/search.js"></script>
+  <script src="/js/my.js"></script>
+  <script src="/js/router.js"></script>
+</body>
+</html>

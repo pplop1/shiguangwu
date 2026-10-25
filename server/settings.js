@@ -1,0 +1,201 @@
+/**
+ * ============================================================
+ *  站点设置  server/settings.js
+ *  数据存在 data/settings.json（跟其它数据一样，删掉就用默认值）
+ *
+ *  目前存两块内容：
+ *    1) siteName / siteTitle / siteIcon —— 站点名称、浏览器标签页标题、图标
+ *    2) footerContent —— 自定义页脚（空 = 用默认页脚）
+ *    3) 后台密码的**哈希**（adminPasswordHash）
+ *
+ *  ⚠️ 后台密码不再以明文落盘：
+ *     - 以前 settings.json / 备份文件里能直接看到 adminPassword；
+ *     - 现在只存 scrypt 加盐哈希；老数据在第一次读取时自动升级；
+ *     - config.js 里的 adminPassword 只作为「首次安装的初始密码」，
+ *       在后台改过密码之后就不再参与校验。
+ * ============================================================
+ */
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const sync = require('./sync');
+const config = require('./config');
+
+const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.join(__dirname, '..', 'data');
+const FILE = path.join(DATA_DIR, 'settings.json');
+
+const DEFAULTS = {
+  siteName: '',               // 站点名称（空 = 用 config.siteName）
+  siteTitle: '',              // 浏览器标签页标题（空 = 站点名称 + 默认后缀）
+  siteIcon: '',               // 站点图标 URL（空 = /favicon.svg）
+  footerContent: '',          // 自定义页脚内容（空 = 用默认页脚）
+  adminPasswordHash: '',      // 后台密码哈希："salt:hash"（scrypt）
+  adminPassword: '',          // ⚠️ 仅兼容旧数据：读到后立即升级成哈希并清空
+  // ⚠️ 版本号：站长端与管理员端可能同时改设置，靠它发现冲突（详见 server/sync.js）
+  rev: 0,
+  updatedAt: ''
+};
+
+/** 把明文密码变成 "salt:hash" */
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return salt + ':' + hash;
+}
+
+/** 校验密码（固定时间比较，避免时序侧信道） */
+function verifyHash(password, stored) {
+  const [salt, hash] = String(stored || '').split(':');
+  if (!salt || !hash) return false;
+  const test = crypto.scryptSync(String(password), salt, 64);
+  const expect = Buffer.from(hash, 'hex');
+  return test.length === expect.length && crypto.timingSafeEqual(test, expect);
+}
+
+function ensureFile() {
+  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!fs.existsSync(FILE)) fs.writeFileSync(FILE, JSON.stringify(DEFAULTS, null, 2), 'utf8');
+}
+
+/** 读整份原始设置（内部用；会自动做老数据升级） */
+function readRaw() {
+  ensureFile();
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  } catch (err) {
+    console.error('⚠️  设置文件格式有误，已恢复默认：', err.message);
+    fs.writeFileSync(FILE, JSON.stringify(DEFAULTS, null, 2), 'utf8');
+    data = {};
+  }
+  const now = Object.assign({}, DEFAULTS, data && typeof data === 'object' ? data : {});
+  let changed = false;
+
+  // 1) 明文后台密码 → 哈希（只升级一次，之后文件里再也看不到明文）
+  if (now.adminPassword) {
+    if (!now.adminPasswordHash) now.adminPasswordHash = hashPassword(now.adminPassword);
+    delete now.adminPassword;
+    changed = true;
+  }
+
+  // 2) 兼容更老的页脚字段（footerMode / footerText / footerHtml）
+  if (now.footerContent === undefined && data && data.footerMode) {
+    now.footerContent = data.footerMode === 'html' ? (data.footerHtml || '') : (data.footerText || '');
+    delete now.footerMode; delete now.footerText; delete now.footerHtml;
+    changed = true;
+  }
+
+  if (changed) write(now);
+  return now;
+}
+
+function read() {
+  const now = readRaw();
+  return {
+    siteName: now.siteName || '',
+    siteTitle: now.siteTitle || '',
+    siteIcon: now.siteIcon || '',
+    footerContent: now.footerContent || '',
+    adminPasswordHash: now.adminPasswordHash || '',
+    rev: Number(now.rev || 0),
+    updatedAt: now.updatedAt || ''
+  };
+}
+
+/**
+ * 给「不需要后台身份」的公开接口用的版本：**只暴露页脚内容**。
+ * ⚠️ GET /api/site 与 GET /api/settings 都是免鉴权的，
+ *    绝不能把密码哈希也一起发出去。
+ */
+function publicRead() {
+  const all = read();
+  return {
+    siteName: all.siteName,
+    siteTitle: all.siteTitle,
+    siteIcon: all.siteIcon,
+    footerContent: all.footerContent,
+    rev: all.rev,
+    updatedAt: all.updatedAt
+  };
+}
+
+function write(data) {
+  ensureFile();
+  // 走 sync.write（先写临时文件再改名为目标文件）
+  sync.write(FILE, JSON.stringify(data, null, 2));
+}
+
+/**
+ * 校验后台密码
+ * - 有哈希：走 scrypt 比对
+ * - 没有哈希（还没在后台改过）：跟 config.js 的初始密码比
+ *   （这样首次部署不用手动生成哈希就能登录）
+ */
+function verifyAdminPassword(password) {
+  const now = read();
+  if (now.adminPasswordHash) return verifyHash(password, now.adminPasswordHash);
+  return String(password == null ? '' : password) === String(config.adminPassword || '');
+}
+
+/** 设置新后台密码（只存哈希）；老明文字段同时清掉 */
+function setAdminPassword(password) {
+  const now = readRaw();
+  now.adminPasswordHash = hashPassword(String(password || ''));
+  delete now.adminPassword;
+  sync.bump(now);
+  write(now);
+  return true;
+}
+
+/**
+ * 只更新传进来的字段
+ * 传了 rev 就会先校验版本：对不上说明另一端刚改过设置 → 抛 409（冲突）
+ */
+function badRequest(message) {
+  const err = new Error(message);
+  err.status = 400;
+  return err;
+}
+
+function update(input = {}) {
+  const now = readRaw();
+  sync.check(now, input.rev);
+
+  // 站点名称 / 浏览器标题 / 图标：都可以清空，清空就用默认值
+  if (input.siteName !== undefined) {
+    const name = String(input.siteName || '').trim();
+    if (name.length > 30) throw badRequest('站点名称最多 30 个字');
+    now.siteName = name;
+  }
+  if (input.siteTitle !== undefined) {
+    const title = String(input.siteTitle || '').trim();
+    if (title.length > 60) throw badRequest('标签页标题最多 60 个字');
+    now.siteTitle = title;
+  }
+  if (input.siteIcon !== undefined) {
+    const icon = String(input.siteIcon || '').trim();
+    // 只接受本站上传目录或内置资源，避免被塞外链/恶意地址
+    if (icon && !/^\/(uploads|assets)\//i.test(icon)) {
+      throw badRequest('站点图标地址不合法');
+    }
+    now.siteIcon = icon.slice(0, 500);
+  }
+  // 兼容旧的三种页脚写法：谁有内容就取谁
+  const raw = input.footerContent !== undefined ? input.footerContent
+    : (input.footerMode === 'html' ? input.footerHtml
+      : input.footerMode === 'text' ? input.footerText : undefined);
+  if (raw !== undefined) now.footerContent = String(raw).slice(0, 20000);
+  // 兼容老调用：传 adminPassword 也只存哈希
+  if (input.adminPassword !== undefined) {
+    now.adminPasswordHash = hashPassword(String(input.adminPassword || ''));
+    delete now.adminPassword;
+  }
+
+  sync.bump(now);                      // 版本号 +1
+  write(now);
+  return read();
+}
+
+module.exports = { read, publicRead, update, verifyAdminPassword, setAdminPassword, DEFAULTS };

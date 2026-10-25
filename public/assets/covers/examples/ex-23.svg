@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="g23" x1="0" y1="0" x2="640" y2="360" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0f172a"/><stop offset="1" stop-color="#64748b"/>
+    </linearGradient>
+    <radialGradient id="r23" cx="0" cy="0" r="1" gradientTransform="translate(486 168) rotate(31) scale(250 220)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffffff" stop-opacity=".18"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="d23" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1.2" fill="#ffffff" opacity=".14"/>
+    </pattern>
+  </defs>
+  <rect width="640" height="360" fill="url(#g23)"/>
+  <rect width="640" height="360" fill="url(#r23)"/>
+  <rect width="640" height="360" fill="url(#d23)"/>
+  <circle cx="486" cy="168" r="132" fill="#ffffff" opacity=".055"/>
+  <circle cx="486" cy="168" r="176" fill="none" stroke="#ffffff" stroke-opacity=".14" stroke-width="1.5"/>
+  <circle cx="86" cy="300" r="120" fill="#020617" opacity=".18"/>
+  <g fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" opacity=".95">
+    <path d="M220 142c30-14 62-14 90 0v128c-28-14-60-14-90 0V142Z"/><path d="M310 142c28-14 60-14 90 0v128c-30-14-62-14-90 0V142Z"/><path d="M310 142v128"/>
+  </g>
+  <text x="58" y="74" fill="#ffffff" opacity=".72" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="600" letter-spacing="5">RESOURCE LIBRARY</text>
+  <text x="58" y="258" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="46" font-weight="700" letter-spacing="4">STUDY</text>
+  <text x="58" y="292" fill="#ffffff" opacity=".78" font-family="Arial, Helvetica, sans-serif" font-size="16" letter-spacing="2">前端面试</text>
+  <rect x="58" y="310" width="58" height="3" rx="1.5" fill="#ffffff" opacity=".6"/>
+  <text x="582" y="72" text-anchor="end" fill="#ffffff" opacity=".5" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="600" letter-spacing="2">CASE 23</text>
+</svg>

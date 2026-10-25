@@ -1,0 +1,1701 @@
+/**
+ * ============================================================
+ *  后端服务入口  server/server.js
+ *  纯 Node 原生 http 模块，零依赖 —— 不需要 npm install
+ *  启动： node server/server.js   然后浏览器打开 http://localhost:3000
+ * ============================================================
+ */
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const url = require('url');
+const crypto = require('crypto');
+const zlib = require('zlib');
+
+const config = require('./config');
+const db = require('./db');
+const marks = require('./marks');   // 用户点赞 / 收藏（每个账号对每条资源只记一次）
+const categories = require('./categories');
+const netdisks = require('./netdisks');
+const announcements = require('./announcements');
+const users = require('./users');
+const avatars = require('./avatars');
+const upload = require('./upload');
+const settings = require('./settings');
+const admins = require('./admins');
+const audit = require('./audit');
+const sync = require('./sync');
+const reports = require('./reports');     // 失效链接反馈
+const backup = require('./backup');       // 一键备份 / 恢复
+const ratelimit = require('./ratelimit'); // 登录与提交频率限制
+
+// 前端静态文件目录
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+
+/**
+ * 「干净网址」对照表：对外只暴露不带 .html 后缀的地址。
+ * 左边是浏览器地址栏里看到的（好看、好记、好分享），
+ * 右边是磁盘上真正的文件名。
+ *
+ * 想再加一个页面？在 public/ 下建好 xxx.html，然后在这里加一行 'xxx': 'xxx.html' 即可。
+ *
+ * ⚠️ 后台地址不写死在这里，而是读 config.js 的 adminPath ——
+ *    默认给了一串随机后缀，别人猜不到就打不开后台登录页。
+ *    想换地址：改 config.js 的 adminPath 一行，然后重启服务。
+ */
+const PAGES = {
+  '/list': 'list.html',
+  '/login': 'login.html',
+  '/my': 'my.html',                      // 我的中心：账号信息 / 改密码 / 我点赞的 / 我收藏的
+  [config.staffPath]: 'admin.html',      // 协助管理员入口：同一套界面、另一个地址
+  [config.adminPath]: 'admin.html'
+};
+
+/**
+ * 老网址（带 .html）→ 干净网址 的跳转表。
+ * ⚠️ 只登记前台页面：后台绝不能出现在这里！
+ *    否则访问 /admin.html 会被跳到新后台地址上，等于把后台地址主动告诉别人。
+ *    没登记的老 .html 地址会当成普通文件去找，找不到就是 404。
+ */
+const LEGACY_HTML = {
+  '/list.html': '/list',
+};
+
+/**
+ * 后台的「废弃地址」：这些地址一律当不存在（404）。
+ * ⚠️ 必须显式拦住 /admin.html —— 它是 public/ 下真实存在的文件，
+ *    不拦的话静态查找会把它直接发出去，换地址就白换了。
+ */
+const ADMIN_BLOCKED = ['/admin', '/admin.html'];
+
+// 常见文件的类型对照表（浏览器靠它决定怎么显示文件）
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8'
+};
+
+/* ---------------------------- 小工具 ---------------------------- */
+
+/** 统一返回 JSON */
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    // 接口一律不缓存：避免浏览器拿到旧数据（改了内容页面却没变）
+    'Cache-Control': 'no-store'
+    // ⚠️ 不再发 Access-Control-Allow-Origin: *
+    //    本站接口只给本站页面用；通配 CORS + 允许 X-Admin-Token 等于给恶意站点
+    //    一个在访客浏览器里跨源试后台密码的通道。同源请求不需要任何 CORS 头。
+  });
+  res.end(body);
+}
+
+/**
+ * 频率超限的统一回应（429 + Retry-After）
+ * @param {number} seconds 还要等多少秒
+ */
+function sendTooMany(res, seconds, message) {
+  const body = JSON.stringify({
+    ok: false,
+    message: message || ('尝试太频繁了，请 ' + Math.ceil(seconds / 60) + ' 分钟后再试'),
+    retryAfter: seconds
+  });
+  res.writeHead(429, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Retry-After': String(seconds)
+  });
+  res.end(body);
+}
+
+/** XML 转义（sitemap 的 loc） */
+function escXml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+/** HTML 转义：拼进 <title>/og:description 的文本必须先过这一层 */
+function escHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * 全局安全响应头：页面、静态资源、接口全部生效。
+ * - nosniff：不让浏览器猜 MIME 类型（防止把上传的图片当脚本执行）
+ * - X-Frame-Options / frame-ancestors：禁止别人用 iframe 套本站（防点击劫持）
+ * - Referrer-Policy：跨站时不把完整地址带过去（后台地址不泄露）
+ * - CSP：只允许加载本站资源；因为页面里有内联脚本 / 内联样式 / onerror 兜底，
+ *        脚本与样式必须带 'unsafe-inline'（这是本项目的取舍，换来零依赖单文件页面）
+ */
+function applySecurityHeaders(res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  res.setHeader('Content-Security-Policy', [
+    "default-src 'self'",
+    "img-src 'self' data: blob: https: http:",
+    "style-src 'self' 'unsafe-inline'",
+    "script-src 'self' 'unsafe-inline'",
+    "connect-src 'self'",
+    "font-src 'self' data:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'"
+  ].join('; '));
+}
+
+/**
+ * 老分享链接 /r/:id → 列表页弹窗
+ *
+ * 详情曾经是一个独立页面（有自己的模板和 OG 卡片），后来按用户要求
+ * 「不要独立页面」改回弹窗：点卡片看详情，保持一个入口。
+ * 但 /r/:id 不能直接 404 —— 之前分享出去的链接、后台「打开资源」
+ * 都还指着它，所以这里做 302：落到 /list?open=<id>，由列表页自动弹开。
+ */
+function redirectResourcePage(res, pathname) {
+  const id = pathname.slice('/r/'.length).replace(/\/+$/, '');
+  const item = id ? db.getById(id) : null;
+  if (!item) return sendNotFoundPage(res, '这条资源不存在，可能已经被删除了');
+  res.writeHead(302, {
+    Location: '/list?open=' + encodeURIComponent(item.id),
+    'Cache-Control': 'no-store'
+  });
+  res.end();
+}
+
+/** 带一点样式的 404 页（资源不存在 / 地址敲错时用） */
+function sendNotFoundPage(res, message) {
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>页面不存在 · ${escHtml(siteMeta().siteName)}</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="stylesheet" href="/css/base.css" />
+<link rel="stylesheet" href="/css/components.css" />
+</head><body class="sky-bg">
+<main style="max-width:34rem;margin:16vh auto 0;padding:0 1.4rem;text-align:center">
+  <p style="font-size:3.2rem;font-weight:700;color:var(--border-strong);line-height:1">404</p>
+  <h1 style="font-size:1.3rem;margin:.6rem 0 .5rem">${escHtml(message || '页面不存在')}</h1>
+  <p style="color:var(--text-3);font-size:.9rem;line-height:1.8">地址可能敲错了，或者这条资源已经被站长下架。</p>
+  <p style="margin-top:1.6rem">
+    <a class="btn btn-primary btn-sm" href="/list">去全部资源看看</a>
+    <a class="btn btn-ghost btn-sm" href="/" style="margin-left:.5rem">回首页</a>
+  </p>
+</main></body></html>`;
+  res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(html);
+}
+
+/**
+ * 读取 POST/PUT 提交过来的数据（JSON 格式）
+ * @param {number} limit 允许的最大字节数；默认 2MB（数据恢复要传整份备份，单独放宽）
+ */
+function readBody(req, limit = 2 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    let done = false;
+    // ⚠️ 这类错误是「客户端提交得不对」，不是服务器故障：
+    //    必须带上 status=400，否则会被当成 500 记进错误日志，排查时被假故障淹没。
+    const fail = message => {
+      if (done) return;
+      done = true;
+      const err = new Error(message);
+      err.status = 400;
+      reject(err);
+    };
+    req.on('data', chunk => {
+      if (done) return;
+      raw += chunk;
+      if (raw.length > limit) fail('提交的数据太大了（上限 ' + Math.round(limit / 1024 / 1024) + 'MB）');
+    });
+    req.on('end', () => {
+      if (done) return;
+      if (!raw) { done = true; return resolve({}); }
+      try { const parsed = JSON.parse(raw); done = true; resolve(parsed); }
+      catch { fail('提交的数据不是合法的 JSON'); }
+    });
+    req.on('error', err => { done = true; reject(err); });
+  });
+}
+
+/** 校验管理员身份：请求头里带上正确的 token 才算登录 */
+
+/* ---------------- 身份与权限 ----------------
+   两类后台身份：
+   - 站长（owner）：拿「后台密码」来的，拥有全部权限，不可被限制
+   - 协助管理员（staff）：拿站长分配的「名字/邮箱 + 密码」来的，权限由站长用开关逐项给
+   ⚠️ 每个接口都要用 can(req, '<权限点>') 校验 —— 前端隐藏按钮不算数，后端才是真正的闸门。 */
+const API_PERMS = { resources: 'resource', categories: 'resource',
+                    users: 'user', notices: 'notice', settings: 'footer' };
+
+/* ---------------- 站长身份：会话令牌 + 旧「密码当令牌」兼容 ----------------
+   以前后台密码本身就是令牌，每个请求都把它带在 X-Admin-Token 里。
+   现在登录成功后发一个随机令牌（内存里存，7 天有效），请求只带令牌；
+   同时又保留了「密码当令牌」的兼容路径（老脚本 / 老 localStorage 还能用），
+   但兼容校验带 5 分钟缓存 —— 不然每个请求都跑一次 scrypt，会把服务拖慢。 */
+const OWNER_TOKEN_TTL = 7 * 24 * 60 * 60 * 1000;
+const ownerSessions = new Map();     // token -> expireAt
+const ownerLegacyCache = new Map();  // 明文密码 -> 缓存到期时间（仅兼容期使用）
+
+function issueOwnerToken() {
+  const token = crypto.randomBytes(24).toString('hex');
+  ownerSessions.set(token, Date.now() + OWNER_TOKEN_TTL);
+  // 顺手清理过期的，避免 Map 无限增长
+  const now = Date.now();
+  for (const [t, exp] of ownerSessions) if (exp <= now) ownerSessions.delete(t);
+  return token;
+}
+
+function isOwnerCredential(token) {
+  const t = String(token || '');
+  if (!t) return false;
+  const now = Date.now();
+
+  const exp = ownerSessions.get(t);
+  if (exp) {
+    if (exp > now) return true;
+    ownerSessions.delete(t);
+  }
+
+  // 兼容：老客户端直接把密码当令牌
+  const cached = ownerLegacyCache.get(t);
+  if (cached && cached > now) return true;
+  if (settings.verifyAdminPassword(t)) {
+    ownerLegacyCache.set(t, now + 5 * 60 * 1000);
+    if (ownerLegacyCache.size > 20) {
+      ownerLegacyCache.delete(ownerLegacyCache.keys().next().value);
+    }
+    return true;
+  }
+  return false;
+}
+
+/** 改密后让所有旧令牌立即失效 */
+function revokeOwnerSessions() {
+  ownerSessions.clear();
+  ownerLegacyCache.clear();
+}
+
+function currentActor(req) {
+  const adminToken = req.headers['x-admin-token'] || '';
+  if (adminToken && isOwnerCredential(adminToken)) {
+    return { role: 'owner', perms: null };
+  }
+  const staff = admins.byToken(req.headers['x-staff-token'] || '');
+  if (staff) return { role: 'staff', admin: staff, perms: staff.perms || {} };
+  return null;
+}
+
+function can(req, permKey) {
+  const actor = currentActor(req);
+  if (!actor) return false;
+  if (actor.role === 'owner') return true;         // 站长全部权限
+  return !!actor.perms[permKey];                   // 协助管理员按开关来
+}
+
+/** 401 的提示文案：没登录就说去登录；已登录但没权限就别再让人家"去登录"（人家明明登录着） */
+function denied(req) {
+  return currentActor(req) ? '你没有这项操作权限，请联系站长开通' : '请先登录后台';
+}
+
+/** 只有站长能做的操作（管理协助管理员、改后台密码、看操作日志） */
+function isOwner(req) {
+  const actor = currentActor(req);
+  return !!actor && actor.role === 'owner';
+}
+
+/** 资源内容只给登录用户 / 后台人员看（页面层一直要求登录，接口层以前漏了） */
+function canReadResources(req) {
+  if (currentUser(req)) return true;
+  const actor = currentActor(req);
+  if (!actor) return false;
+  if (actor.role === 'owner') return true;
+  return !!actor.perms['resource'];
+}
+
+/**
+ * 记一条操作日志：自动认出"是谁在操作"（站长 / 哪个协助管理员 / 系统）。
+ * @param {string} action 操作类型，如「新增资源」
+ * @param {Object} target 操作对象 { type, id, name }
+ * @param {Object} before 变更前的关键字段（会自动脱敏）
+ * @param {Object} after  变更后的关键字段
+ */
+function logAction(req, action, target, before, after) {
+  const actor = currentActor(req);
+  const name = actor
+    ? (actor.role === 'owner' ? '站长' : ((actor.admin && actor.admin.username) || '管理员'))
+    : '系统';
+  audit.add({
+    actor: name,
+    role: actor ? actor.role : 'system',
+    action,
+    target: target || null,
+    before: before || null,
+    after: after || null,
+    req
+  });
+}
+
+
+/** 取当前登录的普通用户（请求头 X-User-Token），没登录返回 null */
+function currentUser(req) {
+  return users.byToken(req.headers['x-user-token'] || '');
+}
+
+/**
+ * 把静态文件发给浏览器
+ * @param {string} pathname 网址里的路径部分，如 /list
+ * @param {string} search   网址里 ? 后面的部分（含 ?），跳转时要原样带上，
+ *                          否则 /list.html?category=movie 跳过去会把筛选条件弄丢
+ */
+/** 站点对外地址（sitemap / robots 用；只信任反向代理传来的 https 标记） */
+/** 写请求是否来自同源页面（没有 Origin 的 curl / 脚本放行） */
+function sameOriginRequest(req) {
+  const origin = String(req.headers.origin || '');
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === String(req.headers.host || '');
+  } catch (e) {
+    return false;
+  }
+}
+
+function requestOrigin(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' ? 'https' : 'http';
+  return proto + '://' + String(req.headers.host || 'localhost');
+}
+
+function serveStatic(req, res, pathname, search) {
+  // 资源独立页面：/r/<id>（动态路由，没有实体文件）
+  // ⚠️ 放在最前面：不能让下面的静态查找把 /r/xxx 当成目录找不到就 404
+  if (pathname.startsWith('/r/')) return redirectResourcePage(res, pathname);
+
+  // 目录访问默认打开 index.html
+  let relative = pathname === '/' ? '/index.html' : pathname;
+
+  // 上传目录可能被 UPLOAD_DIR 指到 public 外面（测试脚本就这么干），
+  // 那种情况下普通静态查找是找不到文件的，这里单独映射过去。
+  // 默认情况下 UPLOAD_SERVE_DIR 就等于 public/uploads，走的是同一条路，不影响。
+  const uploadPrefix = (upload.UPLOAD_URL || '/uploads') + '/';
+  if (pathname.startsWith(uploadPrefix)) {
+    const rest = pathname.slice(uploadPrefix.length);
+    // ⚠️ 这个分支以前直接 return，跳过了下面针对 public 目录的边界校验，于是：
+    //    /uploads/../../data/users.json  → 拖走全部用户邮箱与口令哈希
+    //    /uploads/../../server/config.js → 拖走后台上台地址与默认密码
+    //    /uploads/C:/Windows/win.ini     → path.resolve 会原样采用绝对路径
+    //    现在把目标限制在上传目录之内，任何越界一律 403。
+    const uploadRoot = path.resolve(upload.UPLOAD_SERVE_DIR);
+    const uploadTarget = path.resolve(uploadRoot, rest);
+    if (uploadTarget !== uploadRoot && !uploadTarget.startsWith(uploadRoot + path.sep)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('403 禁止访问');
+    }
+    return sendFile(req, res, uploadTarget, false);
+  }
+
+  // 后台的「废弃地址」（/admin、/admin.html）一律 404：
+  //    否则别人直接访问 /admin.html 就能打开后台登录页，换地址就白换了。
+  if (ADMIN_BLOCKED.includes(pathname)) {
+    res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end('404 页面不存在');
+  }
+
+  // 干净网址（不带 .html）：查到对照表就直接发对应的页面文件
+  // 注意要放在上传目录判断之后，免得把 /assets、/css、/js 这些真实存在的路径也拦下来
+  if (PAGES[pathname]) {
+    const file = path.join(PUBLIC_DIR, PAGES[pathname]);
+    // ⚠️ 协助管理员入口：往页面头部注入一个标记，
+    //    同一个 admin.html 就能按地址切换成「只显示管理员登录」的形态。
+    if (pathname === config.staffPath) return sendAdminEntry(req, res, file, true);
+    if (pathname === config.adminPath) return sendAdminEntry(req, res, file, false);
+    return sendFile(req, res, file, true);
+  }
+
+  // 老网址带 .html 的（如 /list.html）：301 永久跳转到干净网址，让旧链接、旧收藏还能用。
+  // ⚠️ 只跳 LEGACY_HTML 里登记过的前台页面；后台不在里面（见上面的说明）。
+  if (pathname.endsWith('.html') && LEGACY_HTML[pathname]) {
+    res.writeHead(301, { Location: LEGACY_HTML[pathname] + (search || '') });
+    return res.end();
+  }
+
+  // 安全处理：禁止用 ../../ 跳出 public 目录
+  const filePath = path.join(PUBLIC_DIR, path.normalize(relative).replace(/^([/\\])+/, ''));
+  if (!filePath.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403); return res.end('403 禁止访问');
+  }
+  sendFile(req, res, filePath, true);
+}
+
+/**
+ * 发送后台页面，并在 <head> 里注入「这个入口是谁的」标记。
+ * @param {boolean} isStaff true = 协助管理员入口，false = 站长入口
+ */
+function sendAdminEntry(req, res, filePath, isStaff) {
+  fs.readFile(filePath, (err, data) => {
+    if (err) { res.writeHead(404); return res.end('404'); }
+    // ⚠️ 把入口标记注入到 <head> 最前面（比页面里的「防闪屏」脚本还早执行），
+    //    这样首屏脚本才能根据「这是站长入口还是管理员入口」来正确决定要不要藏登录界面。
+    //    —— 否则：站长令牌（adminToken）存在时打开管理员入口会被错误藏掉登录框，导致管理员进不去。
+    const flag = '<script>window.__ADMIN_ENTRY__ = ' + (isStaff ? "'staff'" : "'owner'") + ';</script>';
+    let html = data.toString('utf8').replace('<head>', '<head>\n' + flag);
+    // 后台标签页与前台使用同一个站点标题/图标（默认都为空，只显示图标）
+    html = injectSiteMeta(html, requestOrigin(req));
+    sendCompressed(req, res, Buffer.from(html, 'utf8'), {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache, must-revalidate'
+    });
+  });
+}
+
+/** 能省 bandwidth 的类型：文本类才压，图片本身已经压过了 */
+const COMPRESSIBLE = new Set(['.html', '.css', '.js', '.svg', '.json', '.txt', '.xml', '.map']);
+
+/**
+ * 压缩结果缓存：同一个文件版本只压一次。
+ * admin.js 有 118KB、admin.html 有 61KB，以前每进一次后台都要现场 gzip 一遍。
+ * 键用 ETag（= 文件版本），文件一改 ETag 就变，旧缓存最多占几十条，被挤掉即可。
+ */
+const GZIP_CACHE = new Map();
+const GZIP_CACHE_MAX = 80;
+
+/**
+ * 统一出口：能 gzip 就 gzip（Node 自带 zlib，零依赖）。
+ * @param {Object} headers 基础响应头
+ */
+function sendCompressed(req, res, data, headers) {
+  const ext = String(headers['Content-Type'] || '').includes('javascript') ? '.js'
+    : String(headers['Content-Type'] || '').includes('css') ? '.css'
+      : String(headers['Content-Type'] || '').includes('html') ? '.html'
+        : String(headers['Content-Type'] || '').includes('svg') ? '.svg' : '';
+  const accept = String((req.headers && req.headers['accept-encoding']) || '');
+  if (!COMPRESSIBLE.has(ext) || !/\bgzip\b/i.test(accept)) {
+    res.writeHead(200, headers);
+    return res.end(data);
+  }
+
+  const key = headers.ETag || '';
+  const hit = key ? GZIP_CACHE.get(key) : null;
+  if (hit) {
+    res.writeHead(200, Object.assign({}, headers, {
+      'Content-Encoding': 'gzip',
+      'Vary': 'Accept-Encoding'
+    }));
+    return res.end(hit);
+  }
+
+  zlib.gzip(data, { level: 6 }, (err, buf) => {
+    if (err) { res.writeHead(200, headers); return res.end(data); }
+    if (key) {
+      if (GZIP_CACHE.size >= GZIP_CACHE_MAX) GZIP_CACHE.delete(GZIP_CACHE.keys().next().value);
+      GZIP_CACHE.set(key, buf);
+    }
+    res.writeHead(200, Object.assign({}, headers, {
+      'Content-Encoding': 'gzip',
+      'Vary': 'Accept-Encoding'
+    }));
+    res.end(buf);
+  });
+}
+
+/**
+ * 读取并返回一个文件
+ * @param {string} filePath 磁盘上的绝对路径
+ * @param {boolean} allowFallback 找不到时是否返回一个 HTML 版的 404 页
+ */
+/** 站点名称 / 标签页标题 / 图标：设置优先，空则回退 config 与默认 favicon */
+function siteMeta() {
+  const pub = settings.publicRead();
+  const siteName = pub.siteName || config.siteName;
+  return {
+    siteName,
+    // 默认显示站点名称：非空标题不会回退显示网址/IP，且所有页面保持一致
+    siteTitle: pub.siteTitle || siteName,
+    siteIcon: pub.siteIcon || '/favicon.svg?v=20261023'
+  };
+}
+
+/**
+ * 替换某条 <meta property/name="key" content="..."> 的 content 值。
+ * 属性顺序不固定（content 可能在 property 前面），所以先定位整个标签，再改标签里的 content。
+ */
+function setMetaContent(html, key, value) {
+  const tagRe = new RegExp('(<meta\\b[^>]*(?:property|name)=["\']' + key + '["\'][^>]*>)', 'i');
+  return String(html).replace(tagRe, tag => tag.replace(/(content=["'])[^"']*(["'])/i,
+    (m, open, close) => open + value + close));
+}
+
+/**
+ * 把静态 HTML 里的 <title> / favicon / 分享卡片（og:*）换成后台配置。
+ * ⚠️ og:site_name / og:title 以前是写死在 index.html 里的：
+ *    后台把站名从「资源小站」改成别的，微信/QQ 分享出去的卡片还是旧名字。
+ *    现在统一在这里注入，改名只需要改「站点设置」一处。
+ * @param {string} origin 形如 http://localhost:3000（og:image 必须是绝对地址，爬虫才抓得到）
+ */
+function injectSiteMeta(html, origin) {
+  const meta = siteMeta();
+  const iconAbs = /^https?:\/\//i.test(meta.siteIcon)
+    ? meta.siteIcon
+    : String(origin || '') + meta.siteIcon;
+  let out = String(html)
+    .replace(/<title>[\s\S]*?<\/title>/i, '<title>' + escHtml(meta.siteTitle) + '</title>')
+    .replace(/(<link\b[^>]*\brel=["']icon["'][^>]*\bhref=["'])[^"']*(["'])/i,
+      '$1' + escHtml(meta.siteIcon) + '$2');
+  out = setMetaContent(out, 'og:site_name', escHtml(meta.siteName));
+  out = setMetaContent(out, 'og:title', escHtml(meta.siteTitle));
+  // 没有 og:image 就补一条（用站点图标），分享卡不再是没图的灰块
+  if (iconAbs && !/property=["']og:image["']/i.test(out)) {
+    out = out.replace(/(<meta\b[^>]*\bproperty=["']og:title["'][^>]*>)/i,
+      '$1\n  <meta property="og:image" content="' + escHtml(iconAbs) + '" />');
+  }
+  return out;
+}
+
+function sendFile(req, res, filePath, allowFallback) {
+  fs.stat(filePath, (statErr, st) => {
+    if (statErr || !st.isFile()) {
+      if (allowFallback) return sendNotFoundPage(res, '页面不存在');
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('404');
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    const isHtml = ext === '.html';
+    // ⚠️ 页面 / 样式 / 脚本一律「不缓存内容」：
+    //    以前这里什么缓存头都不发，浏览器会按自己的猜测缓存 CSS/JS，
+    //    结果改完样式刷新了还是旧样子（真实踩过，用户以为没改）。
+    //    图片、字体这类资源可以放心缓存，加快重复打开的速度。
+    const cacheable = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ico', '.woff2'];
+    // 头像文件会被原地替换重绘：不走长缓存，改为 ETag 协商，保证换图立刻生效
+    const isAvatarFile = String(filePath).replace(/\\/g, '/').includes('/assets/avatars/');
+
+    // ETag：让「no-cache」变成 304 协商，而不是每次把 30~80KB 重新下一遍。
+    // 以前只有 Cache-Control: no-cache、没有验证器，所以每次刷新都是 200 全量。
+    // ⚠️ HTML 里注入了站点名称 / 图标 / 分享卡片：只按文件 mtime 算 ETag 的话，
+    //    后台改完站名浏览器还在用旧页面，所以把「站点设置版本号」也算进 ETag。
+    const settingsRev = isHtml ? (settings.publicRead().rev || 0) : '';
+    const etag = '"' + st.mtimeMs.toString(36) + '-' + st.size.toString(36) +
+      (isHtml ? '-v' + settingsRev : '') + '"';
+    const headers = {
+      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Cache-Control': (cacheable.includes(ext) && !isAvatarFile) ? 'public, max-age=86400' : 'no-cache, must-revalidate',
+      'ETag': etag
+    };
+
+    const inm = String(req.headers['if-none-match'] || '');
+    if (inm && inm.split(',').map(x => x.trim()).indexOf(etag) !== -1) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
+
+    fs.readFile(filePath, (err, data) => {
+      if (err) {
+        if (allowFallback) return sendNotFoundPage(res, '页面不存在');
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('404');
+      }
+      if (isHtml) data = Buffer.from(injectSiteMeta(data.toString('utf8'), requestOrigin(req)), 'utf8');
+      sendCompressed(req, res, data, headers);
+    });
+  });
+}
+
+/**
+ * 资源写入前先校验「分类」：
+ * ⚠️ 分类必须是真实存在的，否则会出现"归属不明"的孤儿资源
+ *    —— 前台没有对应分类入口，这条资源就成了谁都看不到的死数据。
+ */
+function assertCategory(body, isUpdate) {
+  if (body.category === undefined || body.category === '') {
+    if (isUpdate) return;                       // 编辑时不传分类，表示不动它
+    const e = new Error('请选择资源分类');
+    e.status = 400;
+    throw e;
+  }
+  if (!categories.get(String(body.category))) {
+    const e = new Error('分类不存在，请先在「分类管理」里添加这个分类');
+    e.status = 400;
+    throw e;
+  }
+}
+
+/**
+ * 解析「批量导入」的文本
+ * 每行格式：标题 | 分类 | 网盘 | 链接 | 提取码 | 大小 | 简介
+ * - 分隔符支持半角/全角竖线和 Tab；# 开头的行当注释
+ * - 分类可以写 id 或中文名；网盘/提取码/大小/简介可留空
+ * @returns {{ items: Array, skipped: Array<{line:number, reason:string}> }}
+ */
+function parseImportText(text) {
+  const cats = categories.readAll();
+  const items = [];
+  const skipped = [];
+  const lines = String(text || '').replace(/\r/g, '').split('\n');
+  let validSeen = 0;
+
+  lines.forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) return;
+    validSeen += 1;
+    if (validSeen > 200) {
+      skipped.push({ line: i + 1, reason: '一次最多导入 200 行' });
+      return;
+    }
+
+    const parts = line.split(/\s*[|｜\t]\s*/);
+    const title = String(parts[0] || '').trim();
+    const catRaw = String(parts[1] || '').trim();
+    const disk = String(parts[2] || '').trim();
+    const link = String(parts[3] || '').trim();
+    const code = String(parts[4] || '').trim();
+    const size = String(parts[5] || '').trim();
+    const desc = String(parts[6] || '').trim();
+
+    if (!title || !link) {
+      skipped.push({ line: i + 1, reason: '标题和链接是必填的' });
+      return;
+    }
+    if (!/^https?:\/\//i.test(link)) {
+      skipped.push({ line: i + 1, reason: '链接要以 http:// 或 https:// 开头' });
+      return;
+    }
+    const cat = cats.find(c => c.id === catRaw || c.name === catRaw);
+    if (!cat) {
+      skipped.push({ line: i + 1, reason: '分类不存在：' + (catRaw || '（空）') });
+      return;
+    }
+
+    items.push({
+      title,
+      category: cat.id,
+      links: [{ netdisk: disk || '其他网盘', link, code, size }],
+      description: desc
+    });
+  });
+
+  return { items, skipped };
+}
+
+/* ---------------------------- 接口逻辑 ---------------------------- */
+
+/**
+ * 所有 /api/ 开头的请求都在这里处理
+ * 接口一览（写得很直白，方便新手照着改）：
+ *   GET    /api/site                      站点信息（名称、分类、网盘、每页条数、页脚配置）
+ *   GET    /api/settings                 站点设置（页脚）
+ *   PUT    /api/settings                 保存站点设置 🔒
+ *   GET    /api/resources                 资源列表 ?keyword=&category=&netdisk=&sort=&page=&pageSize=
+ *   GET    /api/resources/:id             资源详情
+ *   POST   /api/resources/:id/view        浏览量 +1
+ *   POST   /api/resources/:id/like        点赞 +1
+ *   POST   /api/reports                   报告链接失效（免登录，按 IP 限频 + 去重）
+ *   GET    /api/reports                   失效反馈列表 ?status=pending|resolved|ignored|all 🔒
+ *   PUT    /api/reports/:id               处理一条反馈 { status } 🔒
+ *   GET    /api/backup                    下载整站数据备份（JSON 附件）👑
+ *   POST   /api/backup/restore            从备份恢复数据（会先留档当前数据）👑
+ *   GET    /api/announcements             公告列表（前台只返回启用的；?scope=all 需管理员）
+ *   POST   /api/announcements             发布公告 🔒
+ *   PUT    /api/announcements/:id         修改公告 🔒
+ *   DELETE /api/announcements/:id         删除公告 🔒
+ *   POST   /api/auth/register             用户注册（注册完自动登录）
+ *   POST   /api/auth/login                用户登录
+ *   POST   /api/auth/logout               退出登录（请求头 X-User-Token）
+ *   GET    /api/auth/me                   当前登录用户
+ *   POST   /api/auth/password             用户自己修改密码（需旧密码）
+ *   GET    /api/users                     用户列表 🔒
+ *   PUT    /api/users/:id                 编辑用户 / 启用禁用 / 重置密码 🔒
+ *   DELETE /api/users/:id                 删除用户 🔒
+ *   GET    /api/stats                     统计信息
+ *   GET    /api/netdisks                 网盘类型列表（带每个网盘的资源数）
+ *   POST   /api/netdisks                 新增网盘类型 🔒
+ *   PUT    /api/netdisks/:name           修改网盘（改名会级联更新资源）🔒
+ *   POST   /api/netdisks/:name/move      网盘上移 / 下移（调整前台下拉顺序）🔒
+ *   DELETE /api/netdisks/:name           删除网盘（有资源在用则拒绝）🔒
+ *
+ *   GET    /api/categories                分类列表（带每个分类下的资源数）
+ *   GET    /api/covers                    内置封面图列表
+ *   GET    /api/uploads                   已上传的图片列表
+ *   POST   /api/login                     后台登录（校验密码）
+ *   POST   /api/upload                    上传封面图（multipart 表单）🔒
+ *   POST   /api/resources                 新增资源 🔒
+ *   POST   /api/resources/batch-import    批量导入资源 { text } 🔒
+ *   POST   /api/resources/batch-delete    批量删除资源 { ids: [] } 🔒
+ *   PUT    /api/resources/:id             修改资源 🔒
+ *   DELETE /api/resources/:id             删除资源 🔒
+ *   POST   /api/categories                新增分类 🔒
+ *   PUT    /api/categories/:id            修改分类（改名 / 换颜色）🔒
+ *   DELETE /api/categories/:id            删除分类 🔒
+ *   POST   /api/categories/:id/move       分类上移 / 下移 🔒
+ *
+ *   🔒 = 需要在请求头里带 X-Admin-Token: 管理密码
+ *   👑 = 仅站长（后台密码）可用，协助管理员不行
+ */
+async function handleApi(req, res, pathname, query) {
+  const method = req.method.toUpperCase();
+
+  // 预检请求
+  if (method === 'OPTIONS') return sendJson(res, 200, { ok: true });
+
+  /* ---------- 数据同步：变更指纹（两端轮询它，发现数据动过就刷新） ----------
+     站长端与协助管理员端用的是同一份数据，本来就是一致的；
+     这个接口只是告诉前端"数据刚刚有没有被别人改过"。 */
+  if (pathname === '/api/sync' && method === 'GET') {
+    if (!currentActor(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
+    return sendJson(res, 200, { ok: true, data: sync.fingerprint() });
+  }
+
+  /* ---------- 操作日志（只有站长能看） ---------- */
+  if (pathname === '/api/audit' && method === 'GET') {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: '只有站长可以查看操作日志' });
+    const data = audit.query({
+      page: query.page,
+      pageSize: query.pageSize,
+      actor: query.actor,
+      action: query.action,
+      keyword: query.keyword,
+      excludeRole: 'owner'        // ⚠️ 操作日志只给站长看「管理员（协助）」的操作，过滤掉站长自己的记录
+    });
+    return sendJson(res, 200, {
+      ok: true,
+      data: Object.assign({}, data, { actors: audit.actors('owner'), actions: audit.actions('owner') })
+    });
+  }
+
+  /* ---------- 一键备份 / 恢复（只有站长能碰） ----------
+     ⚠️ 恢复属于「覆盖整站数据」的高危操作：
+        ① 先校验备份包结构（backup.validate）② 把当前数据另存一份
+        ③ 才逐文件原子写入。任何一步失败都不会留下半套数据。 */
+  if (pathname === '/api/backup' && method === 'GET') {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
+    // 计数器是延迟落盘的：导出前先写一次，免得备份漏掉最后几秒的浏览量
+    db.flushCounters();
+    const bundle = backup.exportBundle();
+    const d = new Date();
+    const p = n => String(n).padStart(2, '0');
+    const stamp = '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) +
+      '-' + p(d.getHours()) + p(d.getMinutes());
+    const filename = 'resource-site-backup-' + stamp + '.json';
+    const text = JSON.stringify(bundle, null, 2);
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="' + filename + '"',
+      'Cache-Control': 'no-store'
+    });
+    res.end(text);
+    logAction(req, '导出数据备份', { type: '站点设置', id: 'backup', name: filename }, null, {
+      资源: bundle.counts.resources, 用户: bundle.counts.users, 大小: Math.max(1, Math.round(Buffer.byteLength(text) / 1024)) + ' KB'
+    });
+    return;
+  }
+
+  if (pathname === '/api/backup/restore' && method === 'POST') {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
+    // 整份备份可能远超普通接口的 2MB 上限，这里单独放宽到 30MB
+    // 备份里现在还会带资源封面图（base64 会膨胀），上限放到 80MB
+    const body = await readBody(req, 80 * 1024 * 1024);
+    const result = backup.restoreBundle(body);
+    logAction(req, '恢复数据备份', { type: '站点设置', id: 'backup', name: '从备份恢复' }, null, {
+      恢复项: result.restored.join('、'),
+      资源: result.counts.resources || 0,
+      用户: result.counts.users || 0,
+      恢复前留档: result.backupDir
+    });
+    console.log('♻️  已从备份恢复数据（恢复前留档：data/' + result.backupDir + '）');
+    return sendJson(res, 200, {
+      ok: true,
+      data: result,
+      message: '数据已恢复（共 ' + (result.counts.resources || 0) + ' 条资源），恢复前的数据已留档' +
+        (result.keyMismatch
+          ? '；⚠️ 这份备份来自另一台机器（密钥不同），管理员「查看密码」需要重新设置一次'
+          : '')
+    });
+  }
+
+  /* ---------- 管理员（招募的协助人员）：列表 / 新增 / 改权限 / 删除 ---------- */
+  if (pathname === '/api/admins' && method === 'GET') {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
+    return sendJson(res, 200, { ok: true, data: { list: admins.list(), perms: admins.PERMS } });
+  }
+  if (pathname === '/api/admins' && method === 'POST') {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const item = admins.create(body);
+    logAction(req, '添加管理员', { type: '管理员', id: item.id, name: item.username },
+      null, { username: item.username, perms: item.perms });
+    return sendJson(res, 201, { ok: true, data: item, message: '管理员已添加' });
+  }
+  /* ---------- 查看某个管理员的登录密码（⚠️ 仅站长，且每次查看都会记进操作日志） ---------- */
+  const adminPwMatch = pathname.match(/^\/api\/admins\/([^/]+)\/password$/);
+  if (adminPwMatch && method === 'GET') {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const found = admins.list().find(a => a.id === adminPwMatch[1]);
+    const got = admins.revealPassword(adminPwMatch[1]);
+    if (!got.found) return sendJson(res, 404, { ok: false, message: '管理员不存在' });
+    if (!got.password) {
+      return sendJson(res, 404, {
+        ok: false,
+        message: '这个账号的密码是早期用哈希保存的，无法还原，请先重置一次密码'
+      });
+    }
+    // 查看明文属于高敏感操作：必须留痕（谁 / 什么时候 / 看了谁）
+    logAction(req, '查看管理员密码',
+      { type: '管理员', id: (found && found.id) || adminPwMatch[1], name: (found && found.username) || '' },
+      null, null);
+    return sendJson(res, 200, { ok: true, data: { password: got.password } });
+  }
+
+  const adminMatch = pathname.match(/^\/api\/admins\/([^/]+)$/);
+  if (adminMatch) {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const aid = adminMatch[1];
+    if (method === 'PUT') {
+      const body = await readBody(req);
+      const before = admins.list().find(a => a.id === aid);
+      const item = admins.update(aid, body);
+      if (!item) return sendJson(res, 404, { ok: false, message: '管理员不存在' });
+      // 改了密码：单独记一条「重置管理员密码」（密码内容不落库，audit 自动脱敏成"已修改（不记录内容）"）
+      if (body.password) {
+        logAction(req, '重置管理员密码', { type: '管理员', id: aid, name: item.username },
+          { password: '（旧密码）' }, { password: '（新密码）' });
+      }
+      // 只有权限/名字/邮箱这些真的动了，才记「修改管理员」（免得只改密码时重复记两条）
+      if (body.perms !== undefined || body.username !== undefined
+          || body.email !== undefined || body.active !== undefined) {
+        logAction(req, '修改管理员', { type: '管理员', id: aid, name: item.username },
+          before ? { username: before.username, perms: before.perms } : null,
+          { username: item.username, perms: item.perms });
+      }
+      return sendJson(res, 200, { ok: true, data: item, message: '已保存' });
+    }
+    if (method === 'DELETE') {
+      const before = admins.list().find(a => a.id === aid);
+      const gone = admins.remove(aid, query.rev);
+      if (!gone) return sendJson(res, 404, { ok: false, message: '管理员不存在' });
+      logAction(req, '删除管理员', { type: '管理员', id: aid, name: gone.username },
+        before ? { username: before.username } : null, null);
+      return sendJson(res, 200, { ok: true, message: '已删除管理员「' + gone.username + '」' });
+    }
+  }
+
+  /* ---------- 协助管理员登录（用户名或邮箱 + 密码） ---------- */
+  /* ---------- 账户信息设置：本人自助维护用户名 / 邮箱 / 密码 ---------- */
+  if (pathname === '/api/staff/account' && method === 'GET') {
+    const me = admins.byToken(req.headers['x-staff-token'] || '');
+    if (!me) { res.writeHead(401); res.end(JSON.stringify({ ok: false, message: '\u8bf7\u5148\u767b\u5f55' })); return; }
+    sendJson(res, 200, { ok: true, data: me });
+    return;
+  }
+  if (pathname === '/api/staff/account' && method === 'PUT') {
+    const me = admins.byToken(req.headers['x-staff-token'] || '');
+    if (!me) { res.writeHead(401); res.end(JSON.stringify({ ok: false, message: '\u8bf7\u5148\u767b\u5f55' })); return; }
+    const body = await readBody(req);
+    try {
+      const r = admins.updateSelf(me.id, body);
+      if (!r) { sendJson(res, 404, { ok: false, message: '\u8d26\u53f7\u4e0d\u5b58\u5728' }); return; }
+      // 变更前后：只记关键字段，密码不记内容（audit 会自动脱敏）
+      const before = {}; const after = {};
+      if (body.username !== undefined && body.username !== me.username) {
+        before.username = me.username; after.username = r.username;
+      }
+      if (body.email !== undefined) {
+        before.email = me.email || ''; after.email = r.email || '';
+      }
+      if (body.newPassword) { before.password = '（旧密码）'; after.password = '（新密码）'; }
+      if (Object.keys(after).length) {
+        audit.add({ actor: r.username, role: 'staff', action: '账户信息设置',
+          target: { type: '管理员', id: me.id, name: r.username }, before, after, req });
+      }
+      sendJson(res, 200, { ok: true, data: r, message: '\u5df2\u4fdd\u5b58' });
+      return;
+    } catch (err) {
+      const status = (err.status && err.status >= 400 && err.status < 500) ? err.status : 400;
+      sendJson(res, status, { ok: false, message: err.message });
+      return;
+    }
+  }
+
+  if (pathname === '/api/staff/login' && method === 'POST') {
+    const wait = ratelimit.check('staffLogin', req);
+    if (wait) return sendTooMany(res, wait, '登录失败次数太多了，请 ' + Math.ceil(wait / 60) + ' 分钟后再试');
+
+    const body = await readBody(req);
+    try {
+      const r = admins.login(body.account, body.password);
+      ratelimit.pass('staffLogin', req);
+      return sendJson(res, 200, { ok: true, data: r, message: '登录成功' });
+    } catch (err) {
+      // ⚠️ 只有「账号或密码不对」才计入失败；被停用（403）不该算爆破
+      if (err.status !== 403) {
+        const blocked = ratelimit.fail('staffLogin', req);
+        if (blocked) return sendTooMany(res, blocked, '登录失败次数太多了，请 ' + Math.ceil(blocked / 60) + ' 分钟后再试');
+      }
+      throw err;
+    }
+  }
+  if (pathname === '/api/staff/me' && method === 'GET') {
+    return sendJson(res, 200, { ok: true, data: admins.byToken(req.headers['x-staff-token']) });
+  }
+  if (pathname === '/api/staff/logout' && method === 'POST') {
+    admins.logout(req.headers['x-staff-token']);
+    return sendJson(res, 200, { ok: true, message: '已退出' });
+  }
+
+  /* ---------- 管理员：修改后台密码 ---------- */
+  if (pathname === '/api/admin/password' && method === 'POST') {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    if (!settings.verifyAdminPassword(String(body.oldPassword || ''))) {
+      const e = new Error('当前密码不对'); e.status = 400; throw e;
+    }
+    const next = String(body.newPassword || '').trim();
+    if (next.length < 8) {
+      const e = new Error('新密码至少 8 位'); e.status = 400; throw e;
+    }
+    settings.setAdminPassword(next);
+    // 改密后所有旧令牌立即作废，并给当前页面发一个新令牌（否则下一次请求就 401）
+    revokeOwnerSessions();
+    const token = issueOwnerToken();
+    logAction(req, '修改后台密码', { type: '站点设置', id: 'adminPassword', name: '后台密码' },
+      { adminPassword: '（旧密码）' }, { adminPassword: '（新密码）' });
+    return sendJson(res, 200, {
+      ok: true,
+      data: { token },
+      message: '后台密码已修改'
+    });
+  }
+
+  /* ---------- 管理员：直接创建用户 ---------- */
+  if (pathname === '/api/users' && method === 'POST') {
+    if (!can(req, 'user')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const item = users.adminCreate(body);
+    logAction(req, '添加用户', { type: '用户', id: item.id, name: item.username },
+      null, { username: item.username, email: item.email, uid: item.uid });
+    return sendJson(res, 201, { ok: true, data: item, message: '用户已创建' });
+  }
+
+  /* ---------- 站点设置（目前只有页脚） ---------- */
+  if (pathname === '/api/settings' && method === 'GET') {
+    // ⚠️ 这个接口是免鉴权的：只能返回页脚内容，绝不能把密码哈希一起发出去
+    return sendJson(res, 200, { ok: true, data: settings.publicRead() });
+  }
+  if (pathname === '/api/settings' && method === 'PUT') {
+    if (!can(req, 'footer')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const before = settings.read();
+    const data = settings.update(body);
+    logAction(req, '修改站点设置', { type: '站点设置', id: 'settings', name: '站点设置' },
+      { footerContent: before.footerContent }, { footerContent: data.footerContent });
+    // ⚠️ 只回公开字段：settings.update 的返回值里有密码哈希，不能发给"有页脚权限"的协助管理员
+    return sendJson(res, 200, { ok: true, data: settings.publicRead(), message: '设置已保存' });
+  }
+
+  /* ---------- 站点图标上传（只上传，落库由 PUT /api/settings 负责） ---------- */
+  if (pathname === '/api/settings/site-icon' && method === 'POST') {
+    if (!can(req, 'footer')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const result = await upload.handleUpload(req);
+    logAction(req, '上传站点图标', { type: '图片', id: result.url, name: result.name || result.url },
+      null, { url: result.url, 大小: Math.max(1, Math.round(result.size / 1024)) + ' KB' });
+    return sendJson(res, 200, { ok: true, data: { url: result.url }, message: '图标上传成功' });
+  }
+
+  /* ---------- 站点基础信息 ---------- */
+  if (pathname === '/api/site' && method === 'GET') {
+    const pub = settings.publicRead();
+    const meta = siteMeta();
+    return sendJson(res, 200, {
+      ok: true,
+      data: {
+        siteName: meta.siteName,
+        // 对外给前端用：未设置自定义标题时就是站点名称
+        siteTitle: meta.siteTitle,
+        avatars: avatars.LIST,
+        // 只回自定义图标；没传时前端保持原来的线性品牌图标，favicon 仍由服务端注入默认值
+        siteIcon: pub.siteIcon || '',
+        categories: categories.withCounts(),
+        netdisks: netdisks.withCounts(),  // 来自 data/netdisks.json（后台可改，带每个网盘的资源数）
+        pageSize: config.pageSize,
+        stats: db.stats(),
+        // ⚠️ 免鉴权接口：只给公开字段（settings.read() 里含密码哈希，不能整份下发）
+        footer: pub
+      }
+    });
+  }
+
+  /* ---------- 统计 ---------- */
+  if (pathname === '/api/stats' && method === 'GET') {
+    return sendJson(res, 200, { ok: true, data: db.stats() });
+  }
+
+  /* ---------- 分类 ---------- */
+  if (pathname === '/api/categories' && method === 'GET') {
+    return sendJson(res, 200, { ok: true, data: categories.withCounts() });
+  }
+
+  if (pathname === '/api/categories' && method === 'POST') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const item = categories.create(body);
+    logAction(req, '添加分类', { type: '分类', id: item.id, name: item.name },
+      null, { name: item.name, color: item.color, order: item.order });
+    return sendJson(res, 200, { ok: true, data: item, message: '分类已添加' });
+  }
+
+  const categoryMoveMatch = pathname.match(/^\/api\/categories\/([^/]+)\/move$/);
+  if (categoryMoveMatch && method === 'POST') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const target = categories.get(categoryMoveMatch[1]);
+    const list = categories.move(categoryMoveMatch[1], body.direction);
+    if (list === null) return sendJson(res, 404, { ok: false, message: '分类不存在' });
+    logAction(req, '调整分类顺序', { type: '分类', id: categoryMoveMatch[1], name: (target || {}).name },
+      null, { direction: body.direction });
+    return sendJson(res, 200, { ok: true, data: categories.withCounts() });
+  }
+
+  const categoryMatch = pathname.match(/^\/api\/categories\/([^/]+)$/);
+  if (categoryMatch) {
+    const id = categoryMatch[1];
+    if (method === 'PUT') {
+      if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+      const body = await readBody(req);
+      const before = categories.get(id);
+      const item = categories.update(id, body);
+      if (!item) return sendJson(res, 404, { ok: false, message: '分类不存在' });
+      logAction(req, '修改分类', { type: '分类', id, name: item.name },
+        before ? { name: before.name, color: before.color, order: before.order } : null,
+        { name: item.name, color: item.color, order: item.order });
+      return sendJson(res, 200, { ok: true, data: item, message: '分类已保存' });
+    }
+    if (method === 'DELETE') {
+      if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+      const target = categories.get(id);
+      const done = categories.remove(id, query.rev);
+      if (!done) return sendJson(res, 404, { ok: false, message: '分类不存在' });
+      logAction(req, '删除分类', { type: '分类', id, name: (target || {}).name },
+        target ? { name: target.name } : null, null);
+      console.log('🗑️  删除分类：' + (target ? target.name : id) + '（' + id + '）');
+      return sendJson(res, 200, { ok: true, message: '分类已删除' });
+    }
+  }
+
+  /* ---------- 网盘类型：后台可增删改（改名会级联更新资源里的引用） ---------- */
+  if (pathname === '/api/netdisks' && method === 'GET') {
+    return sendJson(res, 200, { ok: true, data: netdisks.withCounts() });
+  }
+
+  if (pathname === '/api/netdisks' && method === 'POST') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const item = netdisks.create(body);
+    logAction(req, '添加网盘类型', { type: '网盘', id: item.name, name: item.name },
+      null, { name: item.name, color: item.color });
+    return sendJson(res, 200, { ok: true, data: item, message: '网盘类型已添加' });
+  }
+
+  const netdiskMoveMatch = pathname.match(/^\/api\/netdisks\/([^/]+)\/move$/);
+  if (netdiskMoveMatch && method === 'POST') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const targetNd = netdisks.get(netdiskMoveMatch[1]);
+    const list = netdisks.move(netdiskMoveMatch[1], body.direction);
+    if (list === null) return sendJson(res, 404, { ok: false, message: '网盘类型不存在' });
+    logAction(req, '调整网盘顺序', { type: '网盘', id: netdiskMoveMatch[1], name: (targetNd || {}).name },
+      null, { direction: body.direction });
+    return sendJson(res, 200, { ok: true, data: netdisks.withCounts() });
+  }
+
+  const netdiskMatch = pathname.match(/^\/api\/netdisks\/([^/]+)$/);
+  if (netdiskMatch) {
+    const name = netdiskMatch[1];
+    if (method === 'PUT') {
+      if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+      const body = await readBody(req);
+      const before = netdisks.get(name);
+      const result = netdisks.update(name, body);
+      if (!result) return sendJson(res, 404, { ok: false, message: '网盘类型不存在' });
+      logAction(req, '修改网盘类型', { type: '网盘', id: name, name: result.item.name },
+        before ? { name: before.name, color: before.color } : null,
+        { name: result.item.name, color: result.item.color,
+          ...(result.renamed ? { 级联更新资源: result.renamed + ' 个' } : {}) });
+      return sendJson(res, 200, {
+        ok: true, data: result.item,
+        message: result.renamed ? '已保存，并同步更新了 ' + result.renamed + ' 个资源' : '已保存'
+      });
+    }
+    if (method === 'DELETE') {
+      if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+      const target = netdisks.get(name);
+      const okDel = netdisks.remove(name, query.rev);
+      if (!okDel) return sendJson(res, 404, { ok: false, message: '网盘类型不存在' });
+      logAction(req, '删除网盘类型', { type: '网盘', id: name, name: (target || {}).name },
+        target ? { name: target.name } : null, null);
+      console.log('🗑️  删除网盘类型：' + name);
+      return sendJson(res, 200, { ok: true, message: '网盘类型已删除' });
+    }
+  }
+
+  /* ---------- 封面图：内置图库 / 已上传列表 / 上传 ---------- */
+  if (pathname === '/api/covers' && method === 'GET') {
+    return sendJson(res, 200, { ok: true, data: upload.listCovers() });
+  }
+
+  if (pathname === '/api/uploads' && method === 'GET') {
+    // 上传目录里可能有还没上架的资源封面，不该让访客随便遍历
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    return sendJson(res, 200, { ok: true, data: upload.listUploads() });
+  }
+
+  if (pathname === '/api/upload' && method === 'POST') {
+    // ⚠️ 封面上传是资源管理的一部分：以前只认站长，协助管理员有"管理资源"权限
+    //    却在上传封面时被 401 —— 与前端按权限显示的上传组件打架，现按权限点校验。
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const result = await upload.handleUpload(req);
+    // ⚠️ 上传封面图也是关键管理操作，同样记进操作日志（此前漏了）
+    logAction(req, '上传封面图', { type: '图片', id: result.url, name: result.name || result.url },
+      null, { url: result.url, 大小: Math.max(1, Math.round(result.size / 1024)) + ' KB' });
+    return sendJson(res, 200, { ok: true, data: result, message: '图片上传成功' });
+  }
+
+  /* ---------- 失效链接反馈 ----------
+     前台不需要登录（谁都能报"打不开"），所以做了两重防刷：
+     ① IP 频率限制；② 同一 IP 对同一条资源 10 分钟内只记一次。 */
+  if (pathname === '/api/reports' && method === 'POST') {
+    // 详情弹窗现在要登录才打得开，反馈也一并要求身份（顺带把匿名刷反馈堵掉）
+    if (!canReadResources(req)) {
+      return sendJson(res, 401, { ok: false, message: '请先登录后再反馈' });
+    }
+    const wait = ratelimit.check('report', req);
+    if (wait) return sendTooMany(res, wait, '提交太频繁了，请 ' + Math.ceil(wait / 60) + ' 分钟后再试');
+    ratelimit.fail('report', req);
+
+    const body = await readBody(req);
+    const item = db.getById(String(body.resourceId || '').trim());
+    if (!item) return sendJson(res, 404, { ok: false, message: '这条资源已经不存在了' });
+
+    const r = reports.create({
+      resourceId: item.id,
+      resourceTitle: item.title,
+      reason: body.reason,
+      ip: ratelimit.clientIp(req)
+    });
+
+    return sendJson(res, 200, {
+      ok: true,
+      data: { duplicated: r.duplicated },
+      message: r.duplicated
+        ? '已经收到你的反馈了，站长会尽快核实'
+        : '已收到反馈，站长会尽快核实，谢谢！'
+    });
+  }
+
+  if (pathname === '/api/reports' && method === 'GET') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const status = query.status || 'pending';
+    const list = reports.list(status);
+    // 给每条补上「资源还在不在 + 当前标题」：后台据此决定能不能点开 / 下架，
+    // 以及显示资源现在的名字（report.resourceTitle 只是提交时的快照）。
+    // ⚠️ 先把资源一次性读进 Map：以前循环里调 db.getById，每条都会解析一次整个
+    //    resources.json，100 条反馈就是 100 次全量解析。
+    const resMap = new Map(db.readAll().map(x => [x.id, x]));
+    list.forEach(r => {
+      const cur = resMap.get(r.resourceId);
+      r.resourceExists = !!cur;
+      r.currentTitle = cur ? cur.title : '';
+    });
+    return sendJson(res, 200, { ok: true, data: { list, pending: reports.pendingCount() } });
+  }
+
+  const reportMatch = pathname.match(/^\/api\/reports\/([^/]+)$/);
+  if (reportMatch && method === 'PUT') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const actor = currentActor(req);
+    const by = actor && actor.role === 'owner' ? '站长' : ((actor && actor.admin && actor.admin.username) || '管理员');
+    const before = reports.list('all').find(r => r.id === reportMatch[1]) || null;
+    const item = reports.resolve(reportMatch[1], body.status, by);
+    if (!item) return sendJson(res, 404, { ok: false, message: '这条反馈不存在' });
+    logAction(req, '处理失效反馈', { type: '资源', id: item.resourceId, name: item.resourceTitle },
+      { status: before ? before.status : '' }, { status: item.status });
+    const list = reports.list(body.scope || 'pending');
+    const resMap = new Map(db.readAll().map(x => [x.id, x]));
+    list.forEach(r => {
+      const cur = resMap.get(r.resourceId);
+      r.resourceExists = !!cur;
+      r.currentTitle = cur ? cur.title : '';
+    });
+    return sendJson(res, 200, {
+      ok: true,
+      data: { list, pending: reports.pendingCount() },
+      message: body.status === 'resolved' ? '已标记为处理完成' : body.status === 'ignored' ? '已忽略这条反馈' : '已恢复为待处理'
+    });
+  }
+
+  /* ---------- 登录（站长后台密码） ---------- */
+  if (pathname === '/api/login' && method === 'POST') {
+    // 防爆破：先看这个 IP 在窗口内失败太多次没有
+    const wait = ratelimit.check('ownerLogin', req);
+    if (wait) return sendTooMany(res, wait, '密码错误次数太多了，请 ' + Math.ceil(wait / 60) + ' 分钟后再试');
+
+    const body = await readBody(req);
+    // 校验的是「settings 里的哈希」；没在后台改过密码时回退到 config.js 的初始密码
+    if (settings.verifyAdminPassword(String(body.password || ''))) {
+      ratelimit.pass('ownerLogin', req);           // 成功就清空失败计数
+      // 登录成功后发一个随机会话令牌，后续请求不再携带密码本身
+      return sendJson(res, 200, { ok: true, data: { token: issueOwnerToken() }, message: '登录成功' });
+    }
+    const blocked = ratelimit.fail('ownerLogin', req);
+    if (blocked) return sendTooMany(res, blocked, '密码错误次数太多了，请 ' + Math.ceil(blocked / 60) + ' 分钟后再试');
+    return sendJson(res, 401, { ok: false, message: '密码不对，再试一次' });
+  }
+
+  /* ---------- 资源列表 ---------- */
+  if (pathname === '/api/resources' && method === 'GET') {
+    if (!canReadResources(req)) {
+      return sendJson(res, 401, { ok: false, message: '请先登录后再浏览资源' });
+    }
+    const result = db.query({
+      keyword: query.keyword,
+      category: query.category,
+      netdisk: query.netdisk,
+      sort: query.sort,
+      page: query.page,
+      pageSize: query.pageSize,
+      featured: query.featured
+    });
+    // 登录用户：给每条资源补上 liked / favorited / favs，前端据此直接渲染按钮状态
+    marks.decorate(result.list, currentUser(req));
+    return sendJson(res, 200, { ok: true, data: result });
+  }
+
+  /* ---------- 新增资源（需密码） ---------- */
+  if (pathname === '/api/resources' && method === 'POST') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    assertCategory(body, false);
+    const item = db.create(body);
+    logAction(req, '新增资源', { type: '资源', id: item.id, name: item.title },
+      null, { title: item.title, category: item.category, links: (item.links || []).length + ' 个网盘' });
+    return sendJson(res, 200, { ok: true, data: item, message: '添加成功' });
+  }
+
+  /* ---------- 批量导入（粘贴多行，一次写盘） ---------- */
+  if (pathname === '/api/resources/batch-import' && method === 'POST') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const parsed = parseImportText(body.text);
+    const result = db.createMany(parsed.items);
+    const skipped = parsed.skipped.concat(result.skipped.map(x => ({
+      line: 0,
+      reason: '第 ' + (x.index + 1) + ' 条有效行：' + x.reason
+    })));
+    logAction(req, '批量导入资源', { type: '资源', id: 'batch-import', name: '批量导入' },
+      null, { 导入: result.created.length + ' 条', 跳过: skipped.length + ' 条' });
+    return sendJson(res, 200, {
+      ok: true,
+      data: { imported: result.created.length, skipped },
+      message: '已导入 ' + result.created.length + ' 条' + (skipped.length ? '，跳过 ' + skipped.length + ' 条' : '')
+    });
+  }
+
+  /* ---------- 批量删除（需密码） ---------- */
+  if (pathname === '/api/resources/batch-delete' && method === 'POST') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const ids = Array.isArray(body.ids) ? body.ids : [];
+    // 先记下标题，删完能看清楚到底删了什么
+    const names = ids.map(id => (db.getById(id) || {}).title).filter(Boolean);
+    const result = db.removeMany(ids);
+    ids.forEach(rid => marks.purgeResource(rid));   // 连带清掉这些资源上的点赞/收藏记录
+    ids.forEach(rid => reports.removeByResource(rid));  // 反馈也一起清，后台不留死条目
+    logAction(req, '批量删除资源', { type: '资源', id: ids.join(','), name: names.join('、') || '（多条）' },
+      { count: result.removed }, null);
+    console.log('🗑️  批量删除 ' + result.removed + ' 条资源：' +
+      (names.length ? names.join('、') : ids.join('、')));
+    return sendJson(res, 200, {
+      ok: true,
+      data: result,
+      message: '已删除 ' + result.removed + ' 条资源'
+    });
+  }
+
+  /* ---------- 单个资源的操作 ---------- */
+  const detailMatch = pathname.match(/^\/api\/resources\/([^/]+)$/);
+  if (detailMatch) {
+    const id = detailMatch[1];
+    if (method === 'GET') {
+      if (!canReadResources(req)) {
+        return sendJson(res, 401, { ok: false, message: '请先登录后再浏览资源' });
+      }
+      const item = db.getById(id);
+      if (!item) return sendJson(res, 404, { ok: false, message: '资源不存在' });
+      marks.decorate([item], currentUser(req));
+      return sendJson(res, 200, { ok: true, data: item });
+    }
+    if (method === 'PUT') {
+      if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+      const body = await readBody(req);
+      assertCategory(body, true);
+      const before = db.getById(id);
+      const item = db.update(id, body);
+      if (!item) return sendJson(res, 404, { ok: false, message: '资源不存在' });
+      // 变更详情抽成摘要：标题 / 分类 / 是否精选 / 挂了几个网盘（详情太长会把日志撑爆）
+      const brief = r => r ? {
+        title: r.title, category: r.category, featured: !!r.featured,
+        links: (r.links || []).length + ' 个网盘'
+      } : null;
+      logAction(req, '修改资源', { type: '资源', id, name: item.title },
+        brief(before), brief(item));
+      return sendJson(res, 200, { ok: true, data: item, message: '保存成功' });
+    }
+    if (method === 'DELETE') {
+      if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+      const item = db.getById(id);
+      const ok = db.remove(id);
+      if (!ok) return sendJson(res, 404, { ok: false, message: '资源不存在' });
+      marks.purgeResource(id);          // 连带清掉点赞/收藏记录，避免「我的中心」出现死条目
+      reports.removeByResource(id);     // 这条资源名下的失效反馈也一并清掉
+      logAction(req, '删除资源', { type: '资源', id, name: (item || {}).title },
+        item ? { title: item.title } : null, null);
+      console.log('🗑️  删除资源：' + (item ? item.title : id));
+      return sendJson(res, 200, { ok: true, message: '删除成功' });
+    }
+  }
+
+  /* ---------- 浏览量：登录用户 / 后台人员才能记（避免匿名刷数） ---------- */
+  const viewMatch = pathname.match(/^\/api\/resources\/([^/]+)\/view$/);
+  if (viewMatch && method === 'POST') {
+    if (!canReadResources(req)) {
+      return sendJson(res, 401, { ok: false, message: '请先登录' });
+    }
+    const item = db.increase(viewMatch[1], 'views');
+    if (!item) return sendJson(res, 404, { ok: false, message: '资源不存在' });
+    return sendJson(res, 200, { ok: true, data: item });
+  }
+
+  /* ---------- 点赞 / 收藏：必须登录，且每个账号对同一条只算一次 ----------
+     再点一次 = 取消（点赞计数同步回退）。「是否已赞」以 marks.json 的记录为准，
+     资源自身的 likes 字段只是展示用的累计值。 */
+  const markMatch = pathname.match(/^\/api\/resources\/([^/]+)\/(like|favorite)$/);
+  if (markMatch && method === 'POST') {
+    const [, id, kind] = markMatch;
+    const isLike = kind === 'like';
+    const me = currentUser(req);
+    if (!me) {
+      return sendJson(res, 401, { ok: false, message: '请先登录后再' + (isLike ? '点赞' : '收藏') });
+    }
+    if (!db.getById(id)) return sendJson(res, 404, { ok: false, message: '资源不存在' });
+
+    if (isLike) {
+      const on = marks.toggleLike(me.id, id);              // true = 现在是「已赞」
+      const item = db.increase(id, 'likes', on ? 1 : -1);  // 取消时把计数减回去（下限 0）
+      return sendJson(res, 200, {
+        ok: true,
+        data: { liked: on, likes: (item && item.likes) || 0 },
+        message: on ? '已点赞' : '已取消点赞'
+      });
+    }
+    const on = marks.toggleFav(me.id, id);
+    return sendJson(res, 200, {
+      ok: true,
+      data: { favorited: on, favs: marks.favCount(id) },
+      message: on ? '已收藏' : '已取消收藏'
+    });
+  }
+
+  /* ---------- 公告 ---------- */
+  // 前台只要「启用」的公告；后台带 scope=all 且有公告权限（站长 / 勾了"管理公告"的协助管理员）可拿到全部
+  if (pathname === '/api/announcements' && method === 'GET') {
+    const wantAll = query.scope === 'all' && can(req, 'notice');
+    return sendJson(res, 200, {
+      ok: true,
+      data: wantAll ? announcements.all() : announcements.published()
+    });
+  }
+
+  if (pathname === '/api/announcements' && method === 'POST') {
+    // ⚠️ 以前这里用 isOwner（只认站长）——协助管理员明明有"管理公告"权限，
+    //    发布时却被提示"请先登录后台"（前端又按权限显示了公告页，两头打架）。
+    //    现在按权限点校验：站长恒可，协助管理员看"管理公告"开关。
+    if (!can(req, 'notice')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const item = announcements.create(body);
+    logAction(req, '发布公告', { type: '公告', id: item.id, name: item.title },
+      null, { title: item.title, pinned: !!item.pinned, active: item.active !== false });
+    return sendJson(res, 200, { ok: true, data: item, message: '公告已发布' });
+  }
+
+  const noticeMatch = pathname.match(/^\/api\/announcements\/([^/]+)$/);
+  if (noticeMatch) {
+    const id = noticeMatch[1];
+    if (method === 'PUT') {
+      if (!can(req, 'notice')) return sendJson(res, 401, { ok: false, message: denied(req) });
+      const body = await readBody(req);
+      // 先取变更前的公告（原来 before 传的是 null，日志里看不出改了什么）
+      const beforeNotice = announcements.all().find(n => n.id === id) || null;
+      const item = announcements.update(id, body);
+      if (!item) return sendJson(res, 404, { ok: false, message: '公告不存在' });
+      logAction(req, '修改公告', { type: '公告', id, name: item.title },
+        beforeNotice ? { title: beforeNotice.title, pinned: !!beforeNotice.pinned, active: beforeNotice.active !== false } : null,
+        { title: item.title, pinned: !!item.pinned, active: item.active !== false });
+      return sendJson(res, 200, { ok: true, data: item, message: '公告已保存' });
+    }
+    if (method === 'DELETE') {
+      if (!can(req, 'notice')) return sendJson(res, 401, { ok: false, message: denied(req) });
+      const gone = announcements.remove(id);
+      if (!gone) return sendJson(res, 404, { ok: false, message: '公告不存在' });
+      logAction(req, '删除公告', { type: '公告', id, name: gone.title }, { title: gone.title }, null);
+      console.log('🗑️  删除公告：' + gone.title);
+      return sendJson(res, 200, { ok: true, message: '公告已删除' });
+    }
+  }
+
+  /* ---------- 用户：注册 / 登录 / 退出 / 当前登录用户 ---------- */
+  if (pathname === '/api/auth/register' && method === 'POST') {
+    // 注册也限一下频：防止有人写脚本批量灌小号
+    const wait = ratelimit.check('register', req);
+    if (wait) return sendTooMany(res, wait, '注册太频繁了，请 ' + Math.ceil(wait / 60) + ' 分钟后再试');
+    const blockedNow = ratelimit.fail('register', req);   // 每提交一次注册就记一次（成功也算，限制的是频率）
+    if (blockedNow) return sendTooMany(res, blockedNow, '注册太频繁了，请 ' + Math.ceil(blockedNow / 60) + ' 分钟后再试');
+
+    const body = await readBody(req);
+    const user = users.register(body);
+    // 注册完直接帮他登录，省得再输一遍
+    const logged = users.login({ account: user.username, password: body.password });
+    return sendJson(res, 200, { ok: true, data: logged, message: '注册成功，已自动登录' });
+  }
+
+  if (pathname === '/api/auth/login' && method === 'POST') {
+    const wait = ratelimit.check('userLogin', req);
+    if (wait) return sendTooMany(res, wait, '登录失败次数太多了，请 ' + Math.ceil(wait / 60) + ' 分钟后再试');
+
+    const body = await readBody(req);
+    try {
+      const logged = users.login(body);
+      ratelimit.pass('userLogin', req);
+      return sendJson(res, 200, { ok: true, data: logged, message: '登录成功' });
+    } catch (err) {
+      // 账号被禁用（403）不算密码爆破，不计数
+      if (err.status !== 403) {
+        const blocked = ratelimit.fail('userLogin', req);
+        if (blocked) return sendTooMany(res, blocked, '登录失败次数太多了，请 ' + Math.ceil(blocked / 60) + ' 分钟后再试');
+      }
+      throw err;
+    }
+  }
+
+  if (pathname === '/api/auth/logout' && method === 'POST') {
+    users.logout(req.headers['x-user-token'] || '');
+    return sendJson(res, 200, { ok: true, message: '已退出登录' });
+  }
+
+  if (pathname === '/api/auth/me' && method === 'GET') {
+    return sendJson(res, 200, { ok: true, data: currentUser(req) });
+  }
+
+  /* ---------- 用户自己修改密码（忘记密码可以找管理员在后台重置） ---------- */
+  if (pathname === '/api/auth/password' && method === 'POST') {
+    const me = currentUser(req);
+    if (!me) return sendJson(res, 401, { ok: false, message: '请先登录' });
+    const body = await readBody(req);
+    users.changePassword(me.id, body.oldPassword, body.newPassword);
+    return sendJson(res, 200, { ok: true, message: '密码已修改' });
+  }
+
+  /* ---------- 用户自己更换头像（只允许内置头像或恢复文字头像） ---------- */
+  if (pathname === '/api/me/avatar' && method === 'PUT') {
+    const me = currentUser(req);
+    if (!me) return sendJson(res, 401, { ok: false, message: '请先登录' });
+    const body = await readBody(req);
+    const avatar = String(body.avatar || '').trim();
+    if (!avatar || !avatars.isValid(avatar)) {
+      return sendJson(res, 400, { ok: false, message: '请从内置头像中选择' });
+    }
+    const updated = users.setAvatar(me.id, avatar);
+    if (!updated) return sendJson(res, 404, { ok: false, message: '用户不存在' });
+    return sendJson(res, 200, { ok: true, data: updated, message: '头像已更新' });
+  }
+
+  /* ---------- 我的中心：我点赞的 / 我收藏的 ---------- */
+  if ((pathname === '/api/me/likes' || pathname === '/api/me/favorites') && method === 'GET') {
+    const me = currentUser(req);
+    if (!me) return sendJson(res, 401, { ok: false, message: '请先登录' });
+    const ids = pathname === '/api/me/likes' ? marks.userLikes(me.id) : marks.userFavs(me.id);
+    // 资源可能已被删除：取不到的过滤掉，保证分页总数是准的
+    // ⚠️ 一次性读进 Map，别在 map 里逐条 db.getById（每条都会解析一次整库）
+    const resMap = new Map(db.readAll().map(x => [x.id, x]));
+    const items = ids.map(rid => resMap.get(rid)).filter(Boolean);
+    const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || config.pageSize));
+    const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+    const page = Math.min(Math.max(1, Number(query.page) || 1), totalPages);
+    const start = (page - 1) * pageSize;
+    const list = items.slice(start, start + pageSize);
+    marks.decorate(list, me);
+    return sendJson(res, 200, {
+      ok: true,
+      data: { list, total: items.length, page, pageSize, totalPages }
+    });
+  }
+
+  /* ---------- 用户管理（需管理员） ---------- */
+  if (pathname === '/api/users' && method === 'GET') {
+    if (!can(req, 'user')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    return sendJson(res, 200, { ok: true, data: users.list() });
+  }
+
+  const userMatch = pathname.match(/^\/api\/users\/([^/]+)$/);
+  if (userMatch) {
+    const id = userMatch[1];
+    if (method === 'PUT') {
+      if (!can(req, 'user')) return sendJson(res, 401, { ok: false, message: denied(req) });
+      const body = await readBody(req);
+      const before = users.list().find(u => u.id === id);
+      const item = users.update(id, body);
+      if (!item) return sendJson(res, 404, { ok: false, message: '用户不存在' });
+      logAction(req, '修改用户', { type: '用户', id, name: item.username },
+        before ? { username: before.username, email: before.email, active: before.active } : null,
+        { username: item.username, email: item.email, active: item.active,
+          password: body.password ? '（已重置）' : undefined });
+      return sendJson(res, 200, { ok: true, data: item, message: '用户资料已保存' });
+    }
+    if (method === 'DELETE') {
+      if (!can(req, 'user')) return sendJson(res, 401, { ok: false, message: denied(req) });
+      const before = users.list().find(u => u.id === id);
+      const item = users.remove(id, query.rev);
+      if (!item) return sendJson(res, 404, { ok: false, message: '用户不存在' });
+      marks.purgeUser(id);              // 连带清掉这个用户的点赞/收藏记录
+      logAction(req, '删除用户', { type: '用户', id, name: item.username },
+        before ? { username: before.username, uid: before.uid } : null, null);
+      console.log('🗑️  删除用户：' + item.username);
+      return sendJson(res, 200, { ok: true, message: '用户已删除' });
+    }
+  }
+
+  return sendJson(res, 404, { ok: false, message: '接口不存在：' + pathname });
+}
+
+/* ---------------------------- 启动服务 ---------------------------- */
+
+const server = http.createServer(async (req, res) => {
+  const parsed = url.parse(req.url, true);
+  // ⚠️ 网址里的百分号编码可能是坏的（例如有人请求 /% 或 /%zz），
+  //    decodeURIComponent 会抛 URIError。这个异常发生在 try 外面，
+  //    一旦抛出就是「未捕获异常」，整个服务进程直接退出
+  //    —— 任何人都能用一条 /% 请求把网站打掉（实测过）。所以只回 400，绝不崩。
+  let pathname;
+  try {
+    pathname = decodeURIComponent(parsed.pathname);
+  } catch (err) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('400 网址格式不正确');
+  }
+
+  try {
+    // 安全响应头：必须在写任何内容之前设好（writeHead 之后就改不动了）
+    applySecurityHeaders(res);
+
+    if (pathname.startsWith('/api/')) {
+      // 写请求只接受同源页面：令牌在自定义头里，本来就不吃 Cookie CSRF，
+      // 这一层再加一道，防止恶意站点拿着被泄露的令牌跨源调用。
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !sameOriginRequest(req)) {
+        return sendJson(res, 403, { ok: false, message: '请求来源不合法' });
+      }
+      await handleApi(req, res, pathname, parsed.query);
+    } else if (pathname === '/health') {
+      // 探活接口：给监控 / 反向代理 / 部署脚本用。
+      // 只回最小信息（不含路径、配置、密钥），也不走登录校验。
+      const stats = db.stats();
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({
+        ok: true,
+        uptime: Math.round(process.uptime()),
+        resources: stats.total,
+        time: new Date().toISOString()
+      }));
+    } else if (pathname === '/robots.txt') {
+      // 公开页只有首页；登录/我的中心不希望被收录
+      const body = 'User-agent: *\nAllow: /\nDisallow: /my\nDisallow: /login\n\n'
+        + 'Sitemap: ' + requestOrigin(req) + '/sitemap.xml\n';
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      res.end(body);
+    } else if (pathname === '/sitemap.xml') {
+      const origin = escXml(requestOrigin(req));
+      const xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
+        + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + '  <url><loc>' + origin + '/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n'
+        + '</urlset>\n';
+      res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      res.end(xml);
+    } else {
+      // 把 ?xxx 一起传进去，老网址跳转到干净网址时才不会丢掉筛选条件
+      serveStatic(req, res, pathname, parsed.search);
+    }
+  } catch (err) {
+    // 400 = 用户填错了 / 操作不对（比如分类重名、图片格式不支持），属于正常情况
+    // 500 = 服务器自己出问题了，需要排查
+    const status = err.status || 500;
+    if (status >= 500) console.error('❌ 服务器出错了：', err.message);
+    else console.log('⚠️  请求被拒绝：' + err.message);
+    // 5xx 不把内部错误（文件路径 / 堆栈信息）回给前端；明确的业务性 5xx 可标 expose
+    const exposable = status < 500 || err.expose === true;
+    sendJson(res, status, {
+      ok: false,
+      message: exposable ? err.message : '服务器开小差了，请稍后再试'
+    });
+  }
+});
+
+/**
+ * 优雅停机 + 进程级兜底
+ * - 收到 Ctrl+C / kill 时，先把「延迟落盘的计数器」写回，再关连接（最多等 3 秒）；
+ * - 未捕获异常只记录、不退出：单机小站宁可少一条请求，也别整站挂掉。
+ */
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log('\n  👋 收到 ' + signal + '，正在保存数据…');
+  try { db.flushCounters(); } catch (err) { console.error('  ⚠️  退出前写盘失败：', err.message); }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('uncaughtException', err => console.error('  ❌ 未捕获异常：', err));
+process.on('unhandledRejection', err => console.error('  ❌ 未处理的 Promise 拒绝：', err));
+
+server.listen(config.port, () => {
+  console.log('');
+  console.log('  ✅ ' + config.siteName + ' 已启动');
+  console.log('  --------------------------------------------------');
+  console.log('  🏠 网站首页： http://localhost:' + config.port);
+  console.log('  🏠 全部资源： http://localhost:' + config.port + '/list');
+  console.log('  🔧 后台管理： http://localhost:' + config.port + config.adminPath);
+  console.log('  🔑 后台密码： 初始值见 server/config.js（在后台改过之后以新密码为准）');
+  if (config.usedDefaultPassword && !settings.read().adminPasswordHash) {
+    console.log('  ⚠️  正在使用出厂默认后台密码！请到后台改掉，或设置环境变量 ADMIN_PASSWORD');
+  }
+  console.log('  ℹ️  想换后台地址：改 config.js 的 adminPath（如 /mgr-9f2c7e）后重启服务');
+  console.log('  --------------------------------------------------');
+  console.log('  按 Ctrl + C 可以停止服务');
+  console.log('');
+});

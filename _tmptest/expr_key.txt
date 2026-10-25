@@ -1,0 +1,59 @@
+====== [4] ======
+(() => ({
+  hasHero: !!document.querySelector('.home-hero'),
+  title: (document.querySelector('.home-title') || {}).textContent || '',
+  sub: (document.querySelector('.home-sub') || {}).textContent || '',
+  badge: (document.querySelector('.home-badge') || {}).textContent || '',
+  oldStart: !!document.querySelector('.home-start, #startFab'),   // 用户要求删除的旧「开始」按钮
+  ctaHref: (document.querySelector('.home-cta') || {}).getAttribute ? document.querySelector('.home-cta').getAttribute('href') : '',
+  ctaText: (document.querySelector('.home-cta span') || {}).textContent || '',
+  // 用户要求删掉的整块（数字栏 / 三张入口卡 / 按分类挑胶囊 / 长说明段）
+  numsGone: !document.getElementById('homeNums'),
+  quickGone: document.querySelectorAll('.quick-card, .home-quick, #homeCats, .home-who').length === 0,
+  subListsCategory: /软件|影视|教程|素材|电子书/.test((document.querySelector('.home-sub') || {}).textContent || ''),
+  cards: document.querySelectorAll('.card').length,          // 首页不该有资源卡片
+  featured: !!document.getElementById('featuredGrid'),
+  hasToolbar: !!document.querySelector('.toolbar'),
+  hasChips: !!document.getElementById('categoryChips'),
+  hasCatTiles: !!document.getElementById('catTiles')
+}))()
+
+====== [6] ======
+new Promise(resolve => {
+  const main = document.querySelector('main.page');
+  const el = document.querySelector('.home-cta');
+  if (!main || !el) return resolve(null);
+  const before = Math.round(el.getBoundingClientRect().top);
+  main.style.minHeight = '240vh';
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    // ⚠️ 全站开了 scroll-behavior: smooth，必须显式用 behavior:'instant'，
+    //    否则这里读到的是"刚滚了 3px"的中间态（踩过）
+    window.scrollTo({ top: 240, behavior: 'instant' });
+    requestAnimationFrame(() => {
+      const after = Math.round(el.getBoundingClientRect().top);
+      const y = Math.round(window.scrollY);
+      main.style.minHeight = '';
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      resolve({ before: before, after: after, scrollY: y });
+    });
+  }));
+})
+
+====== [10] ======
+(() => {
+  const g = document.getElementById('resourceGrid');
+  const cards = [...g.querySelectorAll('.card')];
+  const tops = new Set(cards.map(c => Math.round(c.getBoundingClientRect().top)));
+  return { list: g.classList.contains('list-view'), rows: tops.size, n: cards.length,
+           w: cards[0] ? Math.round(cards[0].getBoundingClientRect().width) : 0,
+           gw: Math.round(g.getBoundingClientRect().width) };
+})()
+
+====== [11] ======
+(() => ({
+  hasFooter: !!document.querySelector('.site-footer'),
+  navLinks: document.querySelectorAll('.site-footer .footer-nav a').length,
+  hasBrand: !!document.querySelector('.footer-brand'),
+  hasCopy: (document.querySelector('.footer-bottom') || {}).textContent || ''
+}))()
+

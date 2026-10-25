@@ -1,0 +1,175 @@
+/* ============================================================
+   responsive.css —— 响应式适配（手机 / 平板 / 电脑）
+   ⚠️ 尺寸体系：覆盖值也转 rem（1rem=15px），保证各分辨率下缩放一致
+   ============================================================ */
+
+/* 窄屏：左侧导航收成横向一条（与 layout.css 的 >=900px 悬浮侧栏正好互补） */
+@media (max-width: 899px) {
+  .site-side { position: static; }
+  .side-nav { flex-direction: row; align-items: center; overflow-x: auto; padding: 0.4rem; }
+  .side-nav-head { display: none; }
+  .nav-link { width: auto; white-space: nowrap; padding: 0.4667rem 0.8rem; }
+}
+
+/* 平板 */
+@media (max-width: 1024px) {
+  /* 资源网格：一行 4 张 */
+  .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.0667rem; }
+  .grid.list-view .card-cover { width: 13.3333rem; }
+  /* 左侧导航在中小屏变成横向一条，内容占满整行 */
+  .site-body { grid-template-columns: 1fr; gap: 1.3333rem; }
+}
+
+/* 小平板 / 大屏手机：搜索框自动占满剩余宽度 */
+@media (max-width: 780px) {
+  /* 资源网格：一行 3 张 */
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .topbar-inner { gap: 0.6667rem; }
+  .search-wrap {
+    width: auto;
+    max-width: none;
+    flex: 1 1 0;
+    min-width: 0;      /* ⚠️ 少了这行，弹性项会被内容撑开，把主题按钮挤出屏幕 */
+    margin-left: 0;
+  }
+  .search-box { min-width: 0; }
+  .suggest { width: 100%; max-width: calc(100vw - 32px); }
+  /* 搜索按钮收成圆形图标，把宽度让给输入框 */
+  .search-submit { width: 2rem; padding: 0; justify-content: center; }
+  .search-submit svg { display: block; }
+  .search-submit-text { display: none; }
+  .toolbar-right { width: 100%; }
+  .select-wrap { flex: 1; }
+  .select-wrap select { width: 100%; }
+  .footer-inner { flex-direction: column; gap: 1.3333rem; }
+}
+
+/* 手机 */
+@media (max-width: 640px) {
+  /* 只改共享变量：顶栏与内容区的左右边距一起收窄，永远保持同一条轴线 */
+  :root { --pad-x: 1.0667rem; }
+
+  /* 顶栏在手机上改成两行：第一行品牌 + 导航 + 主题/头像，第二行整条搜索框。
+     ⚠️ 以前硬塞在一行里：品牌+「首页/资源中心」+搜索+主题在 390px 屏上
+        会把搜索框挤到 70 多像素，根本打不了字。现在让搜索独占一行铺满。 */
+  .topbar { height: auto; }
+  .topbar-inner {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 0.5333rem;
+    padding-top: 0.5333rem;
+    padding-bottom: 0.5333rem;
+  }
+  .search-wrap { order: 3; flex: 1 1 100%; width: 100%; max-width: none; }
+  .topbar-actions { margin-left: auto; }
+
+  /* 手机：480–640 两列；更窄才单列（原来 640 直接单列，卡片会宽到 590px） */
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9333rem; }
+  .site-body { padding-top: 1.7333rem; padding-bottom: 2.6667rem; }
+
+  /* 登录弹窗：手机上左右分栏改成上下（品牌区收成一条窄横幅） */
+  .auth-split { grid-template-columns: 1fr; min-height: 0; }
+  .auth-brand {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.6667rem;
+    padding: 1.2rem 1.3333rem;
+  }
+  .auth-brand-mark { width: 2rem; height: 2rem; margin-bottom: 0; }
+  .auth-brand-desc, .auth-brand-list { display: none; }
+  .auth-main { padding: 1.6rem 1.3333rem 1.7333rem; }
+  .page-title { font-size: 1.4rem; padding-left: 0.7333rem; }
+  .page-title::before { width: 3px; height: 18px; }
+  /* 手机上横向放不下，说明回到标题下面一行，并去掉「·」分隔点 */
+  .page-head { flex-direction: column; gap: 0.3333rem; margin-bottom: 1.3333rem; }
+  .page-desc { padding-left: 0.7333rem; font-size: 0.8667rem; }
+  .page-desc::before { content: none; }
+  .suggest { max-height: 60vh; }
+
+  /* 分类页：手机上分类卡片单列 */
+  .cat-tiles { grid-template-columns: 1fr; gap: 0.8rem; }
+
+  .browse-all { padding: 1.0667rem 1.2rem; }
+  .browse-all-text b { font-size: 0.9333rem; }
+
+  /* 首页介绍页：手机上标题小一点、特色亮点单列 */
+  .intro-title { font-size: 1.8rem; }
+  .intro-lead { font-size: 0.9333rem; }
+  .intro-block { margin-top: 2.4rem; }
+  .feature-grid { grid-template-columns: 1fr; }
+
+  /* 列表视图在手机上回到竖排 */
+  .grid.list-view .card { flex-direction: column; }
+  .grid.list-view .card-cover {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .grid.list-view .card-title { -webkit-line-clamp: 2; }
+  .grid.list-view .card-desc { min-height: 2.9333rem; }
+  .grid.list-view .card-foot {
+    min-width: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+
+  .modal { padding: 0; align-items: flex-end; }
+  .modal-panel {
+    max-width: 100%;
+    max-height: 92vh;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+  .modal-body { padding: 1.2rem 1.2rem 1.4667rem; }
+  .modal-title { font-size: 1.1333rem; }
+  .info-grid { grid-template-columns: 1fr 1fr; }
+
+  /* 网盘链接行在手机上换成两行：上行信息、下行两个按钮 */
+  .link-row { row-gap: 0.6667rem; }
+  .link-row .spacer { flex: 1 0 100%; }
+  .link-row .btn { flex: 1; }
+  .link-row .link-disk { min-width: 0; }
+
+  .back-top { right: 1.0667rem; bottom: 1.0667rem; }
+  .site-footer { margin-top: 2.6667rem; }
+  .footer-nav { gap: 1.2rem; }
+}
+
+/* 超小屏：把宽度尽量让给搜索框 */
+@media (max-width: 400px) {
+  .brand-name { font-size: 1rem; }
+  .topbar-inner { gap: 0.5333rem; }
+  .search-box { padding-left: 0.6rem; padding-right: 0.2rem; }
+  .search-box input { font-size: 0.9rem; }
+  .info-grid { grid-template-columns: 1fr; }
+}
+
+
+/* 窄手机：一列。放在最后，覆盖上面的两列 */
+@media (max-width: 479px) {
+  .grid { grid-template-columns: 1fr; }
+}
+
+/* 手机筛选工具条：三个下拉等宽一行，避免被标签挤成「…」 */
+@media (max-width: 640px) {
+  .toolbar-right {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    width: 100%;
+  }
+  .select-wrap { width: 100%; min-width: 0; gap: 0; }
+  .select-label { display: none; }          /* 下拉本身有 title / aria-label，值也能自解释 */
+  .select-wrap select {
+    width: 100%;
+    min-width: 0;
+    padding-left: 0.7rem;
+    padding-right: 1.65rem;
+    font-size: 0.8rem;
+  }
+  .select-wrap::after { right: 0.6rem; }
+  .toolbar-right .view-toggle { grid-column: 1 / -1; justify-self: end; }
+}

@@ -1,0 +1,306 @@
+/* ============================================================
+   base.css —— 全局变量 / 重置 / 通用工具类
+   设计原则：白底 + 灰阶文字 + 单一主色，配色克制、层级清晰
+   想换主题色，只改下面 --primary 三个变量即可
+
+   ⚠️ 尺寸体系说明（2026-09-26 改版）：
+   全站用 rem 单位，根字体只在很小的范围内随视口缩放 ——
+     html { font-size: clamp(15px, 0.15vw + 14.5px, 16.5px) }
+   即：手机上 15px、大屏最大 16.5px，只比原来（15px）略大一点点，不会"太大"。
+   1rem = 15px（基准），圆角 / 边框 / 阴影保持 px，不随缩放变粗。
+   ============================================================ */
+
+/* 键盘用户：Tab 第一下出现，直接跳到主内容 */
+.skip-link {
+  position: fixed;
+  left: 1rem;
+  top: -4rem;
+  z-index: 1000;
+  padding: 0.5rem 0.85rem;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 0.9rem;
+  transition: top var(--dur-fast) var(--ease);
+}
+.skip-link:focus { top: 0.8rem; }
+
+.noscript-tip {
+  padding: 0.7rem 1rem;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  text-align: center;
+  font-size: 0.85rem;
+  line-height: 1.7;
+}
+.noscript-tip a { color: var(--primary); }
+
+html { background: var(--bg); }
+/* 前台页面在浏览器绘制 body::before 之前，也先用天空顶部色，避免灰白闪一下 */
+@supports selector(:has(*)) {
+  html:has(body.sky-bg) { background-color: var(--sky-1); }
+}
+
+:root {
+  /* 背景与表面 */
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #f2f4f7;
+  --surface-3: #e9ecf1;
+
+  /* 文字（三级层次，保证可读性） */
+  --text: #1b1f24;
+  --text-2: #5b6472;
+  --text-3: #6b7280;   /* 3.09 → 4.83，过 WCAG AA */
+
+  /* 边框 */
+  --border: #e5e8ee;
+  --border-strong: #d3d8e0;
+
+  /* 主色：只用在按钮、链接、选中态等"重点"上 */
+  --primary: #2563eb;
+  --primary-dark: #1d4ed8;
+  --primary-soft: #eef3ff;
+  --primary-border: #c7d8fd;
+
+  /* 状态色 */
+  --danger: #d92d20;
+  --success: #12a150;
+
+  /* 阴影：非常轻，避免厚重感 */
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-md: 0 4px 14px rgba(16, 24, 40, 0.07);
+  --shadow-lg: 0 16px 40px rgba(16, 24, 40, 0.14);
+
+  /* 圆角 / 尺寸（圆角保持 px，不随缩放变粗） */
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 12px;
+  --header-h: 4.2667rem;   /* 64px */
+  /* 左侧站内导航栏的宽度与间距（页脚对齐也要用，所以放全局） */
+  --side-w: 11.4rem;          /* 侧栏宽度（收窄过一档） */
+  --side-gap: 2rem;
+  /* ⚠️ 铺满整个窗口宽度、不居中限宽（用户明确要求，前台后台一致）。
+     以前是 75rem（约 1200px）居中，宽屏时左右各留一大片空白 —— 别再改回去。 */
+  --maxw: none;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* 动效体系：时长分三档 + 统一缓动。散落的 0.15s 一律改用这几个变量，
+     保证全站过渡"同一个手感"（改一处全站跟着变）。 */
+  --dur-fast: 0.14s;    /* 颜色/边框这类即时反馈 */
+  --dur: 0.2s;          /* 常规：悬停位移、阴影 */
+  --dur-slow: 0.3s;     /* 入场、弹窗这类"出场"动画 */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);   /* 出场/上浮，末端更「软」 */
+  /* 顶栏与内容区共享的"同一套语言"：间距 / 字号 / 颜色都用这里的变量，
+     改一处两处一起变，不会出现"顶栏一套、内容区另一套"的割裂感。 */
+  --pad-x: 1.6rem;               /* 容器左右内边距：顶栏与内容区共用同一条轴线 */
+  --nav-font: 0.9333rem;         /* 导航项字号：与内容区的说明文字同一档 */
+  --side-bg: rgba(247, 251, 255, 0.72);   /* 侧栏底：半透明淡天空白，透出背景不刺眼 */
+  --topbar-bg: #fbfdff;          /* 顶栏不透明底色：仅用于"不支持毛玻璃"时的降级 */
+  --topbar-glass: rgba(252, 253, 255, 0.58);   /* 顶栏毛玻璃底色：半透明，透出下方背景 */
+  --cta-bg: rgba(255, 255, 255, 0.55);       /* 「前往」按钮：半透明玻璃感 */
+  --cta-line: rgba(255, 255, 255, 0.72);
+  --topbar-line: rgba(185, 217, 245, 0.6);   /* 顶栏分隔线：柔和过渡，不割裂 */
+
+  /* 首页专属的天空与叶片色（只有首页用，其它页面不受影响） */
+  --sky-1: #b9d9f5;
+  --sky-2: #d3e9fb;
+  --sky-3: #e8f4fe;
+  --sky-4: #f7fcff;
+  --leaf-1: #79c68f;
+  --leaf-2: #3f8a5c;
+}
+
+/* 深色模式：点右上角按钮切换 */
+html[data-theme='dark'] {
+  --bg: #0f1115;
+  --surface: #191d25;
+  --surface-2: #222831;
+  --surface-3: #252a31;
+
+  --text: #e8eaed;
+  --text-2: #a6adb8;
+  --text-3: #9aa3b1;   /* 深色下也过 4.5 */
+
+  --border: #2c333d;
+  --border-strong: #3a4250;
+
+  --primary: #6290ff;
+  --primary-dark: #7ba3ff;
+  --primary-soft: rgba(98, 144, 255, 0.14);
+  --primary-border: rgba(98, 144, 255, 0.42);
+
+  --danger: #f97066;
+  --success: #3ddc84;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.34);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
+
+  --side-bg: rgba(14, 21, 38, 0.62);      /* 侧栏：半透明夜空，透出星月 */
+  --topbar-bg: #121a24;
+  --topbar-glass: rgba(15, 22, 31, 0.56);
+  --cta-bg: rgba(255, 255, 255, 0.14);
+  --cta-line: rgba(255, 255, 255, 0.22);
+  --topbar-line: rgba(255, 255, 255, 0.07);
+
+  /* 深色模式：夜空 + 更暗的叶片 */
+  /* 夜空：天顶近黑的深蓝 → 地平线附近的蓝紫微光（与浅色的"白天蓝天"形成明显区分） */
+  --sky-1: #05080f;
+  --sky-2: #0a1120;
+  --sky-3: #121a2e;
+  --sky-4: #1b2440;
+  --star: rgba(255, 255, 255, 0.92);
+  --star-dim: rgba(206, 222, 255, 0.55);
+  --moon-core: #fdfbf2;
+  --moon-glow: rgba(255, 246, 214, 0.22);
+  --galaxy: rgba(140, 166, 255, 0.10);
+  --leaf-1: #3f7a55;
+  --leaf-2: #2c5c3f;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ⚠️ 全局兜底：任何元素带上 hidden 属性就必须真的隐藏。
+   否则只要给它写了 display（比如 flex），HTML 的 hidden 属性就会失效（踩过这个坑）。 */
+[hidden] { display: none !important; }
+
+/* ⚠️ 根字体只在很小范围内缩放：手机 15px、大屏最大 16.5px，只比原来略大一点 */
+/* ⚠️ scrollbar-gutter: stable —— 始终给滚动条留出位置：
+   弹窗锁滚动（overflow:hidden）时页面宽度不变，固定 5 列的卡片网格与右下角
+   固定定位的按钮都不会跳动（用户反馈过"点开卡片界面会变一下"）。 */
+html { scroll-behavior: smooth; scrollbar-gutter: stable; font-size: clamp(15px, 0.15vw + 14.5px, 16.5px); }
+
+body {
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', 'Helvetica Neue', Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 1rem;            /* 跟随根字体缩放 */
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /* ⚠️ 纵向 flex + 至少一屏高：内容少的页面（比如资源分类）页脚也要贴在屏幕底部，
+     不会浮在中间。撑开高度的是 .site-body（flex: 1）。 */
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+img { display: block; max-width: 100%; }
+button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; outline: none; }
+button { cursor: pointer; border: none; background: none; }
+a { color: inherit; text-decoration: none; }
+ul, ol { list-style: none; }
+svg { display: block; }
+
+::selection { background: var(--primary-soft); color: var(--primary-dark); }
+
+/* 滚动条：低调处理，不抢视觉 */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 99px;
+  border: 3px solid var(--bg);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--text-3); }
+
+/* 键盘可达性：只在键盘聚焦时出现焦点环 */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* 通用容器 */
+.container { width: 100%; max-width: var(--maxw); margin: 0 auto; padding: 0 1.6rem; }
+
+/* 只给屏幕阅读器/文档结构用，视觉上不占位 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 通用文字 */
+.muted { color: var(--text-2); }
+.text-sm { font-size: 0.8667rem; }
+
+/* ---------------- 表单元素（后台表单也复用） ---------------- */
+.input,
+.select,
+.textarea {
+  width: 100%;
+  padding: 0.6rem 0.8667rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.input::placeholder,
+.textarea::placeholder { color: var(--text-3); }
+.input:focus,
+.select:focus,
+.textarea:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+/* ⚠️ 上面已经有主色描边 + 光圈了，不要再叠全局那圈焦点外框（点一下会多出一个方框） */
+.input:focus,
+.input:focus-visible,
+.select:focus,
+.select:focus-visible,
+.textarea:focus,
+.textarea:focus-visible { outline: none; }
+.textarea { resize: vertical; min-height: 6.1333rem; line-height: 1.7; }
+.field { margin-bottom: 1.0667rem; }
+.field label { display: block; font-size: 0.8667rem; font-weight: 600; color: var(--text-2); margin-bottom: 0.4rem; }
+.field .tip { font-size: 0.8rem; color: var(--text-3); margin-top: 0.3333rem; }
+
+/* ---------------- 动画：只保留必要的 ---------------- */
+/* 弹窗、提示用的淡入（不做位移，避免花哨） */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+/* 加载转圈 */
+@keyframes spin { to { transform: rotate(360deg); } }
+/* 骨架屏微光 */
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+
+/* ---------------- 入场动画（克制版） ----------------
+   卡片 / 列表项第一次出现时轻轻淡入 + 上移一点点。
+   ⚠️ 三条硬规矩，别踩：
+   1. 只用 opacity + translateY，绝不用 scale —— 缩放会改变
+      getBoundingClientRect().width，而自测里有"卡片宽度必须一致"的断言；
+   2. 同一次渲染里所有元素用**相同的时长、不加错峰延迟** —— 若各自
+      延迟不同，动画期间各卡片的 rect.top 会不一样，会把自测里
+      "一行几张卡"的判断搞错（都是同时开始同时结束就没这问题）；
+   3. 位移是整体一致的，所以对"相对位置"的任何判断都不受影响。
+   ⚠️ 必须用 `animation-fill-mode: backwards`，**不要用 both/forwards**：
+      both 会让动画结束后仍持续保留结束帧的 transform，而「动画层」的优先级
+      高于普通声明 —— 结果就是卡片 hover 的 translateY 被打回 0（真实踩过，
+      表现是"封面会放大、卡片却不上浮"）。backwards 只在播放前顶住起始帧，
+      播完就交还给元素自身样式，hover 才能正常生效。 */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ⚠️ 无障碍：系统里开了"减少动态效果"时，全部动画/过渡降级为无。
+   这是正规站点的标配（前庭功能敏感的用户会不适）。 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

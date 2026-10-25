@@ -1,0 +1,149 @@
+/**
+ * ============================================================
+ *  失效链接反馈  server/reports.js
+ *  数据存在 data/reports.json（数组，一条反馈一条记录）
+ *
+ *  场景：用户在资源详情里点「链接失效？告诉站长」，前台不需要登录，
+ *       这里做两件事：
+ *         1) 同一 IP 对同一条资源 10 分钟内只记一次（防止连点刷屏）
+ *         2) 后台按「待处理」队列查看，处理后标记已处理 / 忽略
+ *
+ *  ⚠️ resourceTitle 是**快照**：资源被删掉之后，后台仍能看出当时反馈的是哪条。
+ * ============================================================
+ */
+
+const fs = require('fs');
+const path = require('path');
+const sync = require('./sync');
+
+const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.join(__dirname, '..', 'data');
+const FILE = path.join(DATA_DIR, 'reports.json');
+
+// 同一 IP + 同一条资源的去重窗口
+const DEDUPE_MS = 10 * 60 * 1000;
+
+// 允许的处理状态
+const STATUS = ['pending', 'resolved', 'ignored'];
+
+function ensureFile() {
+  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!fs.existsSync(FILE)) fs.writeFileSync(FILE, '[]', 'utf8');
+}
+
+function readAll() {
+  ensureFile();
+  try {
+    const list = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    console.error('⚠️  反馈数据文件格式有误，已按空列表处理：', err.message);
+    return [];
+  }
+}
+
+function writeAll(list) {
+  ensureFile();
+  sync.write(FILE, JSON.stringify(list, null, 2));
+}
+
+function nextId(list) {
+  let id = 'rp' + Date.now();
+  while (list.some(item => item.id === id)) id += Math.floor(Math.random() * 10);
+  return id;
+}
+
+/**
+ * 新增一条反馈
+ * @param {Object} input { resourceId, resourceTitle, reason, ip }
+ * @returns {{ item: Object|null, duplicated: boolean }}
+ */
+function create(input = {}) {
+  const resourceId = String(input.resourceId || '').trim();
+  if (!resourceId) {
+    const err = new Error('缺少资源 ID');
+    err.status = 400;
+    throw err;
+  }
+
+  const list = readAll();
+  const ip = String(input.ip || '');
+  const now = Date.now();
+
+  // 去重：同一 IP 对同一条资源，10 分钟内只算一次
+  const recent = list.find(r =>
+    r.resourceId === resourceId &&
+    r.ip === ip &&
+    now - new Date(r.createdAt).getTime() < DEDUPE_MS
+  );
+  if (recent) return { item: recent, duplicated: true };
+
+  const item = {
+    id: nextId(list),
+    resourceId,
+    resourceTitle: String(input.resourceTitle || '').slice(0, 120),
+    reason: String(input.reason || '链接打不开').slice(0, 200),
+    ip,
+    status: 'pending',
+    createdAt: new Date(now).toISOString(),
+    handledAt: '',
+    handledBy: ''
+  };
+  list.unshift(item);
+  // 文件里只留最近 2000 条，避免反馈久了把文件撑大
+  writeAll(list.slice(0, 2000));
+  return { item, duplicated: false };
+}
+
+/**
+ * 查反馈列表
+ * @param {string} status pending / resolved / ignored / all
+ */
+function list(status = 'pending') {
+  const all = readAll();
+  const want = String(status || 'all');
+  const out = want === 'all' || !want ? all : all.filter(r => r.status === want);
+  return out;
+}
+
+/** 待处理数量（后台导航角标用） */
+function pendingCount() {
+  return readAll().filter(r => r.status === 'pending').length;
+}
+
+/**
+ * 处理一条反馈
+ * @param {string} id
+ * @param {string} status resolved / ignored / pending
+ * @param {string} by 处理人（站长 / 管理员名）
+ */
+function resolve(id, status, by) {
+  const next = String(status || '');
+  if (!STATUS.includes(next)) {
+    const err = new Error('处理状态不对');
+    err.status = 400;
+    throw err;
+  }
+  const all = readAll();
+  const item = all.find(r => r.id === id);
+  if (!item) return null;
+  item.status = next;
+  item.handledAt = next === 'pending' ? '' : new Date().toISOString();
+  item.handledBy = next === 'pending' ? '' : String(by || '');
+  writeAll(all);
+  return item;
+}
+
+/** 资源被删除时，连带清掉它名下的反馈（避免后台堆一堆死链接） */
+function removeByResource(resourceId) {
+  const rid = String(resourceId || '');
+  if (!rid) return 0;
+  const all = readAll();
+  const keep = all.filter(r => r.resourceId !== rid);
+  const removed = all.length - keep.length;
+  if (removed) writeAll(keep);
+  return removed;
+}
+
+module.exports = { FILE, create, list, pendingCount, resolve, removeByResource, STATUS };

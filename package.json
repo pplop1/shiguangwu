@@ -1,0 +1,19 @@
+{
+  "name": "resource-share-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "网盘资源分享网站 —— 零依赖 Node 后端 + 原生前端，开箱即用",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node tools/selftest.js",
+    "test:ui": "python tools/ui-check.py"
+  },
+  "keywords": [
+    "资源分享",
+    "网盘",
+    "静态站",
+    "nodejs"
+  ],
+  "license": "MIT"
+}

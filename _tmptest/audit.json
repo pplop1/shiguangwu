@@ -1,0 +1,234 @@
+{
+  "pages": {
+    "home": {
+      "net": {
+        "requests": 14,
+        "totalKB": 76.7,
+        "byTypeKB": {
+          "Script": 35.5,
+          "Stylesheet": 33.8,
+          "Document": 4.4,
+          "Fetch": 2.9
+        }
+      },
+      "perf": {
+        "dcl": 49,
+        "load": 50,
+        "transferKB": 4,
+        "fcp": 56
+      },
+      "a11y": {
+        "lang": "zh-CN",
+        "title": "资源小站 · 网盘资源分享导航",
+        "desc": "网盘资源分享导航站：整理互联网公开分享的软件工具、影视、音乐、电子书、设计素材、学习教程等资源，注明可用网盘与提取码。",
+        "canonical": false,
+        "og": 0,
+        "h1": [
+          "资源小站"
+        ],
+        "headings": "H2,H1,H2",
+        "buttonsNoName": [],
+        "imgsNoAlt": 0,
+        "inputsNoLabel": [
+          "authAccount",
+          "authPassword"
+        ],
+        "linksNoName": 0,
+        "smallTargets": 1,
+        "skipLink": false,
+        "ariaLive": 0,
+        "landmarks": {
+          "header": true,
+          "main": true,
+          "nav": 1,
+          "footer": true
+        },
+        "scrollW": 1412,
+        "innerW": 1422
+      },
+      "contrast": {
+        "body": 5.17,
+        "lead": null,
+        "muted": null,
+        "footer": 2.91
+      }
+    },
+    "list": {
+      "net": {
+        "requests": 16,
+        "totalKB": 81.1,
+        "byTypeKB": {
+          "Script": 36.7,
+          "Stylesheet": 33.8,
+          "Fetch": 7.2,
+          "Document": 2.1,
+          "Image": 1.3
+        }
+      },
+      "perf": {
+        "dcl": 57,
+        "load": 59,
+        "transferKB": 2,
+        "fcp": 60
+      },
+      "a11y": {
+        "lang": "zh-CN",
+        "title": "全部资源 · 资源小站",
+        "desc": "浏览全部网盘资源，支持关键词搜索、分类筛选、网盘筛选、多种排序。",
+        "canonical": false,
+        "og": 0,
+        "h1": [
+          "全部资源"
+        ],
+        "headings": "H2,H1,H3,H3,H3,H3,H3,H3,H3,H3,H3,H3",
+        "buttonsNoName": [],
+        "imgsNoAlt": 0,
+        "inputsNoLabel": [
+          "authAccount",
+          "authPassword"
+        ],
+        "linksNoName": 0,
+        "smallTargets": 3,
+        "skipLink": false,
+        "ariaLive": 0,
+        "landmarks": {
+          "header": true,
+          "main": true,
+          "nav": 2,
+          "footer": true
+        },
+        "scrollW": 1412,
+        "innerW": 1422
+      },
+      "contrast": null
+    },
+    "login": {
+      "net": {
+        "requests": 24,
+        "totalKB": 135.8,
+        "byTypeKB": {
+          "Stylesheet": 67.6,
+          "Script": 55.6,
+          "Document": 7.9,
+          "Fetch": 4.6
+        }
+      },
+      "perf": {
+        "dcl": 63,
+        "load": 64,
+        "transferKB": 4,
+        "fcp": 76
+      },
+      "a11y": {
+        "lang": "zh-CN",
+        "title": "资源小站 · 网盘资源分享导航",
+        "desc": "网盘资源分享导航站：整理互联网公开分享的软件工具、影视、音乐、电子书、设计素材、学习教程等资源，注明可用网盘与提取码。",
+        "canonical": false,
+        "og": 0,
+        "h1": [
+          "资源小站"
+        ],
+        "headings": "H2,H1,H2",
+        "buttonsNoName": [],
+        "imgsNoAlt": 0,
+        "inputsNoLabel": [
+          "authAccount",
+          "authPassword"
+        ],
+        "linksNoName": 0,
+        "smallTargets": 1,
+        "skipLink": false,
+        "ariaLive": 0,
+        "landmarks": {
+          "header": true,
+          "main": true,
+          "nav": 1,
+          "footer": true
+        },
+        "scrollW": 1412,
+        "innerW": 1422
+      },
+      "contrast": null
+    }
+  },
+  "layout": {
+    "1440": {
+      "cols": 5,
+      "cardW": 214,
+      "scrollW": 1430,
+      "innerW": 1440,
+      "sidePos": "fixed",
+      "topbarH": 70
+    },
+    "1024": {
+      "cols": 4,
+      "cardW": 174,
+      "scrollW": 1014,
+      "innerW": 1024,
+      "sidePos": "fixed",
+      "topbarH": 68
+    },
+    "780": {
+      "cols": 3,
+      "cardW": 229,
+      "scrollW": 770,
+      "innerW": 780,
+      "sidePos": "static",
+      "topbarH": 67
+    },
+    "640": {
+      "cols": 1,
+      "cardW": 591,
+      "scrollW": 640,
+      "innerW": 640,
+      "sidePos": "static",
+      "topbarH": 102
+    },
+    "390": {
+      "cols": 1,
+      "cardW": 342,
+      "scrollW": 390,
+      "innerW": 390,
+      "sidePos": "static",
+      "topbarH": 100
+    },
+    "360": {
+      "cols": 1,
+      "cardW": 312,
+      "scrollW": 360,
+      "innerW": 360,
+      "sidePos": "static",
+      "topbarH": 99
+    }
+  },
+  "loginForm": [
+    {
+      "id": "authAccount",
+      "type": "text",
+      "hasLabel": false,
+      "aria": null,
+      "autocomplete": "username"
+    },
+    {
+      "id": "authUsername",
+      "type": "text",
+      "hasLabel": false,
+      "aria": null,
+      "autocomplete": "username"
+    },
+    {
+      "id": "authEmail",
+      "type": "email",
+      "hasLabel": false,
+      "aria": null,
+      "autocomplete": "email"
+    },
+    {
+      "id": "authPassword",
+      "type": "password",
+      "hasLabel": false,
+      "aria": null,
+      "autocomplete": "current-password"
+    }
+  ]
+}

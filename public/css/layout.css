@@ -1,0 +1,1751 @@
+/* ============================================================
+   layout.css —— 页面骨架：顶部导航 / 搜索区 / 分类 / 列表 / 页脚
+   布局思路：单列纵向流，每块之间留足空白，靠间距和字重分层级
+   ⚠️ 尺寸体系：可缩放的 px 已转 rem（1rem=15px），圆角/边框/阴影保持 px
+   ============================================================ */
+
+/* ---------------- 顶部导航 ---------------- */
+/* 布局占位：顶栏/页脚由 JS 注入，先留出高度，避免注入瞬间把内容顶下去 */
+#topbarHost { min-height: 4.2rem; }
+#footerHost { min-height: 12rem; }
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  height: var(--header-h);
+  /* 半透明 + 背景模糊：透出下方的天空与内容，同时把透出来的东西虚化，
+     保证导航文字始终清晰可读（不透明度 0.56~0.58 是"能看见背景、又不糊字"的平衡点）。 */
+  background: var(--topbar-glass);
+  -webkit-backdrop-filter: saturate(165%) blur(12px);
+  backdrop-filter: saturate(165%) blur(12px);
+  border-bottom: 1px solid var(--topbar-line);
+  transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+/* ⚠️ 降级：不支持 backdrop-filter 的浏览器（老 Safari / 老 Firefox）直接退回不透明底色，
+   宁可看不见背景，也不能让文字叠在穿透的内容上变得难读。 */
+@supports not ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
+  .topbar { background: var(--topbar-bg); }
+}
+/* 首页：去掉分隔线 —— 顶栏透出的是同一片天空，视觉上与内容连成一片。
+   （底色由上面的毛玻璃统一提供，不再写死成某个固定颜色。） */
+.topbar.on-home { border-bottom-color: transparent; }
+/* 滚动后：边框让位给一道细阴影，顶栏像"浮"在内容上（由 layout.js 加类） */
+.topbar.is-scrolled {
+  border-bottom-color: transparent;
+  box-shadow: var(--shadow-md);
+}
+.topbar-inner {
+  height: var(--header-h);
+  display: flex;
+  align-items: center;
+  gap: 1.4667rem;
+}
+
+.brand { display: flex; align-items: center; gap: 0.6rem; flex-shrink: 0; min-width: 0; }
+.brand-mark { color: var(--primary); flex-shrink: 0; }
+.brand-mark svg { width: 22px; height: 22px; }
+.brand-mark img { width: 22px; height: 22px; object-fit: contain; border-radius: 5px; display: block; }
+.brand-name {
+  font-size: 1.0667rem;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------- 左侧竖排导航（首页 / 全部资源 / 资源分类） ----------------
+   以前横排在顶栏里，现在挪到页面左侧做成一张竖排菜单（和后台的分页栏同款思路） */
+.site-body {
+  display: grid;
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
+  gap: var(--side-gap);
+  padding-top: 2.2667rem;
+  padding-bottom: 3.7333rem;
+  /* 内容少时靠它撑满一屏，把页脚顶到屏幕底部（见 base.css 的 body flex 说明）；
+     align-content: start 是为了让网格行保持自然高度、不跟着拉伸 */
+  flex: 1;
+  align-content: start;
+}
+/* 让里面的导航卡撑满整列高度（配合下面的固定定位，就是一条通到底的侧栏） */
+.site-side { display: flex; }
+
+/* ⚠️ 桌面端：左栏要「向下铺满整个可视高度」+「上下滚动时原地不动」（只有右边内容在滚）——
+   所以用 position: fixed 把它钉在左边，内容靠 .site-body 的 padding-left 让开。
+   （用 sticky 达不到这个效果：铺满高度后 sticky 就没有可移动的空间了。） */
+@media (min-width: 900px) {
+  .site-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: calc(var(--pad-x) + var(--side-w) + var(--side-gap));
+  }
+  .site-side {
+    position: fixed;
+    /* 上下铺满（顶栏下沿 → 页面底部），左侧保留与容器一致的边距，不再贴边 */
+    left: var(--pad-x);
+    top: var(--header-h);
+    bottom: 0;
+    width: var(--side-w);
+    height: auto;                                /* 交给 top/bottom 撑满，比 100vh 计算更稳 */
+    z-index: 20;
+    padding: 0;
+    align-items: stretch;
+  }}
+
+.side-nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.5333rem;
+  background: var(--side-bg);   /* 半透明淡天空白，符合整体清新调性 */
+  border: 1px solid var(--topbar-line);   /* 与顶栏同色系，和天空衔接更自然 */
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);   /* 与其它卡片同档，滚动时更有浮起来的感觉 */
+}
+/* 顶栏一级导航（首页 + 资源中心下拉） */
+.top-nav { display: flex; align-items: center; gap: 0.2667rem; flex-shrink: 0; }
+.top-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.4667rem 0.8rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--nav-font);            /* 与内容区说明文字同字号 */
+  color: var(--text-2);                  /* 与内容区次级文字同颜色 */
+  white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.top-link svg { width: 14px; height: 14px; opacity: 0.7; }
+.top-link:hover { background: var(--surface-2); color: var(--text); }
+.top-link.active { color: var(--primary); font-weight: 600; }
+@media (max-width: 780px) { .top-nav { display: none; } }
+
+.side-nav-head {
+  padding: 0.4rem 0.8rem 0.5333rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.3px;
+  color: var(--text-3);
+}
+.nav-link {
+  position: relative;    /* 给选中态的指示条做定位基准 */
+  display: flex;
+  align-items: center;
+  gap: 0.6667rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.9333rem;
+  color: var(--text-2);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.nav-link:hover { background: var(--surface-2); color: var(--text); }
+.nav-link.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+/* 选中项左侧一道主色指示条：扫一眼就知道自己在哪一栏 */
+.nav-link.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 56%;
+  border-radius: 99px;
+  background: var(--primary);
+}
+.nav-icon { display: grid; place-items: center; flex-shrink: 0; }
+.nav-icon svg { width: 18px; height: 18px; }
+.nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.topbar-actions { display: flex; align-items: center; gap: 0.5333rem; }
+/* 主题切换：太阳 / 月亮 滑动开关（主流产品的分段开关样式）
+   轨道两端是图标，白色滑块跟随主题滑到对应一侧；点击逻辑仍是原来的 #themeBtn */
+.theme-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  justify-items: center;
+  width: 3.4rem;
+  height: 2rem;
+  padding: 0.15rem;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.theme-switch::before {
+  content: '';
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: calc(50% - 0.15rem);
+  height: calc(100% - 0.3rem);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--dur) var(--ease), background var(--dur) var(--ease),
+              border-color var(--dur) var(--ease);
+}
+.theme-switch svg {
+  position: relative;
+  z-index: 1;
+  width: 0.85rem;
+  height: 0.85rem;
+  display: block;
+  color: var(--text-3);
+  transition: color var(--dur) var(--ease);
+}
+.theme-switch:hover { border-color: var(--border-strong); }
+/* 浅色：滑块在太阳侧，太阳高亮；深色：滑块在月亮侧，月亮高亮 */
+html[data-theme='light'] .theme-switch .icon-sun,
+html[data-theme='dark'] .theme-switch .icon-moon { color: var(--text); }
+html[data-theme='dark'] .theme-switch::before {
+  transform: translateX(100%);
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+/* ---------------- 搜索框（在顶栏里，靠右显示） ----------------
+   结构：白底圆角外壳 + 放大镜 + 输入框 + 清空按钮 + 内嵌主色搜索按钮
+   这是市面上最常见的「一体式搜索框」，输入和提交在同一个控件里 */
+.search-wrap {
+  position: relative;
+  width: 24rem;
+  max-width: 36vw;
+  margin-left: auto;          /* 把搜索框和主题按钮一起推到右边 */
+}
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 0.5333rem;
+  height: 2.5333rem;
+  padding: 0 0.2667rem 0 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.search-box:hover { border-color: var(--text-3); }
+.search-box:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.search-icon { display: grid; place-items: center; color: var(--text-3); flex-shrink: 0; }
+.search-icon svg { width: 16px; height: 16px; }
+.search-box:focus-within .search-icon { color: var(--primary); }
+
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 0.9333rem;
+}
+.search-box input::placeholder { color: var(--text-3); }
+.search-box input::-webkit-search-cancel-button { -webkit-appearance: none; }
+/* ⚠️ 外壳已经用 :focus-within 变主色描边表示聚焦了，
+   里面的输入框不要再叠一圈全局焦点外框（点一下会多出一个难看的方框） */
+.search-box input:focus,
+.search-box input:focus-visible { outline: none; }
+
+/* 清空按钮 */
+.search-clear {
+  width: 1.3333rem;
+  height: 1.3333rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text-2);
+  flex-shrink: 0;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.search-clear svg { width: 11px; height: 11px; }
+.search-clear:hover { background: var(--text-3); color: var(--surface); }
+.search-clear[hidden] { display: none; }
+
+/* 内嵌的主色搜索按钮：这是「通用搜索框」的标志 */
+.search-submit {
+  height: 2rem;
+  padding: 0 0.8667rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3333rem;
+  border-radius: 6px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 500;
+  flex-shrink: 0;
+  transition: background var(--dur-fast) var(--ease);
+}
+.search-submit:hover { background: var(--primary-dark); }
+.search-submit svg { width: 14px; height: 14px; display: none; }
+.search-submit:active { background: var(--primary-dark); }
+
+/* 联想面板：与搜索框同宽、右对齐展开 */
+.suggest {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5333rem);
+  z-index: 30;
+  width: 26.4rem;
+  max-width: calc(100vw - 32px);
+  max-height: 25.6rem;
+  overflow-y: auto;
+  padding: 0.4rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+.suggest[hidden] { display: none; }
+.suggest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.6667rem 0.4rem;
+  font-size: 0.8rem;
+  color: var(--text-3);
+}
+.suggest-head button { font-size: 0.8rem; color: var(--text-3); }
+.suggest-head button:hover { color: var(--primary); text-decoration: underline; }
+.suggest-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6667rem;
+  width: 100%;
+  padding: 0.4667rem 0.6667rem;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+.suggest-item:hover,
+.suggest-item.active { background: var(--surface-2); }
+.suggest-item img {
+  width: 2.9333rem;
+  height: 1.8667rem;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.suggest-item .st {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.suggest-item .sc { font-size: 0.8rem; color: var(--text-3); flex-shrink: 0; }
+.suggest-item .sicon { width: 16px; height: 16px; color: var(--text-3); flex-shrink: 0; }
+.suggest-item .sicon svg { width: 16px; height: 16px; }
+.suggest-empty { padding: 1.0667rem 0.6667rem; font-size: 0.8667rem; color: var(--text-3); text-align: center; }
+.suggest mark,
+.card-title mark { background: transparent; color: var(--primary); font-weight: 600; }
+
+/* ---------------- 区块通用 ----------------
+   注意：这里只用 padding-top / padding-bottom，不要用 padding 简写，
+   否则会把 .container 的左右内边距覆盖成 0，导致内容贴边、与页头错位 */
+.section { padding-top: 2.4rem; padding-bottom: 2.4rem; }
+
+/* ---------------- 页面外壳（三个页面共用） ----------------
+   .page 是每个页面 main 的容器；竖向间距统一放在 .site-body 上
+   （左侧导航和右侧内容要一起对齐，所以不给 main 单独加 padding） */
+
+/* 页面标题：左侧一根主色竖条 + 大标题，右侧跟一句说明（中间用「·」分隔）
+   窄屏放不下时说明会自动换到下一行（见 responsive.css 的堆叠处理） */
+.page-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.3333rem 0.7333rem;
+  margin-bottom: 1.6rem;
+}
+.page-title {
+  position: relative;
+  padding-left: 0.8667rem;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  line-height: 1.35;
+}
+.page-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 21px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+.page-desc {
+  font-size: 0.9rem;
+  color: var(--text-2);
+  line-height: 1.7;
+}
+/* 标题和说明之间的「·」分隔点 */
+.page-desc::before {
+  content: '·';
+  margin-right: 0.7333rem;
+  color: var(--border-strong);
+}
+
+/* ---------------- 分类 ---------------- */
+.chips { display: flex; flex-wrap: wrap; gap: 0.5333rem; margin-bottom: 1.2rem; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4667rem;
+  padding: 0.5333rem 0.9333rem;
+  border-radius: 99px;   /* 与首页的信任胶囊同款胶囊形 */
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.9333rem;
+  color: var(--text-2);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.chip:hover { border-color: var(--border-strong); color: var(--text); background: var(--surface-2); }
+.chip .chip-count {
+  font-style: normal;
+  font-size: 0.8rem;
+  color: var(--text-3);
+  transition: color var(--dur-fast) var(--ease);
+}
+.chip.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 500;
+}
+.chip.active .chip-count { color: rgba(255, 255, 255, 0.8); }
+
+/* ---------------- 列表工具条 ---------------- */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  padding: 0.7333rem 1.0667rem;
+  margin-bottom: 1.3333rem;
+  background: var(--side-bg);   /* 与侧栏同款半透明，统一整体主题 */
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.toolbar-left { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8rem; }
+.result-count { font-size: 0.8667rem; color: var(--text-2); }
+.toolbar-right { display: flex; align-items: center; gap: 0.5333rem; flex-wrap: wrap; }
+
+.select-wrap { position: relative; display: inline-flex; align-items: center; gap: 0.4rem; }
+/* 下拉前面的说明标签（分类：/ 网盘：/ 排序：），让每个选项的用途一眼可见 */
+.select-label {
+  font-size: 0.8667rem;
+  color: var(--text-2);
+  white-space: nowrap;
+  user-select: none;
+}
+.select-wrap::after {   /* 自绘的下拉箭头（原生箭头已被 appearance:none 去掉） */
+  transition: border-color var(--dur-fast) var(--ease);
+  content: '';
+  position: absolute;
+  right: 0.8rem;
+  width: 7px;
+  height: 7px;
+  border-right: 1.6px solid var(--text-3);
+  border-bottom: 1.6px solid var(--text-3);
+  transform: translateY(-2px) rotate(45deg);
+  pointer-events: none;
+}
+.select-wrap select {
+  appearance: none;
+  padding: 0.5333rem 2.1333rem 0.5333rem 0.9333rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.8667rem;
+  color: var(--text-2);
+  cursor: pointer;
+  /* 轻微的浮起感 + 更顺的过渡，和卡片、按钮是同一套语言 */
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+              box-shadow var(--dur-fast) var(--ease);
+}
+.select-wrap select:hover { border-color: var(--border-strong); color: var(--text); box-shadow: var(--shadow-md); }
+.select-wrap:has(select:hover)::after { border-color: var(--text-2); }
+/* ⚠️ 用 :focus-visible 而不是 :focus：
+   select 选完一项后焦点仍在元素上，:focus 会让蓝框和光晕一直挂着（用户报的 bug）。
+   :focus-visible 只在键盘操作时匹配，鼠标点选完就恢复常态。 */
+.select-wrap select:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+/* 鼠标交互时给一个克制的"有焦点"提示，不再残留光晕 */
+.select-wrap select:focus:not(:focus-visible) { border-color: var(--border-strong); }
+
+.view-toggle {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.view-btn {
+  width: 2rem;
+  height: 1.8rem;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--text-3);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.view-btn svg { width: 16px; height: 16px; }
+.view-btn:hover { color: var(--text-2); }
+.view-btn.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+
+/* ---------------- 卡片网格 ----------------
+   ⚠️ 一行固定 5 张（用户要求）。这里用 grid：每张卡片**宽度完全一致、不会被拉伸**；
+   最后一页如果不满一行，剩下的格子就空着，卡片尺寸不变
+   （用户明确要求"按顺序排、大小不变"—— 别改成 flex + flex-grow，那会把不满一行的卡片拉大）。
+   列数在 responsive.css 里逐级降到 4 / 3 / 1。 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1.3333rem;
+  min-height: 12rem;
+}
+.grid.list-view { grid-template-columns: 1fr; gap: 0.8rem; }
+
+/* ---------------- 首页：去分类页的入口条 ---------------- */
+.browse-all {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.0667rem;
+  margin-top: 1.8667rem;
+  padding: 1.2rem 1.4667rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.browse-all:hover { border-color: var(--primary-border); background: var(--primary-soft); }
+.browse-all-text { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+.browse-all-text b { font-size: 1rem; font-weight: 600; }
+.browse-all-text span { font-size: 0.8667rem; color: var(--text-3); }
+.browse-all svg { width: 20px; height: 20px; color: var(--text-3); flex-shrink: 0; transition: color var(--dur-fast) var(--ease); }
+.browse-all:hover svg { color: var(--primary); }
+
+/* ---------------- 分类页：一张张分类卡片 ----------------
+   每张卡片 = 色点 + 分类名 + 资源数 + 最多 3 张封面预览；整张卡片是个链接，
+   点它进 /list?category=xxx。 */
+.cat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17.3333rem, 1fr));
+  gap: 1.0667rem;
+}
+.cat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 1.0667rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);   /* 与首页卡片统一：边框 + 一层极淡阴影 */
+  transition: border-color var(--dur-fast) var(--ease),
+              box-shadow var(--dur) var(--ease),
+              transform var(--dur) var(--ease-out);
+  /* 与资源卡片同款入场：淡入 + 上移（同时长、不错峰，见 base.css 说明） */
+  animation: fadeUp var(--dur-slow) var(--ease-out) backwards;
+}
+.cat-tile:hover {
+  border-color: var(--primary-border);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-3px);
+}
+.cat-tile:active { transform: translateY(-1px); }
+.cat-tile:hover .cat-tile-go { text-decoration: underline; text-underline-offset: 3px; }
+
+.cat-tile-head { display: flex; align-items: center; gap: 0.5333rem; }
+/* 分类小色块：每个分类一个自己的色，帮眼睛快速区分 */
+.cat-tile-mark { width: 0.6rem; height: 0.6rem; border-radius: 0.2rem; flex-shrink: 0; }
+.cat-tile-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cat-tile-count { flex-shrink: 0; font-size: 0.8667rem; color: var(--text-3); }
+
+/* 封面预览：最多 3 张，横向等分 */
+.cat-tile-shots { display: flex; gap: 0.4rem; }
+.cat-shot {
+  flex: 1 1 0;
+  min-width: 0;
+  aspect-ratio: 16 / 10;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.cat-shot img { width: 100%; height: 100%; object-fit: cover; }
+.cat-shot-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 3.6rem;
+  font-size: 0.8333rem;
+  color: var(--text-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: 6px;
+}
+
+.cat-tile-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.8667rem;
+  font-weight: 500;
+  color: var(--primary);
+}
+.cat-tile-go svg { width: 14px; height: 14px; }
+
+/* ⚠️ 页脚内容要跟「右侧内容列」左对齐，不要伸到左侧导航栏下面（只在桌面端生效；
+   窄屏时左栏变成横向一条，页脚正常从左边开始）。
+   ⚠️ 断点必须和上面 .site-side 的固定定位断点一致（都是 900px）：
+      以前这里写 1025px，而侧栏在 900px 就已经 fixed —— 900~1024px 之间页脚会钻到侧栏底下。 */
+@media (min-width: 900px) {
+  .has-side-nav .site-footer .container { padding-left: calc(1.6rem + var(--side-w) + var(--side-gap)); }
+}
+
+/* ---------------- 页脚 ---------------- */
+/* 前台各页：页脚不要那块白色底 —— 让它透出天空，背景才能在所有区域完整铺满 */
+body.sky-bg .site-footer {
+  background: transparent;
+  border-top-color: var(--topbar-line);
+}
+.site-footer {
+  margin-top: 3.7333rem;
+  padding: 2.4rem 0 1.8667rem;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.footer-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 2.1333rem;
+  flex-wrap: wrap;
+}
+.footer-brand b { font-size: 1rem; }
+.footer-brand p {
+  max-width: 37.3333rem;
+  margin-top: 0.5333rem;
+  font-size: 0.8667rem;
+  line-height: 1.85;
+  color: var(--text-3);
+}
+.footer-nav { display: flex; gap: 1.4667rem; flex-shrink: 0; }
+.footer-nav a { font-size: 0.8667rem; color: var(--text-2); transition: color var(--dur-fast) var(--ease); }
+.footer-nav a:hover { color: var(--primary); }
+.footer-bottom {
+  margin-top: 1.4667rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.8333rem;
+  color: var(--text-3);
+}
+
+/* ---------------- 回到顶部 ---------------- */
+.back-top {
+  position: fixed;
+  right: 1.6rem;
+  bottom: 1.6rem;
+  width: 2.8rem;                 /* 正圆：宽高相等 + 50% 圆角 */
+  height: 2.8rem;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(0.5333rem);
+  transition: opacity var(--dur) var(--ease), visibility var(--dur) var(--ease),
+              transform var(--dur-slow) var(--ease-out),
+              background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease);
+  z-index: 40;
+}
+.back-top svg { width: 18px; height: 18px; }
+.back-top.show { opacity: 1; visibility: visible; transform: none; }
+/* 悬停只动 transform + 配色，符合「动画只动 transform / opacity」的规范 */
+.back-top:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary);
+  transform: translateY(-0.1333rem);
+}
+.back-top:active { transform: translateY(1px); }
+
+/* ---------------- 首页：介绍页 ----------------
+   首页只介绍网站，不放资源卡片（用户明确要求） */
+.intro { max-width: 46rem; }
+.intro-eyebrow {
+  display: inline-block;
+  padding: 0.2667rem 0.6667rem;
+  margin-bottom: 1.0667rem;
+  border-radius: 99px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.intro-title { font-size: 2.4rem; font-weight: 700; letter-spacing: -0.5px; line-height: 1.25; }
+.intro-lead { margin-top: 1rem; font-size: 1.0667rem; line-height: 1.85; color: var(--text-2); }
+.intro-lead strong { color: var(--text); font-weight: 600; }
+.intro-sub { margin-top: 0.6667rem; font-size: 0.8667rem; line-height: 1.8; color: var(--text-3); }
+.intro-sub strong { color: var(--text-2); font-weight: 600; }
+.intro-actions { display: flex; flex-wrap: wrap; gap: 0.6667rem; margin-top: 1.6rem; }
+
+.intro-block { margin-top: 3.2rem; }
+.intro-h2 {
+  position: relative;
+  padding-left: 0.8667rem;
+  font-size: 1.3333rem;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+.intro-h2::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 21px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+.feature-grid {
+  margin-top: 1.3333rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+.feature {
+  padding: 1.3333rem 1.3333rem 1.4rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.feature-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5333rem;
+  height: 2.5333rem;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--primary);
+  margin-bottom: 0.8667rem;
+}
+.feature-icon svg { width: 20px; height: 20px; }
+.feature h3 { font-size: 1rem; font-weight: 600; }
+.feature p { margin-top: 0.4rem; font-size: 0.8667rem; line-height: 1.75; color: var(--text-2); }
+
+.steps { margin-top: 1.3333rem; display: grid; gap: 0.8rem; }
+.steps li { display: flex; align-items: flex-start; gap: 0.8rem; }
+.step-n {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 1.8667rem;
+  height: 1.8667rem;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.8667rem;
+  font-weight: 600;
+}
+.steps b { display: block; font-size: 0.9333rem; font-weight: 600; }
+.steps span { display: block; margin-top: 0.1333rem; font-size: 0.8667rem; line-height: 1.7; color: var(--text-2); }
+
+/* ---------------- 首页：没有左侧栏 ----------------
+   main 直接是 body 的子元素，竖向间距和"撑开高度让页脚贴底"都要它自己扛 */
+body > main.page {
+  flex: 1;
+  padding-top: 2.2667rem;
+  padding-bottom: 3.7333rem;
+}
+
+/* ---------------- 首页首屏（左文案 + 右「开始」按钮） ---------------- */
+.intro.hero {
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3.2rem;
+  align-items: center;
+  padding: 2.1333rem 0 0.5333rem;
+}
+.hero-eyebrow {
+  display: inline-block;
+  padding: 0.2rem 0.6667rem;
+  border-radius: 99px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.8rem;
+}
+.hero-title {
+  margin-top: 0.9333rem;
+  font-size: 2.5333rem;
+  font-weight: 700;
+  letter-spacing: -1px;
+  line-height: 1.2;
+}
+.hero-lead {
+  margin-top: 1.0667rem;
+  max-width: 42rem;
+  font-size: 1rem;
+  line-height: 1.9;
+  color: var(--text-2);
+}
+.hero-note {
+  margin-top: 0.9333rem;
+  max-width: 42rem;
+  font-size: 0.8333rem;
+  line-height: 1.8;
+  color: var(--text-3);
+}
+
+/* 右侧：醒目的「开始」按钮（点它进资源库 /list） */
+.hero-cta { display: flex; flex-direction: column; align-items: center; gap: 0.8rem; }
+.start-btn {
+  display: flex;
+  align-items: center;
+  gap: 1.3333rem;
+  padding: 1.3333rem 1.6rem;
+  border-radius: 12px;
+  background: var(--primary);
+  color: #fff;
+  box-shadow: var(--shadow-lg);
+  transition: background var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.start-btn:hover { color: #fff; background: #1d4ed8; }
+.start-btn-text b { display: block; font-size: 1.4667rem; font-weight: 700; letter-spacing: 0.6px; }
+.start-btn-text i { display: block; margin-top: 0.2rem; font-size: 0.8rem; font-style: normal; opacity: 0.85; }
+.start-btn svg { width: 26px; height: 26px; flex-shrink: 0; }
+.hero-alt { font-size: 0.8333rem; color: var(--text-3); transition: color var(--dur-fast) var(--ease); }
+.hero-alt:hover { color: var(--primary); }
+
+@media (max-width: 1024px) {
+  .intro.hero { grid-template-columns: 1fr; gap: 1.7333rem; align-items: start; padding-top: 1.6rem; }
+  .hero-cta { align-items: stretch; }
+  .start-btn { justify-content: space-between; }
+}
+@media (max-width: 640px) {
+  .hero-title { font-size: 2rem; }
+  .start-btn { padding: 1.1333rem 1.3333rem; gap: 0.8rem; }
+}
+
+/* ============================================================
+   首页（2026-09-27 全新改版）：首屏 / 从这里开始 / 按分类挑 / 常见问题
+   右下角一个固定悬浮的「开始」按钮
+   ============================================================ */
+.home-hero { padding: 2.6667rem 0 0.8rem; }
+
+/* 首页首屏的错峰入场：眉标 → 标题 → 副标题 → 说明 依次浮现，右侧按钮与数字稍后跟上。
+   ⚠️ 只用在首页（这里没有"位置/尺寸"类自测断言），列表页的卡片一律同时长、不错峰。 */
+.home-hero-cta { animation: fadeUp var(--dur-slow) var(--ease-out) backwards; animation-delay: 0.1s; }
+.home-badge {
+  display: inline-block;
+  padding: 0.2667rem 0.8rem;
+  border-radius: 99px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.9333rem;
+}
+.home-title { margin-top: 1.0667rem; font-size: 2.9333rem; font-weight: 700; letter-spacing: -1.2px; line-height: 1.15; }
+/* 按钮下方的一排信任胶囊（免费 / 更新 / 分类）：和眉标呼应，比纯文字更精致 */
+.home-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5333rem; }
+.home-chips li {
+  padding: 0.3333rem 0.9333rem;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 0.9333rem;
+  letter-spacing: 0.2px;
+}
+
+
+/* 从这里开始：三张入口卡 */
+.entry-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.0667rem; margin-top: 1.3333rem; }
+.entry-card {
+  display: block;
+  padding: 1.4667rem 1.4rem;
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--dur-fast) var(--ease);
+}
+.entry-card:hover { box-shadow: var(--shadow-md); }
+.entry-icon {
+  display: grid;
+  place-items: center;
+  width: 2.6667rem;
+  height: 2.6667rem;
+  border-radius: 0.6rem;
+  background: var(--primary-soft);
+  color: var(--primary);
+  margin-bottom: 0.9333rem;
+}
+.entry-icon svg { width: 21px; height: 21px; }
+.entry-card b { display: block; font-size: 1.0667rem; font-weight: 600; }
+.entry-card i { display: block; margin-top: 0.4rem; font-size: 0.8667rem; font-style: normal; line-height: 1.75; color: var(--text-3); }
+
+/* 按分类挑 */
+/* 分类胶囊逐个浮现（只错峰前 6 个，再多就等太久） */
+
+/* 常见问题：折叠问答 */
+.faq-list { margin-top: 1.3333rem; display: grid; gap: 0.6667rem; }
+
+/* （旧版「开始」按钮与底部靠右按钮已按用户要求删除：
+   主入口改成首屏正中央的 .home-cta，样式见本文件下半部分） */
+
+@media (max-width: 780px) {
+  .home-title { font-size: 2.1333rem; }
+  .home-intro { font-size: 0.9rem; }
+}
+
+/* 首页：副标题 + 写给谁用 */
+
+/* 首页：核心功能四宫格 */
+
+/* 页脚三栏信息 */
+.footer-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.6rem; }
+.footer-col b { display: block; margin-bottom: 0.5333rem; font-size: 0.9rem; }
+.footer-col p { font-size: 0.8333rem; line-height: 1.9; color: var(--text-3); }
+@media (max-width: 780px) {
+  .footer-cols { grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+}
+
+/* ---------------- 首页紧凑版（2026-09-27）：一屏看完，不出现上下滚动 ---------------- */
+.home { display: flex; flex-direction: column; gap: 0; min-height: 0; }
+/* 首屏：左栏文字 + 右栏按钮（2026-09-29 按参考图定稿） */
+.home-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;                      /* 内容块在页面水平居中 */
+  justify-content: flex-start;              /* 内容整体靠上（用户要求"往上改一点点"） */
+  text-align: left;
+  min-height: calc(100vh - var(--header-h));
+  padding-top: clamp(2rem, 6vh, 3.6rem);   /* 文字整体下移一点（幅度不大） */
+  padding-bottom: clamp(2rem, 6vh, 4rem);
+}
+/* ⚠️ 叠放顺序：天空(−1) → 飘落的叶子(1) → 文字与按钮(2)。
+   文字与按钮永远在最上层，叶子只是背景，不遮挡、也不吃点击。 */
+.home-main, .home-hero-cta { position: relative; z-index: 2; }
+
+/* ---------------------------------------------------------------
+   首页背景：静态柔光 + 一层极淡的自然绿白底色（清新感）
+   ⚠️ 背景本身**不做任何动画、不跟随鼠标**；动态交给飘落的树叶（见下）。
+      静态渐变只在布局时绘制一次，零运行时开销。
+   --------------------------------------------------------------- */
+/* ---------------------------------------------------------------
+   全站前台背景：纯 CSS 绘制的天空（渐变 + 顶部柔光），**零图片资源**
+   （原先只在首页，现按"统一风格"的要求推广到所有前台页面）
+   ⚠️ 为什么挂在 body::before 的 fixed 全屏层上，而不是挂在内容区上：
+   1. 挂在内容区时，页脚那一段会露出底色 → 背景出现"缺失"；
+   2. 而且渐变高度会被内容长度撑开、压扁 → 天空颜色分布不均、每页深浅不一。
+   做成固定全屏层之后，无论内容多长、滚到哪里，天空都完整均匀地铺满视口。
+   ⚠️ 用 `inset: 0` 而不是 `height: 100vh` —— 手机上（iOS 地址栏收缩）vh 会跳，
+      inset 铺满定位容器，尺寸始终等于视口。
+   --------------------------------------------------------------- */
+/* ⚠️ 必须有这一行：body::before 用了 z-index:-1，
+   如果 body 不创建层叠上下文，天空层会沉到 body 自己的纯色背景下面
+   （表现就是"背景没了，只剩落叶"）。isolation 让它稳定地夹在
+   body 背景与内容之间，且不再依赖任何动画。 */
+body.sky-bg { isolation: isolate; background-color: var(--sky-1); }
+
+body.sky-bg::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;                 /* 压在内容之下、底色之上 */
+  pointer-events: none;        /* 纯装饰，不吃点击 */
+  background-image:
+    radial-gradient(60rem 30rem at 50% -8%, rgba(255, 255, 255, 0.9), transparent 72%),
+    linear-gradient(180deg, var(--sky-1) 0%, var(--sky-2) 34%, var(--sky-3) 68%, var(--sky-4) 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+/* 内容层浮在树叶与背景之上（只影响层叠顺序，不改布局） */
+main.page { position: relative; z-index: 1; }
+
+/* ---------------------------------------------------------------
+   背景：循环飘落的树叶（用户要求的"清新自然动画背景"）
+   ⚠️ 性能要点（守住之前立的红线）：
+   1. **纯 CSS 动画、只动 transform**（translate3d + rotate）——
+      由 GPU 合成器驱动，完全不占主线程，也不触发重排重绘；
+   2. 叶子元素很小（10~17px），10 片的显存开销可以忽略；
+   3. `pointer-events: none` —— 绝不挡任何点击；
+   4. 手机上只留 4 片；系统开"减少动态效果"时叶子静止（见文末媒体查询）。
+   --------------------------------------------------------------- */
+.leaves {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;      /* 纯装饰：不挡点击 */
+  z-index: 1;                /* 在自然场景之上、在文字之下 */
+}
+.leaf {
+  position: absolute;
+  top: -8vh;
+  left: var(--x, 50%);
+  width: var(--s, 14px);
+  height: var(--s, 14px);
+  background: var(--c, #8fcaa2);
+  /* 一个"对角圆角"的小方块就是一片叶子 —— 比 SVG / clip-path 更省，形状也够像 */
+  border-radius: 0 65% 0 65%;
+  opacity: 0.45;
+  will-change: transform;
+  animation: leafFall var(--d, 18s) linear var(--dl, 0s) infinite;
+}
+/* 飘落的叶子用的矢量叶形（复用 #lf-a/#lf-b/#lf-c 模具） */
+.leaf svg { width: 100%; height: 100%; display: block; }
+.leaf { color: var(--c, #4f9e6b); }
+
+@keyframes leafFall {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); }
+  100% { transform: translate3d(var(--dx, 5vw), 118vh, 0) rotate(var(--rot, 540deg)); }
+}
+
+/* ===============================================================
+   深色主题：夜空场景（纯代码绘制，不用任何图片）
+   · 月亮在右上，带两圈柔光
+   · 三层星点：亮的近星 / 中距星 / 远处的暗星（用不同尺寸与亮度拉开层次）
+   · 一条斜向银河带，把画面从左上拉到右下
+   · 底部残留一点"城市地平线"的蓝紫微光，避免下半屏死黑
+   ⚠️ 全部是 radial/linear-gradient，静态绘制 —— 零动画、零重绘，对性能无影响
+   ⚠️ 浅色主题完全不受影响（选择器带 html[data-theme='dark']）
+   =============================================================== */
+html[data-theme='dark'] body.sky-bg::before {
+  background-image:
+    /* 月亮本体 + 内圈光晕 + 外圈柔光 */
+    radial-gradient(circle at 83% 15%, var(--moon-core) 0 1.35%, var(--moon-glow) 1.6%, transparent 2.4%),
+    radial-gradient(circle at 83% 15%, var(--moon-glow) 0 4.5%, transparent 11%),
+    radial-gradient(circle at 83% 15%, rgba(255, 246, 214, 0.07) 0 12%, transparent 26%),
+    /* 近星（大而亮） */
+    radial-gradient(2px 2px at 9% 11%, var(--star), transparent),
+    radial-gradient(1.9px 1.9px at 27% 7%, var(--star), transparent),
+    radial-gradient(2.1px 2.1px at 46% 16%, var(--star), transparent),
+    radial-gradient(1.8px 1.8px at 68% 6%, var(--star), transparent),
+    radial-gradient(2px 2px at 15% 33%, var(--star), transparent),
+    radial-gradient(1.9px 1.9px at 38% 41%, var(--star), transparent),
+    radial-gradient(2px 2px at 91% 29%, var(--star), transparent),
+    /* 中距星 */
+    radial-gradient(1.3px 1.3px at 20% 19%, var(--star-dim), transparent),
+    radial-gradient(1.4px 1.4px at 33% 26%, var(--star-dim), transparent),
+    radial-gradient(1.3px 1.3px at 57% 11%, var(--star-dim), transparent),
+    radial-gradient(1.4px 1.4px at 75% 22%, var(--star-dim), transparent),
+    radial-gradient(1.3px 1.3px at 62% 37%, var(--star-dim), transparent),
+    radial-gradient(1.4px 1.4px at 6% 47%, var(--star-dim), transparent),
+    radial-gradient(1.3px 1.3px at 86% 45%, var(--star-dim), transparent),
+    radial-gradient(1.4px 1.4px at 49% 55%, var(--star-dim), transparent),
+    /* 远处的暗星（更密，铺出星空密度） */
+    radial-gradient(1px 1px at 13% 58%, var(--star-dim), transparent),
+    radial-gradient(1px 1px at 24% 66%, var(--star-dim), transparent),
+    radial-gradient(1px 1px at 41% 28%, var(--star-dim), transparent),
+    radial-gradient(1px 1px at 54% 47%, var(--star-dim), transparent),
+    radial-gradient(1px 1px at 71% 55%, var(--star-dim), transparent),
+    radial-gradient(1px 1px at 79% 34%, var(--star-dim), transparent),
+    radial-gradient(1px 1px at 96% 62%, var(--star-dim), transparent),
+    radial-gradient(1px 1px at 3% 25%, var(--star-dim), transparent),
+    /* 银河：一条从左上到右下的柔光斜带 */
+    linear-gradient(118deg, transparent 26%, var(--galaxy) 42%, rgba(186, 158, 255, 0.055) 50%, var(--galaxy) 58%, transparent 74%),
+    /* 夜空本体 */
+    linear-gradient(180deg, var(--sky-1) 0%, var(--sky-2) 36%, var(--sky-3) 70%, var(--sky-4) 100%);
+}
+/* 深色下内容层依旧浮在背景之上 */
+html[data-theme='dark'] main.page { position: relative; z-index: 1; }
+
+/* ---------------------------------------------------------------
+   深色主题：飘落的「雪花」（浅色主题的落叶在深色下自动换形）
+   做法：不动 JS —— 只把叶子元素重绘成雪花：
+   1. 隐藏叶子内部的 SVG 叶形；
+   2. 用 data-URI 的六角雪花做背景（矢量、任意大小都清晰）；
+   3. 飘落动画换成更慢、更直的 snowFall（雪比叶子轻，横摆更小、旋转更缓）。
+   ⚠️ 依然只动 transform / opacity —— 守住性能红线；不用 filter/box-shadow 动画。
+   --------------------------------------------------------------- */
+html[data-theme='dark'] .leaf {
+  background: none;
+  border-radius: 0;
+  opacity: 0.8;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='1.25' stroke-linecap='round'><path d='M12 2.6v18.8M3.9 7.3l16.2 9.4M20.1 7.3L3.9 16.7'/><path d='M12 2.6 9.9 4.9M12 2.6l2.1 2.3M12 21.4l-2.1-2.3M12 21.4l2.1-2.3'/><path d='M3.9 7.3l3.5-.4M3.9 16.7l3.5.4M20.1 7.3l-3.5-.4M20.1 16.7l-3.5.4'/></svg>");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  animation-name: snowFall;
+  animation-duration: var(--sd, 26s);         /* 雪落得比叶子慢 */
+  animation-timing-function: linear;
+}
+html[data-theme='dark'] .leaf svg { display: none; }
+
+@keyframes snowFall {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  6%   { opacity: 0.85; }
+  88%  { opacity: 0.85; }
+  100% { transform: translate3d(var(--sdx, 3vw), 118vh, 0) rotate(var(--srot, 220deg)); opacity: 0; }
+}
+/* 减少动态效果时：雪也静止（与叶子的降级规则保持一致） */
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme='dark'] .leaf { animation-name: none; opacity: 0; }
+}
+
+
+/* ---------------------------------------------------------------
+   首屏内容（2026-09-29 定稿）
+   · 文字内容块：眉标 / 站名 / 主标语 / 说明文案 / 信任胶囊，统一左对齐、整块居中
+   · 「前往」按钮**独立**在文字块下方居中 —— 不再与文字并排成一体
+   --------------------------------------------------------------- */
+/* 单列居中：文字内容块在上，按钮居中跟在下方（已去掉左右分区） */
+.home-split {
+  width: 100%;
+  display: flex;
+  flex-direction: column;                   /* 纵向单列，不再左右分区 */
+  align-items: center;
+  gap: 2.4rem;
+  text-align: center;
+}
+.home-main {
+  width: 100%;
+  max-width: 48rem;                         /* 只限行长，让每行不至于太长 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;                      /* 眉标 / 标题 / 文案 等逐项居中 */
+}
+/* 说明文字（用户要求：直接把文案放过来，不做成"介绍框" —— 无底、无边框） */
+.home-intro {
+  margin-top: 1.2rem;
+  font-size: 1.0667rem;                     /* 整体再调大一档（保持易读、不臃肿） */
+  line-height: 2;
+  color: var(--text-2);
+  letter-spacing: 0.1px;
+  animation: fadeUp var(--dur-slow) var(--ease-out) backwards;
+}
+.home-main .home-chips { margin-top: 1.6rem; justify-content: center; }
+
+/* 按钮：居中跟在文字内容下方（不再有左右分区，也不留多余空白） */
+.home-hero-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 平板及以下：两栏叠成单列，并且让「按钮区」排在介绍前面（手机上先看到入口） */
+@media (max-width: 1024px) {
+  /* 手机上同样是单列居中，只是行长再收窄一点 */
+  .home-split { gap: 2rem; }
+  .home-main { max-width: 40rem; }
+}
+.home-badge {
+  display: inline-block;
+  padding: 0.2667rem 0.8rem;
+  border-radius: 99px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.9333rem;
+}
+.home-title { margin-top: 0.9333rem; font-size: 3.1333rem; font-weight: 700; letter-spacing: -1px; line-height: 1.15; }
+/* 标题逐字渐变：home.js 会把站名拆成一个个 <span class="ttl-ch">，
+   每个字拿到**各自独立、互不相同**的渐变（色相 / 角度 / 色标位置都不一样），
+   整体仍收在清新的自然色系里（绿 / 青 / 蓝），不会花。 */
+.home-title .ttl-ch {
+  background-repeat: no-repeat;
+  background-size: 320% 100%;               /* 把渐变拉宽 → 有"流动"的余地 */
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: gradFlow 7s ease-in-out infinite;
+}
+/* 每个字的流动错开时间 → 各自独立地缓缓变换，不会整排一起晃 */
+.home-title .ttl-ch:nth-child(2) { animation-delay: 0.7s; }
+.home-title .ttl-ch:nth-child(3) { animation-delay: 1.4s; }
+.home-title .ttl-ch:nth-child(4) { animation-delay: 2.1s; }
+.home-title .ttl-ch:nth-child(5) { animation-delay: 2.8s; }
+@keyframes gradFlow {
+  0%, 100% { background-position: 0% 50%; }
+  50%      { background-position: 100% 50%; }
+}
+.home-title .ttl-ch:nth-child(4n + 1) { background-image: linear-gradient(158deg, #1f9e63 0%, #7ede9f 48%, #2fb377 100%); }
+.home-title .ttl-ch:nth-child(4n + 2) { background-image: linear-gradient(202deg, #2189b8 0%, #86dce8 55%, #2fa8c9 100%); }
+.home-title .ttl-ch:nth-child(4n + 3) { background-image: linear-gradient(124deg, #3a6fe0 0%, #9cc0ff 52%, #4f8ff0 100%); }
+.home-title .ttl-ch:nth-child(4n + 4) { background-image: linear-gradient(178deg, #17907a 0%, #6fd6c0 45%, #23a08c 100%); }
+/* 主标语：比标题小一号，但用深色 + 中等字重，让它有分量（商业风格的层级做法） */
+.home-sub {
+  margin-top: 1rem;
+  font-size: 1.4rem;
+  font-weight: 500;
+  color: var(--text);
+  letter-spacing: -0.2px;
+}
+
+
+/* ---------------------------------------------------------------
+   首屏正中央的按钮：普通的文档流元素（滚动就跟着走，不 fixed）
+   动效只用 transform + opacity —— 两者走 GPU 合成，不触发重排/重绘，
+   低配置设备（手机 / 老电脑）也能稳在 60fps。
+   ⚠️ 刻意避开三个性能坑：filter: blur()（大面积模糊）、动画 box-shadow
+   （每帧重绘阴影）、大面积元素的循环动画（占满显存带宽）。
+   --------------------------------------------------------------- */
+/* ---------------------------------------------------------------
+   首屏正中央的主按钮（2026-09-29 定稿）
+   · 白底 + 深色文字：浅色页面里像一块干净的"实体卡片"，深色模式下自动换成深底浅字
+   · ⚠️ 按钮本体**悬停时完全不动**（不改色、不移位、不加阴影、无光晕）——
+      用户明确要求"按钮整体保持无动效"，所以这里刻意不写任何 :hover 形态变化
+   · 唯一的互动在右侧箭头上：悬停时向右轻滑 + 颜色加深
+   · 所有过渡只用 transform / color，走 GPU 合成，低配设备也不掉帧
+   --------------------------------------------------------------- */
+.home-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6667rem;
+  padding: 0.6rem 1.2rem;               /* 上下收紧 → 更紧凑的长方形 */
+  border-radius: 8px;
+  /* 半透明玻璃感：能透出后面的天空与落叶，又不影响文字对比度 */
+  background: var(--cta-bg);
+  color: var(--text);
+  border: 1px solid var(--cta-line);
+  font-size: 1.0667rem;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 14px 30px -16px rgba(16, 24, 40, 0.34);
+}
+html[data-theme='dark'] .home-cta {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 32px -16px rgba(0, 0, 0, 0.8);
+}
+/* 箭头：黑色（用户指定），也是这块按钮唯一的互动落点 */
+.home-cta-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text);
+  transition: transform var(--dur) var(--ease-out);
+}
+.home-cta:hover .home-cta-arrow { transform: translateX(4px); }
+.home-cta-arrow svg { width: 20px; height: 20px; flex-shrink: 0; }
+
+.home-cta:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+
+
+/* 入口卡 + 分类胶囊：都是紧凑的一条 */
+
+
+@media (max-width: 1024px) {
+  /* 首屏已经改成居中单列，这里只微调间距与按钮尺寸 */
+  .home-hero { gap: 1.6rem; }
+  .home-cta { padding: 0.6rem 1.1rem; }
+}
+@media (max-width: 780px) {
+  .home-title { font-size: 1.9333rem; }
+  .home-sub { font-size: 1.0667rem; }
+  .home { gap: 1.6rem; }
+  /* 小屏上按钮仍居中、不拉满，但点击区足够大（≥44px 高，符合触控建议） */
+  .home-cta { padding: 0.6667rem 1.1rem; font-size: 1rem; }
+}
+
+/* ---------------- 页脚调小一档（整体尺寸缩小） ---------------- */
+.site-footer { margin-top: 2.6667rem; padding: 1.5333rem 0 1.2rem; }
+.footer-brand b { font-size: 0.9333rem; }
+.footer-brand p { font-size: 0.8rem; line-height: 1.7; }
+.footer-cols { gap: 1.2rem; }
+.footer-col b { font-size: 0.8333rem; margin-bottom: 0.4rem; }
+.footer-col p { font-size: 0.8rem; line-height: 1.7; }
+.footer-bottom { margin-top: 1.2rem; padding-top: 0.8rem; font-size: 0.8rem; }
+
+/* 后台自定义页脚（文字 / 代码）统一装在这个容器里 */
+.footer-custom { padding: 0.2667rem 0; font-size: 0.8333rem; line-height: 1.9; color: var(--text-3); }
+.footer-custom a { color: var(--primary); }
+
+/* ---------------- 独立登录页（/login） ----------------
+   进资源中心前先登录；已登录访问会自动跳去 /list */
+.login-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 2.6667rem 1.6rem;
+  background: var(--bg);
+}
+.login-wrap { width: 100%; max-width: 25.3333rem; text-align: center; }
+.login-brand { display: inline-flex; align-items: center; gap: 0.6667rem; font-size: 1.2rem; font-weight: 700; color: var(--text); }
+.login-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 2.6667rem;
+  height: 2.6667rem;
+  border-radius: 0.8rem;
+  background: var(--primary);
+  color: #fff;
+}
+.login-brand-mark svg { width: 22px; height: 22px; }
+.login-tagline { margin-top: 0.8rem; font-size: 0.8667rem; line-height: 1.8; color: var(--text-2); }
+.login-card {
+  margin-top: 1.8667rem;
+  padding: 1.6rem 1.6rem 1.4rem;
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  text-align: left;
+}
+/* 登录页里不要弹窗那套品牌区，表单直接摊开 */
+.login-card .auth-split { display: block; max-height: none; }
+.login-card .auth-brand { display: none; }
+.login-card .auth-main { padding: 0; background: none; overflow: visible; }
+.login-card .auth-tabs { margin-top: 0; }
+.login-back { display: inline-block; margin-top: 1.3333rem; font-size: 0.8667rem; color: var(--text-3); transition: color var(--dur-fast) var(--ease); }
+.login-back:hover { color: var(--primary); }
+
+@media (max-width: 640px) {
+  .login-body { align-items: flex-start; padding-top: 3.2rem; }
+}
+
+/* 「我的账号」里的用户 ID 那一行 */
+.account-uid { margin-top: 0.6667rem; font-size: 0.8rem; color: var(--text-3); }
+.account-uid b { color: var(--text); font-weight: 600; letter-spacing: 0.4px; }
+
+/* 系统开了"减少动态效果"：树叶停在原地、也不显示（避免一直占着合成层） */
+@media (prefers-reduced-motion: reduce) {
+  .leaf { animation: none; opacity: 0; }
+}
+
+/* ---------------------------------------------------------------
+   页面下方的「本站介绍」（免责说明三段）：保持在页脚之前的位置不动
+   --------------------------------------------------------------- */
+.home-about {
+  max-width: 46rem;
+  margin: 3.2rem auto 4rem;
+  padding: 2.1333rem 2.4rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);   /* 与其它页的卡片同一档圆角 */
+  box-shadow: var(--shadow-sm);
+  text-align: left;
+  animation: fadeUp var(--dur-slow) var(--ease-out) backwards;
+}
+.home-about-title {
+  display: flex;
+  align-items: center;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  margin-bottom: 1.3333rem;
+}
+.home-about-title::before {
+  content: '';
+  width: 4px;
+  height: 18px;
+  border-radius: 99px;
+  background: var(--primary);
+  margin-right: 0.6667rem;
+  flex-shrink: 0;
+}
+.home-about p {
+  font-size: 0.9rem;
+  line-height: 2;
+  color: var(--text-2);
+  margin-bottom: 1.2rem;
+}
+.home-about p:last-child { margin-bottom: 0; }
+/* 平板及以下：两栏叠成单列，并且让「按钮区」排在介绍前面（手机上先看到入口） */
+@media (max-width: 1024px) {
+  /* 手机上同样是单列居中，只是行长再收窄一点 */
+  .home-split { gap: 2rem; }
+  .home-main { max-width: 40rem; }
+}
+.home-badge {
+  display: inline-block;
+  padding: 0.2667rem 0.8rem;
+  border-radius: 99px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.9333rem;
+}
+.home-title { margin-top: 0.9333rem; font-size: 3.1333rem; font-weight: 700; letter-spacing: -1px; line-height: 1.15; }
+/* 标题逐字渐变：home.js 会把站名拆成一个个 <span class="ttl-ch">，
+   每个字拿到**各自独立、互不相同**的渐变（色相 / 角度 / 色标位置都不一样），
+   整体仍收在清新的自然色系里（绿 / 青 / 蓝），不会花。 */
+.home-title .ttl-ch {
+  background-repeat: no-repeat;
+  background-size: 320% 100%;               /* 把渐变拉宽 → 有"流动"的余地 */
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: gradFlow 7s ease-in-out infinite;
+}
+/* 每个字的流动错开时间 → 各自独立地缓缓变换，不会整排一起晃 */
+.home-title .ttl-ch:nth-child(2) { animation-delay: 0.7s; }
+.home-title .ttl-ch:nth-child(3) { animation-delay: 1.4s; }
+.home-title .ttl-ch:nth-child(4) { animation-delay: 2.1s; }
+.home-title .ttl-ch:nth-child(5) { animation-delay: 2.8s; }
+@keyframes gradFlow {
+  0%, 100% { background-position: 0% 50%; }
+  50%      { background-position: 100% 50%; }
+}
+.home-title .ttl-ch:nth-child(4n + 1) { background-image: linear-gradient(158deg, #1f9e63 0%, #7ede9f 48%, #2fb377 100%); }
+.home-title .ttl-ch:nth-child(4n + 2) { background-image: linear-gradient(202deg, #2189b8 0%, #86dce8 55%, #2fa8c9 100%); }
+.home-title .ttl-ch:nth-child(4n + 3) { background-image: linear-gradient(124deg, #3a6fe0 0%, #9cc0ff 52%, #4f8ff0 100%); }
+.home-title .ttl-ch:nth-child(4n + 4) { background-image: linear-gradient(178deg, #17907a 0%, #6fd6c0 45%, #23a08c 100%); }
+/* 主标语：比标题小一号，但用深色 + 中等字重，让它有分量（商业风格的层级做法） */
+.home-sub {
+  margin-top: 1rem;
+  font-size: 1.4rem;
+  font-weight: 500;
+  color: var(--text);
+  letter-spacing: -0.2px;
+}
+
+
+/* ---------------------------------------------------------------
+   首屏正中央的按钮：普通的文档流元素（滚动就跟着走，不 fixed）
+   动效只用 transform + opacity —— 两者走 GPU 合成，不触发重排/重绘，
+   低配置设备（手机 / 老电脑）也能稳在 60fps。
+   ⚠️ 刻意避开三个性能坑：filter: blur()（大面积模糊）、动画 box-shadow
+   （每帧重绘阴影）、大面积元素的循环动画（占满显存带宽）。
+   --------------------------------------------------------------- */
+/* ---------------------------------------------------------------
+   首屏正中央的主按钮（2026-09-29 定稿）
+   · 白底 + 深色文字：浅色页面里像一块干净的"实体卡片"，深色模式下自动换成深底浅字
+   · ⚠️ 按钮本体**悬停时完全不动**（不改色、不移位、不加阴影、无光晕）——
+      用户明确要求"按钮整体保持无动效"，所以这里刻意不写任何 :hover 形态变化
+   · 唯一的互动在右侧箭头上：悬停时向右轻滑 + 颜色加深
+   · 所有过渡只用 transform / color，走 GPU 合成，低配设备也不掉帧
+   --------------------------------------------------------------- */
+.home-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6667rem;
+  padding: 0.6rem 1.2rem;               /* 上下收紧 → 更紧凑的长方形 */
+  border-radius: 8px;
+  /* 半透明玻璃感：能透出后面的天空与落叶，又不影响文字对比度 */
+  background: var(--cta-bg);
+  color: var(--text);
+  border: 1px solid var(--cta-line);
+  font-size: 1.0667rem;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 14px 30px -16px rgba(16, 24, 40, 0.34);
+}
+html[data-theme='dark'] .home-cta {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 32px -16px rgba(0, 0, 0, 0.8);
+}
+/* 箭头：黑色（用户指定），也是这块按钮唯一的互动落点 */
+.home-cta-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text);
+  transition: transform var(--dur) var(--ease-out);
+}
+.home-cta:hover .home-cta-arrow { transform: translateX(4px); }
+.home-cta-arrow svg { width: 20px; height: 20px; flex-shrink: 0; }
+
+.home-cta:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+
+
+/* 入口卡 + 分类胶囊：都是紧凑的一条 */
+
+
+@media (max-width: 1024px) {
+  /* 首屏已经改成居中单列，这里只微调间距与按钮尺寸 */
+  .home-hero { gap: 1.6rem; }
+  .home-cta { padding: 0.6rem 1.1rem; }
+}
+@media (max-width: 780px) {
+  .home-title { font-size: 1.9333rem; }
+  .home-sub { font-size: 1.0667rem; }
+  .home { gap: 1.6rem; }
+  /* 小屏上按钮仍居中、不拉满，但点击区足够大（≥44px 高，符合触控建议） */
+  .home-cta { padding: 0.6667rem 1.1rem; font-size: 1rem; }
+}
+
+/* ---------------- 页脚调小一档（整体尺寸缩小） ---------------- */
+.site-footer { margin-top: 2.6667rem; padding: 1.5333rem 0 1.2rem; }
+.footer-brand b { font-size: 0.9333rem; }
+.footer-brand p { font-size: 0.8rem; line-height: 1.7; }
+.footer-cols { gap: 1.2rem; }
+.footer-col b { font-size: 0.8333rem; margin-bottom: 0.4rem; }
+.footer-col p { font-size: 0.8rem; line-height: 1.7; }
+.footer-bottom { margin-top: 1.2rem; padding-top: 0.8rem; font-size: 0.8rem; }
+
+/* 后台自定义页脚（文字 / 代码）统一装在这个容器里 */
+.footer-custom { padding: 0.2667rem 0; font-size: 0.8333rem; line-height: 1.9; color: var(--text-3); }
+.footer-custom a { color: var(--primary); }
+
+/* ---------------- 独立登录页（/login） ----------------
+   进资源中心前先登录；已登录访问会自动跳去 /list */
+.login-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 2.6667rem 1.6rem;
+  background: var(--bg);
+}
+.login-wrap { width: 100%; max-width: 25.3333rem; text-align: center; }
+.login-brand { display: inline-flex; align-items: center; gap: 0.6667rem; font-size: 1.2rem; font-weight: 700; color: var(--text); }
+.login-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 2.6667rem;
+  height: 2.6667rem;
+  border-radius: 0.8rem;
+  background: var(--primary);
+  color: #fff;
+}
+.login-brand-mark svg { width: 22px; height: 22px; }
+.login-tagline { margin-top: 0.8rem; font-size: 0.8667rem; line-height: 1.8; color: var(--text-2); }
+.login-card {
+  margin-top: 1.8667rem;
+  padding: 1.6rem 1.6rem 1.4rem;
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  text-align: left;
+}
+/* 登录页里不要弹窗那套品牌区，表单直接摊开 */
+.login-card .auth-split { display: block; max-height: none; }
+.login-card .auth-brand { display: none; }
+.login-card .auth-main { padding: 0; background: none; overflow: visible; }
+.login-card .auth-tabs { margin-top: 0; }
+.login-back { display: inline-block; margin-top: 1.3333rem; font-size: 0.8667rem; color: var(--text-3); transition: color var(--dur-fast) var(--ease); }
+.login-back:hover { color: var(--primary); }
+
+@media (max-width: 640px) {
+  .login-body { align-items: flex-start; padding-top: 3.2rem; }
+}
+
+/* 「我的账号」里的用户 ID 那一行 */
+.account-uid { margin-top: 0.6667rem; font-size: 0.8rem; color: var(--text-3); }
+.account-uid b { color: var(--text); font-weight: 600; letter-spacing: 0.4px; }
+
+/* 系统开了"减少动态效果"：树叶停在原地、也不显示（避免一直占着合成层） */
+@media (prefers-reduced-motion: reduce) {
+  .leaf { animation: none; opacity: 0; }
+}
+
+/* ---------------------------------------------------------------
+   页面下方的「本站介绍」（免责说明三段）：保持在页脚之前的位置不动
+   --------------------------------------------------------------- */
+
+.home-about-title {
+  display: flex;
+  align-items: center;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  margin-bottom: 1.3333rem;
+}
+.home-about-title::before {
+  content: '';
+  width: 4px;
+  height: 18px;
+  border-radius: 99px;
+  background: var(--primary);
+  margin-right: 0.6667rem;
+  flex-shrink: 0;
+}
+.home-about p {
+  font-size: 0.9rem;
+  line-height: 2;
+  color: var(--text-2);
+  margin-bottom: 1.2rem;
+}
+.home-about p:last-child { margin-bottom: 0; }
+
+
+/* ---------------- 右上角账号：头像 + 名字 + 下拉箭头 ----------------
+   未登录：一个圆形头像按钮（图标）
+   已登录：头像（名字首字）+ 名字 + 小箭头，整颗胶囊，点击展开账号菜单
+   ------------------------------------------------------------ */
+.user-wrap { position: relative; }
+
+.user-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.4rem;              /* 与右侧主题按钮同高 */
+  padding: 0.2rem 0.5rem 0.2rem 0.2rem;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--text-2);
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+              color var(--dur-fast) var(--ease);
+}
+.user-btn:hover { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+
+.user-avatar {
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+              color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.user-avatar svg { width: 17px; height: 17px; }
+
+/* 已登录：名字 + 头像 + 箭头；头像换成主色实心，外面一圈淡色细环 */
+.user-btn.is-in {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 500;
+}
+.user-btn.is-in:hover { background: var(--surface-2); border-color: var(--border-strong); }
+.user-btn.is-in .user-avatar {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 0 0 0.1875rem var(--primary-soft);
+}
+
+.user-name {
+  max-width: 7.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8667rem;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text);
+}
+.user-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.9333rem;
+  height: 0.9333rem;
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: transform var(--dur) var(--ease), color var(--dur-fast) var(--ease);
+}
+.user-caret svg { width: 14px; height: 14px; }
+.user-btn:hover .user-caret { color: var(--text-2); }
+/* 菜单展开时箭头翻上去，收起时自然转回 */
+.user-btn[aria-expanded='true'] .user-caret { transform: rotate(180deg); color: var(--text); }
+
+/* hidden 属性优先级要压过 display:inline-flex */
+.user-name[hidden], .user-caret[hidden] { display: none; }
+
+/* 账号下拉：只做位移 + 淡入，不用 scale（避免尺寸抖动） */
+.user-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 60;
+  width: 20rem;
+  max-width: calc(100vw - 2.1333rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-0.4rem);
+  transform-origin: top right;
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease), visibility var(--dur) var(--ease);
+}
+.user-menu.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+}
+.user-menu .auth-split { grid-template-columns: 1fr; min-height: 0; max-height: none; }
+.user-menu .auth-brand { display: none; }
+.user-menu .auth-panel { border-radius: 0; }
+.user-menu .modal-close { position: absolute; top: 0.5333rem; right: 0.5333rem; }
+
+/* 手机：名字收窄，菜单不超出屏幕 */
+@media (max-width: 780px) {
+  .user-name { max-width: 5.3333rem; }
+  .user-menu { width: 19.3333rem; }
+}
+@media (max-width: 380px) {
+  .user-name { max-width: 4.2rem; }
+}
+
+/* 手机顶栏两行、页脚更高，占位也相应加高 */
+@media (max-width: 640px) {
+  #topbarHost { min-height: 6.2rem; }
+  #footerHost { min-height: 17rem; }
+}
+
+
+/* ---------------- 侧栏：一级菜单下的“精选”子项 ---------------- */
+.nav-group { display: flex; flex-direction: column; gap: 0.1rem; }
+.nav-group.has-active-child > .nav-link { color: var(--text); }
+.nav-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0.1rem 0 0.2rem 1.1rem;
+  padding-left: 0.7rem;
+  border-left: 1px solid var(--border);
+}
+.nav-child {
+  min-height: 2.1rem;
+  padding: 0.45rem 0.7rem;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+  color: var(--text-3);
+}
+.nav-child .nav-icon svg { width: 15px; height: 15px; }
+.nav-child .nav-icon { color: var(--text-3); transition: color var(--dur-fast) var(--ease); }
+.nav-child:hover { color: var(--text); background: var(--surface-2); }
+.nav-child:hover .nav-icon { color: #d97706; }
+.nav-child.active { color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+.nav-child.active .nav-icon { color: #d97706; }
+.nav-child.active::before { background: #f59e0b; }
+
+/* 选中“精选”时页头变金色主色，和侧栏子项呼应 */
+.page.is-featured .page-title::before { background: #f59e0b; }
+
+/* 平板/手机：侧栏横排时，父项和子项也排成一行 */
+@media (max-width: 899px) {
+  .nav-group { flex-direction: row; align-items: center; gap: 0.1rem; }
+  .nav-sub {
+    flex-direction: row;
+    margin: 0 0 0 0.15rem;
+    padding-left: 0.45rem;
+    border-left: 1px solid var(--border);
+  }
+  .nav-child { min-height: 0; padding: 0.4667rem 0.65rem; }
+}
