@@ -39,6 +39,8 @@ def cleanup():
         except Exception: pass
     try: os.rmdir(TMP_DATA)
     except Exception: pass
+    # Chrome 的临时用户目录也要清掉（几百个文件，别留在仓库里）
+    shutil.rmtree(os.path.join(PROJECT, "_tmptest", ".modal-chrome"), ignore_errors=True)
 atexit.register(cleanup)
 
 # 1) 隔离数据副本（逐文件复制）
