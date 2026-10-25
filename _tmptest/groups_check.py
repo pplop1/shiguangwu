@@ -263,7 +263,7 @@ if edited:
 else:
     log(False, '编辑资源时「分组」自动对上该资源的分类', '没能打开编辑弹窗')
 
-# ---------------- 前台侧栏：分组区块能显示，且选中态互斥 ----------------
+# ---------------- 前台：分组只在自己的下拉里，侧栏不再列分组 ----------------
 ev("document.getElementById('formModal').classList.remove('open')"); time.sleep(0.3)
 ev("localStorage.setItem('userToken', %s)" % json.dumps(utok))
 send("Page.navigate", {"url": BASE + "/list"}); time.sleep(3.0)
@@ -275,39 +275,68 @@ side = ev("""(() => ({
   heads: [...document.querySelectorAll('.side-nav .side-nav-head')].map(x=>x.textContent.trim()),
   groups: [...document.querySelectorAll('.side-nav [data-group]')].map(a=>a.textContent.trim()),
   active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
-  groupSel: [...document.querySelectorAll('#groupSelect option')].map(o=>o.textContent.trim())
+  hasGroupSel: !!document.getElementById('groupSelect'),
+  opts: [...document.querySelectorAll('#groupSelect option')].map(o=>o.textContent.trim())
 }))()""")
-log(side["heads"] == ['中心', '分组'], '侧栏有「分组」小标题', side["heads"])
-log(len(side["groups"]) >= 2, '分组条目真实渲染出来了（不是只剩全部资源/精选）', side["groups"])
-log(side["active"] == ['全部资源'], '未选分组时只有「全部资源」高亮', side["active"])
-log(len(side["groupSel"]) >= 3, '工具栏「分组」下拉有分组可选', side["groupSel"])
+log(side["heads"] == ['中心'], '侧栏只剩「中心」一段（分组区块已移除）', side["heads"])
+log(len(side["groups"]) == 0, '侧栏不再出现分组条目', side["groups"])
+log(side["active"] == ['全部资源'], '未选分组时高亮「全部资源」', side["active"])
+log(side["hasGroupSel"] is True and len(side["opts"]) >= 3,
+    '工具栏保留「分组」下拉并列出分组', side["opts"])
 
-# 点某个分组：只能有它一个亮
-target_group = side["groups"][0]
-ev("""(() => { const a=[...document.querySelectorAll('.side-nav [data-group]')]
-  .find(x => x.textContent.trim()===%s); if(a) a.click(); })()""" % json.dumps(target_group))
-time.sleep(2.4)
+# 用工具栏下拉按分组筛：侧栏仍只高亮「全部资源」，不会出现两个选中
+ev("""(() => { const s=document.getElementById('groupSelect');
+  s.value=s.options[1].value; s.dispatchEvent(new Event('change',{bubbles:true})); })()""")
+time.sleep(2.0)
 one = ev("""(() => ({
   active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
   url: location.pathname + location.search,
-  groupVal: (() => { const s=document.getElementById('groupSelect');
-    return s && s.selectedIndex >= 0 ? s.options[s.selectedIndex].text : ''; })(),
   cats: [...document.querySelectorAll('#categorySelect option')].map(o=>o.textContent.trim())
 }))()""")
-log(one["active"] == [target_group], '选分组后只有该分组高亮（全部资源已取消）',
-    "%s · %s" % (one["active"], one["url"]))
+log(one["active"] == ['全部资源'], '按分组筛选后侧栏仍只高亮「全部资源」（不会双高亮）', one["active"])
 log('group=' in one["url"], '网址带上 group 参数', one["url"])
-log(one["groupVal"] == target_group, '工具栏「分组」下拉同步选中该分组', one["groupVal"])
+log(one["cats"][:1] == ['全部分类'], '分类下拉仍是「全部分类」占位，且只列该组分类', one["cats"])
 
-# 再点「全部资源」：分组要取消高亮
-ev("""(() => { const a=document.querySelector('.side-nav .nav-link[href="/list"]'); if(a) a.click(); })()""")
-time.sleep(2.4)
+# 选回「全部分组」→ 网址去掉 group，侧栏不变
+ev("""(() => { const s=document.getElementById('groupSelect');
+  s.value='all'; s.dispatchEvent(new Event('change',{bubbles:true})); })()""")
+time.sleep(2.0)
 back2 = ev("""(() => ({
   active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
   url: location.pathname + location.search
 }))()""")
-log(back2["active"] == ['全部资源'], '点回「全部资源」后分组取消高亮', back2["active"])
-log('group=' not in back2["url"], '点回全部资源后网址不再带 group', back2["url"])
+log(back2["active"] == ['全部资源'] and 'group=' not in back2["url"],
+    '选回「全部分组」后网址不再带 group，侧栏仍是全部资源', back2)
+
+_shot = send("Page.captureScreenshot", {"format": "png"})
+if _shot.get("result", {}).get("data"):
+    open(os.path.join(SHOTS, "groups-front.png"), "wb").write(base64.b64decode(_shot["result"]["data"]))
+
+# ---------------- 精选页也要有「分组」下拉，且能筛 ----------------
+send("Page.navigate", {"url": BASE + "/featured"}); time.sleep(2.8)
+ev("""(() => { const b=[...document.querySelectorAll('#noticeModal button')]
+  .find(x=>x.textContent.trim()==='我知道了'); if(b) b.click(); })()""")
+time.sleep(0.4)
+fp = ev("""(() => ({
+  hasSel: !!document.getElementById('groupSelect'),
+  opts: [...document.querySelectorAll('#groupSelect option')].map(o=>o.textContent.trim()),
+  title: (document.querySelector('.page-title')||{}).textContent||'',
+  cards: document.querySelectorAll('#resourceGrid .card').length
+}))()""")
+log(fp["hasSel"] and len(fp["opts"]) >= 3, '精选页保留「分组」下拉并列出分组', fp["opts"])
+log(fp["title"] == '精选资源' and fp["cards"] >= 1, '精选页本身正常', "%s · %s 张卡片" % (fp["title"], fp["cards"]))
+
+if len(fp["opts"]) >= 2:
+    ev("""(() => { const s=document.getElementById('groupSelect');
+      s.value=s.options[1].value; s.dispatchEvent(new Event('change',{bubbles:true})); })()""")
+    time.sleep(2.0)
+    fp2 = ev("""(() => ({
+      url: location.pathname + location.search,
+      cats: [...document.querySelectorAll('#categorySelect option')].map(o=>o.textContent.trim()),
+      active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim())
+    }))()""")
+    log('group=' in fp2["url"] and len(fp2["cats"]) >= 1, '精选页按分组筛选生效（网址带 group）', fp2["url"])
+    log(len(fp2["active"]) <= 1, '精选页选中分组后侧栏只有一个高亮', fp2["active"])
 
 print("\n===== 通过 %d 项，失败 %d 项 =====" % (len(report) - fails, fails))
 open(os.path.join(PROJECT, "_tmptest", "groups-report.txt"), "w", encoding="utf-8").write("\n".join(report))

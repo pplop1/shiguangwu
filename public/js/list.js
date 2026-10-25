@@ -49,9 +49,6 @@ const ListApp = {
     }
 
     UI.setSiteInfo(this.site);
-    // 侧栏「分组」区块要等站点数据回来才知道有哪些分组
-    Layout.SIDE_GROUPS = this.site.groups || [];
-    Layout.renderSideNav(this.mode);
     const siteName = this.site.siteName || '拾光坞';
     document.getElementById('siteName').textContent = siteName;
 
@@ -88,10 +85,10 @@ const ListApp = {
 
   /* ============ 事件绑定 ============ */
   bindEvents() {
-    // 分类胶囊
-
-    // 分组筛选：换了分组之后，分类下拉只列这个组下的分类
-    document.getElementById('groupSelect').addEventListener('change', e => {
+    // 分组筛选：入口在左侧「分组」区块（点一下 = /list?group=xxx），工具栏只留分类/网盘/排序。
+    // 这里保留下拉的绑定：万一以后又把「分组」下拉加回工具栏，直接就能用。
+    const gsel = document.getElementById('groupSelect');
+    if (gsel) gsel.addEventListener('change', e => {
       this.state.group = e.target.value || 'all';
       const cats = this.state.group === 'all'
         ? (this.site.categories || [])

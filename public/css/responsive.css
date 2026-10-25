@@ -157,8 +157,7 @@
   .grid { grid-template-columns: 1fr; }
 }
 
-/* 手机筛选工具条：下拉等宽排列，避免被标签挤成「…」
-   （2026-10-26 加了「分组」下拉后是 4 个，排 2×2 比硬塞一行更好按） */
+/* 手机筛选工具条：4 个下拉排 2×2，按钮够大不至于被挤成「…」 */
 @media (max-width: 640px) {
   .toolbar-right {
     display: grid;
