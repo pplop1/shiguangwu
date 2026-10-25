@@ -251,8 +251,8 @@ const My = {
       if (!data.list.length) {
         UI.renderEmpty('', 'resourceGrid', {
           title: this.tab === 'likes' ? '还没有点赞过的资源' : '还没有收藏过的资源',
-          text: '去资源中心逛逛，点开任意一条资源就能点赞或收藏',
-          action: '<a class="btn btn-ghost btn-sm" href="/list">去资源中心</a>'
+          text: '去中心逛逛，点开任意一条资源就能点赞或收藏',
+          action: '<a class="btn btn-ghost btn-sm" href="/list">去中心</a>'
         });
         document.getElementById('pagination').innerHTML = '';
         document.getElementById('resultCount').textContent = '共 0 个资源';
@@ -328,8 +328,8 @@ const My = {
     if (!left) {
       UI.renderEmpty('', 'resourceGrid', {
         title: tabKey === 'likes' ? '还没有点赞过的资源' : '还没有收藏过的资源',
-        text: '去资源中心逛逛，点开任意一条资源就能点赞或收藏',
-        action: '<a class="btn btn-ghost btn-sm" href="/list">去资源中心</a>'
+        text: '去中心逛逛，点开任意一条资源就能点赞或收藏',
+        action: '<a class="btn btn-ghost btn-sm" href="/list">去中心</a>'
       });
       document.getElementById('pagination').innerHTML = '';
       document.getElementById('resultCount').textContent = '共 0 个资源';

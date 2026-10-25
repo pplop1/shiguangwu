@@ -21,7 +21,7 @@ const ListApp = {
 
   /* ============ 启动 ============ */
   async init() {
-    // 资源中心要登录才能进：没登录直接送去登录页
+    // 中心要登录才能进：没登录直接送去登录页
     // ⚠️ 带上 next：分享链接 /list?open=xxx 在登录后才能回到原来那条资源，而不是一落地就丢了
     if (!API.userToken) {
       location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));

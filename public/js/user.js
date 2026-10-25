@@ -39,7 +39,7 @@ const User = {
     const unameInput = document.getElementById('authUsername');
     if (unameInput) unameInput.addEventListener('input', () => this.showAuthError(''));
 
-    // 未登录时：**任何**通往资源中心（/list、/categories）的链接，都先送去登录页
+    // 未登录时：**任何**通往中心（/list、/categories）的链接，都先送去登录页
     // 用捕获阶段拦，保证比页面自己的点击逻辑更早生效
     document.addEventListener('click', e => {
       if (this.me) return;                       // 已登录：一律放行
@@ -116,7 +116,7 @@ const User = {
       this.me = await API.currentUser();
       // ⚠️ 服务重启后（内存会话丢失）这个接口返回的是 200 + data:null，**不是 401**，
       //    所以"过期"根本不会进 catch。以前只在 catch 里清令牌，结果：
-      //    顶栏显示未登录、令牌却还在，点"资源中心"被拦去登录页，登录页又认为不需要登录
+      //    顶栏显示未登录、令牌却还在，点"中心"被拦去登录页，登录页又认为不需要登录
       //    —— 状态自相矛盾，用户描述为"登录了没用 / 有些功能点不了"。
       if (!this.me) API.setUserToken('');
     } catch (e) {

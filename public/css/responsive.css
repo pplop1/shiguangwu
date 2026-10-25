@@ -9,6 +9,8 @@
   .side-nav { flex-direction: row; align-items: center; overflow-x: auto; padding: 0.4rem; }
   .side-nav-head { display: none; }
   .nav-link { width: auto; white-space: nowrap; padding: 0.4667rem 0.8rem; }
+  /* 横排时「我的中心」直接并进这一行，不再占一行、也不再需要分隔线 */
+  .nav-bottom { display: contents; }
 }
 
 /* 平板 */
@@ -50,7 +52,7 @@
   :root { --pad-x: 1.0667rem; }
 
   /* 顶栏在手机上改成两行：第一行品牌 + 导航 + 主题/头像，第二行整条搜索框。
-     ⚠️ 以前硬塞在一行里：品牌+「首页/资源中心」+搜索+主题在 390px 屏上
+     ⚠️ 以前硬塞在一行里：品牌+「首页/中心」+搜索+主题在 390px 屏上
         会把搜索框挤到 70 多像素，根本打不了字。现在让搜索独占一行铺满。 */
   .topbar { height: auto; }
   .topbar-inner {

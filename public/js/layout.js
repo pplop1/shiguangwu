@@ -15,7 +15,7 @@ const Layout = {
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 10.4 12 4.2l7.8 6.2"/><path d="M6.4 9.4V19a1.2 1.2 0 0 0 1.2 1.2h8.8a1.2 1.2 0 0 0 1.2-1.2V9.4"/></svg>'
     },
     {
-      key: 'list', href: '/list', label: '全部资源', group: '资源中心',
+      key: 'list', href: '/list', label: '全部资源', group: '中心',
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="3.6" width="7" height="7" rx="1.5"/><rect x="13.4" y="3.6" width="7" height="7" rx="1.5"/><rect x="3.6" y="13.4" width="7" height="7" rx="1.5"/><rect x="13.4" y="13.4" width="7" height="7" rx="1.5"/></svg>',
       children: [
         {
@@ -25,7 +25,8 @@ const Layout = {
       ]
     },
     {
-      key: 'my', href: '/my', label: '我的中心', group: '资源中心',
+      // bottom: true —— 不进「中心」那一组，单独钉在侧栏最下方（层级更清楚）
+      key: 'my', href: '/my', label: '我的中心', bottom: true,
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 20c0-3.6 3.2-5.6 7.2-5.6s7.2 2 7.2 5.6"/></svg>'
     },
   ],
@@ -49,12 +50,13 @@ const Layout = {
     if (first && typeof User !== 'undefined' && User.init) User.init();
   },
 
-  /* ---------------- 左侧竖列：放「资源中心」的二级菜单 ----------------
-     一级（首页 / 资源中心）在顶栏，二级（全部资源 / 资源分类）在这里 */
+  /* ---------------- 左侧竖列：放「中心」的二级菜单 ----------------
+     一级（首页 / 中心）在顶栏，二级（全部资源 + 精选）在这里，
+     「我的中心」不属于这一组，单独钉在侧栏最下方 */
   renderSideNav(current) {
     const host = document.getElementById('sideNavHost');
     if (!host) return;
-    // 这个页面有左侧二级菜单（只有资源中心那两个页面有）——
+    // 这个页面有左侧二级菜单（只有中心那两个页面有）——
     // 给 body 打个标记，页脚对齐等样式只对这些页面生效（首页没有左栏，就不该缩进）
     document.body.classList.add('has-side-nav');
     const featured = current === 'list' &&
@@ -79,9 +81,11 @@ const Layout = {
     }
 
     const sub = this.NAV.filter(item => item.group);
+    // 「我的中心」这类 bottom 项不进上面的分组，单独放在菜单最下方
+    const bottom = this.NAV.filter(item => item.bottom);
     host.innerHTML = `
-    <nav class="side-nav" aria-label="资源中心">
-      <span class="side-nav-head">资源中心</span>
+    <nav class="side-nav" aria-label="中心">
+      <span class="side-nav-head">中心</span>
       ${sub.map(item => {
         const parentActive = item.key === current && !(featured && item.children);
         const children = (item.children || []).map(child => {
@@ -101,6 +105,14 @@ const Layout = {
           ${children ? `<div class="nav-sub">${children}</div>` : ''}
         </div>`;
       }).join('')}
+      ${bottom.length ? `<div class="nav-bottom">${bottom.map(item => {
+        const active = item.key === current;
+        return `<a class="nav-link ${active ? 'active' : ''}" href="${item.href}"
+          ${active ? 'aria-current="page"' : ''}>
+          <span class="nav-icon" aria-hidden="true">${item.icon}</span>
+          <span class="nav-label">${item.label}</span>
+        </a>`;
+      }).join('')}</div>` : ''}
     </nav>`;
   },
 
@@ -135,10 +147,10 @@ const Layout = {
         <span class="brand-name" id="siteName" data-site-name>拾光坞</span>
       </a>
 
-      <!-- 一级导航：首页 + 资源中心 -->
+      <!-- 一级导航：首页 + 中心 -->
       <nav class="top-nav">
         <a class="top-link ${current === 'home' ? 'active' : ''}" href="/">首页</a>
-        <a class="top-link ${current === 'list' || current === 'my' ? 'active' : ''}" href="/list" id="navCenter">资源中心</a>
+        <a class="top-link ${current === 'list' || current === 'my' ? 'active' : ''}" href="/list" id="navCenter">中心</a>
       </nav>
 
       <!-- 搜索框：顶栏右侧「输入框 + 搜索按钮」一体式 -->
@@ -511,7 +523,7 @@ const Layout = {
 
   /**
    * 详情弹窗里的通用交互：复制提取码 / 复制链接 / 点赞 / 收藏
-   * 「资源中心」「我的中心」「资源独立页」都调用它，避免几处各写一遍。
+   * 「中心」「我的中心」「资源独立页」都调用它，避免几处各写一遍。
    * @param {Function} onChange 点赞或收藏成功后的回调，参数 { id, kind:'like'|'favorite', on, count }
    *                            （页面据此就地更新那张卡片，不要整表重载）
    * @param {string}   rootSelector 绑定在哪个容器上；默认是详情弹窗 `#modal`，

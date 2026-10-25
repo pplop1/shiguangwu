@@ -35,7 +35,7 @@
   <noscript><div class="noscript-tip">本站导航和资源列表需要 JavaScript，请开启后刷新；也可以直接<a href="/login">登录</a>。</div></noscript>
 
   <main class="login-wrap" id="main">
-    <!-- 站标 + 站名：进入资源中心前先在这登录 -->
+    <!-- 站标 + 站名：进入中心前先在这登录 -->
     <a class="login-brand" href="/">
       <span class="login-brand-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -47,7 +47,7 @@
       </span>
       <b data-site-name>拾光坞</b>
     </a>
-    <p class="login-tagline">登录后即可进入资源中心；点赞、收藏也会记在你名下</p>
+    <p class="login-tagline">登录后即可进入中心；点赞、收藏也会记在你名下</p>
 
     <div class="login-card" id="authModal">
       <div class="auth-panel">
@@ -158,7 +158,7 @@
     async function initLoginPage() {
       if (typeof User === 'undefined' || !User.init) return;
       await User.init();
-      // 已经是登录状态：直接回资源中心（带 next 就回原来那页）
+      // 已经是登录状态：直接回中心（带 next 就回原来那页）
       if (User.me) { User.goAfterLogin(); return; }
 
       // 再兜一层：直接给「登录 / 注册」两个标签挂 onclick，保证一定点得动
