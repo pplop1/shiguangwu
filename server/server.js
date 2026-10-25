@@ -140,6 +140,39 @@ function escHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+/* ---------------------------- 代码版本指纹 ----------------------------
+   ⚠️ 这个站「改后端必须重启、改前端强刷就行」，两种节奏不一样。
+      如果只强刷了页面、没重启进程，就会出现「前端是新的、后端是旧的」：
+      表现为「接口不存在：/api/xxx」或者页面某个功能凭空消失，极难自己看出来。
+      所以这里给服务端代码算一个指纹：
+        · BUILD_ID  = 进程启动时加载的那份代码
+        · diskBuild = 磁盘上现在的代码
+      两者不一致 = 忘了重启；前端拿到 __BUILD__ 和 /api/site 的 build 一比就能发现。 */
+const SERVER_DIR = __dirname;
+
+function buildOf(dir) {
+  try {
+    const names = fs.readdirSync(dir).filter(n => n.endsWith('.js')).sort();
+    const sig = names.map(n => {
+      const st = fs.statSync(path.join(dir, n));
+      return n + ':' + Math.round(st.mtimeMs) + ':' + st.size;
+    }).join('|');
+    return crypto.createHash('sha1').update(sig).digest('hex').slice(0, 10);
+  } catch (err) {
+    return 'unknown';
+  }
+}
+
+// 进程里正在跑的这份代码的版本
+const BUILD_ID = buildOf(SERVER_DIR);
+// 磁盘上的版本（1 秒缓存，避免每个请求都 stat 一堆文件）
+let diskBuildCache = { at: 0, id: '' };
+function diskBuild() {
+  if (Date.now() - diskBuildCache.at < 1000) return diskBuildCache.id;
+  diskBuildCache = { at: Date.now(), id: buildOf(SERVER_DIR) };
+  return diskBuildCache.id;
+}
+
 /**
  * 全局安全响应头：页面、静态资源、接口全部生效。
  * - nosniff：不让浏览器猜 MIME 类型（防止把上传的图片当脚本执行）
@@ -582,6 +615,9 @@ function injectSiteMeta(html, origin) {
       '$1' + escHtml(meta.siteIcon) + '$2');
   out = setMetaContent(out, 'og:site_name', escHtml(meta.siteName));
   out = setMetaContent(out, 'og:title', escHtml(meta.siteTitle));
+  // 页面里埋一份「磁盘上的代码版本」：和 /api/site 返回的 build 不一致 → 提示重启
+  out = out.replace(/<head>/i, '<head>\n  <script>window.__BUILD__=' +
+    JSON.stringify(diskBuild()) + ';</script>');
   // 没有 og:image 就补一条（用站点图标），分享卡不再是没图的灰块
   if (iconAbs && !/property=["']og:image["']/i.test(out)) {
     out = out.replace(/(<meta\b[^>]*\bproperty=["']og:title["'][^>]*>)/i,
@@ -610,11 +646,12 @@ function sendFile(req, res, filePath, allowFallback) {
 
     // ETag：让「no-cache」变成 304 协商，而不是每次把 30~80KB 重新下一遍。
     // 以前只有 Cache-Control: no-cache、没有验证器，所以每次刷新都是 200 全量。
-    // ⚠️ HTML 里注入了站点名称 / 图标 / 分享卡片：只按文件 mtime 算 ETag 的话，
-    //    后台改完站名浏览器还在用旧页面，所以把「站点设置版本号」也算进 ETag。
+    // ⚠️ HTML 里注入了站点名称 / 图标 / 分享卡片 / 代码版本：只按文件 mtime 算 ETag 的话，
+    //    后台改完站名浏览器还在用旧页面；改了 server/ 也会拿到旧 HTML（版本自查就失效了）。
+    //    所以把「站点设置版本号 + 磁盘代码版本」都算进 ETag。
     const settingsRev = isHtml ? (settings.publicRead().rev || 0) : '';
     const etag = '"' + st.mtimeMs.toString(36) + '-' + st.size.toString(36) +
-      (isHtml ? '-v' + settingsRev : '') + '"';
+      (isHtml ? '-v' + settingsRev + '-b' + diskBuild() : '') + '"';
     const headers = {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
       'Cache-Control': (cacheable.includes(ext) && !isAvatarFile) ? 'public, max-age=86400' : 'no-cache, must-revalidate',
@@ -1056,6 +1093,8 @@ async function handleApi(req, res, pathname, query) {
         netdisks: netdisks.withCounts(),  // 来自 data/netdisks.json（后台可改，带每个网盘的资源数）
         pageSize: config.pageSize,
         stats: db.stats(),
+        // 进程里正在跑的代码版本；前端拿它和页面里的 __BUILD__ 对比，就能发现「没重启」
+        build: BUILD_ID,
         // ⚠️ 免鉴权接口：只给公开字段（settings.read() 里含密码哈希，不能整份下发）
         footer: pub
       }
@@ -1672,7 +1711,11 @@ async function handleApi(req, res, pathname, query) {
     }
   }
 
-  return sendJson(res, 404, { ok: false, message: '接口不存在：' + pathname });
+  return sendJson(res, 404, {
+    ok: false,
+    message: '接口不存在：' + pathname +
+      '（如果刚更新过代码，请重启服务：关掉黑窗口重新双击 start.bat / restart.bat）'
+  });
 }
 
 /* ---------------------------- 启动服务 ---------------------------- */
@@ -1711,6 +1754,7 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         uptime: Math.round(process.uptime()),
         resources: stats.total,
+        build: BUILD_ID,          // 进程里跑的代码版本（和磁盘不一致 = 忘了重启）
         time: new Date().toISOString()
       }));
     } else if (pathname === '/list' && /^(1|true)$/i.test(String(parsed.query.featured || ''))) {

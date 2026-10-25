@@ -592,6 +592,47 @@ html[data-theme='dark'] #modalPanel > .modal-close {
   .rdm-foot-right { margin-left: auto; }
 }
 
+/* ---------------- 「服务端没重启」提示条 ----------------
+   只在前端版本 ≠ 运行中进程版本时出现；两种主题都用半透明琥珀底，靠 --text 保证可读 */
+.build-warn {
+  position: fixed;
+  /* 压在顶栏下方：盖住正文一点没关系，但绝不能挡住顶栏导航和搜索框 */
+  top: var(--header-h);
+  left: 0;
+  right: 0;
+  z-index: 300;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.8rem;
+  padding: 0.65rem 1.2rem;
+  font-size: 0.8333rem;
+  line-height: 1.6;
+  color: var(--text);
+  background: rgba(245, 158, 11, 0.16);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.6);
+  backdrop-filter: blur(6px);
+}
+.build-warn b { font-weight: 600; }
+.build-warn span { color: var(--text-2); }
+.build-warn code {
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.22);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.build-warn-close {
+  margin-left: auto;
+  padding: 0 0.4rem;
+  border: 0;
+  background: none;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.build-warn-close:hover { color: var(--text); }
+
 /* ---------------- 轻提示 ---------------- */
 .toast {
   position: fixed;

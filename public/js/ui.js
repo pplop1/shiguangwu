@@ -25,6 +25,8 @@ const UI = {
     this.categories = site.categories || [];
     this.groups = site.groups || [];          // 分组（分类的上一层）
     this.netdisks = site.netdisks || [];
+    // 服务端代码版本对不上 = 只强刷了页面、没重启进程（会表现成"接口不存在"这类迷之故障）
+    this.checkBuild(site.build);
     this.avatars = site.avatars || [];
     this.siteName = site.siteName || '拾光坞';
     this.siteTitle = site.siteTitle || this.siteName;   // 非空：显示站点名，不回退 URL/IP
@@ -46,6 +48,29 @@ const UI = {
 
     // 自定义页脚：后台配了 text / html 就用配的；没配（default）保持默认页脚不动
     this.applyFooter(site.footer);
+  },
+
+  /**
+   * 检查「页面里的磁盘版本」和「正在跑的进程版本」是否一致。
+   * 不一致说明改了 server/ 但没重启 —— 新接口会一律 404（历史上最难自查的一类问题），
+   * 这里直接在页面顶部挂一条醒目提示，省得对着一句「接口不存在」猜半天。
+   */
+  checkBuild(serverBuild) {
+    const disk = window.__BUILD__;
+    if (!disk || !serverBuild || disk === serverBuild) return;
+    if (document.getElementById('buildWarn')) return;      // 只提示一次
+
+    const bar = document.createElement('div');
+    bar.id = 'buildWarn';
+    bar.className = 'build-warn';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML =
+      '<b>服务端代码已更新，但当前进程还是旧版本</b>' +
+      '<span>请重启服务：关掉启动窗口，重新双击 <code>restart.bat</code>（或 start.bat），再刷新本页；' +
+      '否则新功能会报「接口不存在」。</span>' +
+      '<button type="button" class="build-warn-close" aria-label="关闭提示">×</button>';
+    bar.querySelector('.build-warn-close').addEventListener('click', () => bar.remove());
+    document.body.insertBefore(bar, document.body.firstChild);
   },
 
   /** 应用后台自定义的页脚：只有一段内容，是文字还是代码自动判断 */
