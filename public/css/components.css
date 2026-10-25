@@ -331,8 +331,14 @@ html[data-theme='dark'] .sk-line::after {
 .modal-panel:focus,
 .modal-panel:focus-visible { outline: none; }
 
-/* 资源详情弹窗比其它弹窗宽一档：左边封面、右边标题和速览 */
-#modalPanel { max-width: 54rem; }
+/* 资源详情弹窗比其它弹窗宽一档：左边封面、右边标题和速览
+   ⚠️ 高度固定（不是 max-height）：不同资源的弹窗尺寸完全一致，
+      内容多少只影响中间滚动区，不会改变弹窗外框。 */
+#modalPanel {
+  max-width: 54rem;
+  height: min(88vh, 46rem);
+  overflow: hidden;          /* 外框不滚，滚动交给 .rdm-body */
+}
 
 .modal-close {
   position: absolute;
@@ -398,13 +404,17 @@ html[data-theme='dark'] #modalPanel > .modal-close {
 .chip-sm.is-primary { color: var(--primary); background: var(--primary-soft); border-color: var(--primary-border); }
 
 /* ============================================================
-   资源详情弹窗（2026-10-21 重做）
-   结构：顶部（封面 + 标签/标题/速览）→ 下载地址 → 资源介绍 → 底部互动
+   资源详情弹窗（2026-10-26 改成「固定骨架」）
+   结构恒定三段：① 顶部（封面 + 标签/标题/速览）② 可滚动区（下载 + 介绍）③ 底部互动
+   ⚠️ 目的：不管资源是 1 行简介还是 20 行简介，弹窗的尺寸、标题位置、边距都完全一致；
+      超出部分只在 ② 里滚动，不会把弹窗撑高、也不会把按钮顶走。
    ⚠️ 下载地址刻意排在简介之前：点开弹窗的人，多半是为了拿链接。
    ============================================================ */
-.rdm { display: flex; flex-direction: column; }
+.rdm { display: flex; flex-direction: column; height: 100%; }
 
+/* ① 固定区：高度由「封面比例 + 限行标题」决定，每条资源算出来都一样高 */
 .rdm-top {
+  flex: 0 0 auto;
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr);
   gap: 1.4rem;
@@ -420,7 +430,8 @@ html[data-theme='dark'] #modalPanel > .modal-close {
 .rdm-cover img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
 
 .rdm-head { min-width: 0; padding-right: 2.6rem; }   /* 给右上角关闭按钮让位 */
-.rdm-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+/* 三行信息都限死在一行 / 两行内，避免内容长短把顶部撑开 */
+.rdm-chips { display: flex; flex-wrap: nowrap; gap: 0.35rem; overflow: hidden; }
 .rdm-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 .rdm-title {
   margin-top: 0.6rem;
@@ -429,18 +440,48 @@ html[data-theme='dark'] #modalPanel > .modal-close {
   line-height: 1.45;
   letter-spacing: -0.3px;
   overflow-wrap: anywhere;
+  /* 固定占两行：一行标题和两行标题的顶部高度完全一样，下面几行的位置才不会跳 */
+  min-height: 2.9em;
+  /* 标题最多两行，超出的省略（鼠标悬停有 title 提示看全文） */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .rdm-meta {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0.3rem 1rem;
   margin-top: 0.7rem;
   font-size: 0.8rem;
   color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
 }
 .rdm-meta li { display: flex; align-items: baseline; gap: 0.3rem; }
 .rdm-meta b { font-weight: 500; color: var(--text-2); }
-.rdm-tags { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.55rem; font-size: 0.8rem; color: var(--text-3); }
+.rdm-tags {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+  height: 1.4rem;               /* 没有标签也占住这一行：标题/速览的位置一条资源一个样 */
+  font-size: 0.8rem;
+  color: var(--text-3);
+  overflow: hidden;
+}
+
+/* ② 可滚动区：内容再多也只在这里滚，弹窗本身高度不变 */
+.rdm-body {
+  flex: 1 1 auto;
+  min-height: 0;               /* flex 子项要能收缩，否则 overflow 不生效 */
+  overflow-y: auto;
+  overscroll-behavior: contain; /* 滚到底不会把页面一起带着滚 */
+  -webkit-overflow-scrolling: touch;
+}
+.rdm-body:focus { outline: none; }
+.rdm-body:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 
 .rdm-sec { padding: 1.15rem 1.6rem; border-top: 1px solid var(--border); }
 .rdm-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
@@ -503,13 +544,15 @@ html[data-theme='dark'] #modalPanel > .modal-close {
   color: var(--text-2);
   white-space: pre-line;
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
+.rdm-desc.is-empty { color: var(--text-3); }
 
-/* 底部：始终贴在弹窗底部，长简介滚动时也能随时点赞 / 收藏 / 分享 */
+/* ③ 固定区：始终贴在弹窗底部（它不在滚动容器里，所以永远可见） */
 .rdm-foot {
-  position: sticky;
-  bottom: 0;
+  position: relative;
   z-index: 1;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -534,9 +577,10 @@ html[data-theme='dark'] #modalPanel > .modal-close {
 
 @media (max-width: 720px) {
   .modal { padding: 0.8rem; }
-  #modalPanel { max-width: 100%; max-height: 92vh; }
+  /* 手机上也固定高度：所有资源弹窗一样大，滚动发生在中间区域 */
+  #modalPanel { max-width: 100%; height: 88vh; max-height: 92vh; }
   .rdm-top { grid-template-columns: 1fr; gap: 1rem; padding: 1.2rem 1.1rem 1rem; }
-  .rdm-cover img { aspect-ratio: 16 / 7; }
+  .rdm-cover img { aspect-ratio: 16 / 6; }
   .rdm-head { padding-right: 2.2rem; }
   .rdm-title { font-size: 1.15rem; }
   .rdm-sec { padding: 1rem 1.1rem; }

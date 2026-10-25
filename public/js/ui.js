@@ -518,7 +518,7 @@ const UI = {
       <button class="modal-close" type="button" data-close aria-label="关闭">${this.icons.close}</button>
 
       <div class="rdm">
-        <!-- ===== 顶部：封面 + 标题/速览 ===== -->
+        <!-- ===== 固定区 ①：封面 + 标签/标题/速览（标题最多两行，超出省略） ===== -->
         <div class="rdm-top">
           <div class="rdm-cover">
             <img src="${this.esc(this.coverOf(item))}" alt="${this.esc(item.title)}"
@@ -527,29 +527,33 @@ const UI = {
 
           <div class="rdm-head">
             <div class="rdm-chips">${chips}</div>
-            <h2 class="rdm-title">${this.esc(item.title)}</h2>
+            <h2 class="rdm-title" title="${this.esc(item.title)}">${this.esc(item.title)}</h2>
             <ul class="rdm-meta">${meta}</ul>
-            ${tags ? `<p class="rdm-tags">${tags}</p>` : ''}
+            <p class="rdm-tags">${tags}</p>
           </div>
         </div>
 
-        <!-- ===== 下载：放在简介之前，打开弹窗第一屏就能看到 ===== -->
-        <div class="rdm-sec">
-          <div class="rdm-sec-head">
-            <h3>打开 / 下载</h3>
-            <span>${links.length > 1 ? links.length + ' 个网盘 · 任选其一' : '点「打开」直达网盘'}</span>
+        <!-- ===== 可滚动区：下载地址 + 资源介绍（内容再多也只在这里滚） =====
+             两个 section 恒定渲染，保证每条资源的弹窗结构完全一致 -->
+        <div class="rdm-body" tabindex="0" role="region" aria-label="资源详情内容">
+          <div class="rdm-sec">
+            <div class="rdm-sec-head">
+              <h3>打开 / 下载</h3>
+              <span>${links.length > 1 ? links.length + ' 个网盘 · 任选其一' : '点「打开」直达网盘'}</span>
+            </div>
+            <ul class="rdm-links">${linkRows}</ul>
+            <p class="rdm-note">提取码点一下就复制；链接指向第三方网盘，请自行确认文件内容。</p>
           </div>
-          <ul class="rdm-links">${linkRows}</ul>
-          <p class="rdm-note">提取码点一下就复制；链接指向第三方网盘，请自行确认文件内容。</p>
+
+          <div class="rdm-sec">
+            <div class="rdm-sec-head"><h3>资源介绍</h3></div>
+            <p class="rdm-desc${item.description ? '' : ' is-empty'}">${item.description
+              ? this.esc(item.description)
+              : '这条资源暂时没有填写介绍。'}</p>
+          </div>
         </div>
 
-        ${item.description ? `
-        <div class="rdm-sec">
-          <div class="rdm-sec-head"><h3>资源介绍</h3></div>
-          <p class="rdm-desc">${this.esc(item.description)}</p>
-        </div>` : ''}
-
-        <!-- ===== 底部：互动 + 反馈 ===== -->
+        <!-- ===== 固定区 ②：互动 + 反馈（不随内容滚动） ===== -->
         <div class="rdm-foot">
           <div class="rdm-social">
             <button class="btn btn-ghost btn-sm act-like ${item.liked ? 'is-on' : ''}" type="button"
