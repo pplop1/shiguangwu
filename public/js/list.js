@@ -88,22 +88,11 @@ const ListApp = {
 
   /* ============ 事件绑定 ============ */
   bindEvents() {
-    // 分组筛选：入口在左侧「分组」区块（点一下 = /list?group=xxx），工具栏只留分类/网盘/排序。
-    // 这里保留下拉的绑定：万一以后又把「分组」下拉加回工具栏，直接就能用。
+    // 分组筛选：工具栏下拉 + 旁边的「全部」按钮都走 applyGroup（原地换筛选，不跳页）
     const gsel = document.getElementById('groupSelect');
-    if (gsel) gsel.addEventListener('change', e => {
-      this.state.group = e.target.value || 'all';
-      const cats = this.state.group === 'all'
-        ? (this.site.categories || [])
-        : (this.site.categories || []).filter(c => c.groupId === this.state.group);
-      // 原来选的分类不在新分组里 → 自动退回「全部分类」，避免出现"空结果"的假故障
-      if (this.state.category !== 'all' && !cats.some(c => c.id === this.state.category)) {
-        this.state.category = 'all';
-      }
-      this.state.page = 1;
-      UI.renderCategoryOptions(this.state.category, this.state.group);
-      this.loadList();
-    });
+    if (gsel) gsel.addEventListener('change', e => this.applyGroup(e.target.value));
+    const gAll = document.getElementById('groupAllBtn');
+    if (gAll) gAll.addEventListener('click', () => this.applyGroup('all'));
 
     // 分类筛选下拉：与顶部胶囊是同一个筛选条件，改哪个另一边都会跟着变
     document.getElementById('categorySelect').addEventListener('change', e => {
@@ -311,6 +300,7 @@ const ListApp = {
       this.state.category = 'all';
     }
     this.state.page = 1;
+    UI.renderGroupOptions(this.state.group);     // 同步分组下拉选中 + 「全部」按钮高亮
     UI.renderCategoryOptions(this.state.category, this.state.group);
     this.syncChips();
     this.loadList();

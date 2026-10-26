@@ -276,13 +276,16 @@ side = ev("""(() => ({
   groups: [...document.querySelectorAll('.side-nav [data-group]')].map(a=>a.textContent.trim()),
   active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
   hasGroupSel: !!document.getElementById('groupSelect'),
+  hasAllBtn: !!document.getElementById('groupAllBtn'),
+  allBtnActive: (document.getElementById('groupAllBtn')||{}).classList?.contains('active') === true,
   opts: [...document.querySelectorAll('#groupSelect option')].map(o=>o.textContent.trim())
 }))()""")
 log(side["heads"] == ['中心', '分组'], '侧栏保留「分组」这段二级菜单', side["heads"])
 log(len(side["groups"]) >= 2, '侧栏列出分组条目', side["groups"])
 log(side["active"] == ['全部资源'], '未选分组时高亮「全部资源」', side["active"])
-log(side["hasGroupSel"] is True and len(side["opts"]) >= 3,
-    '工具栏同时保留「分组」下拉', side["opts"])
+log(side["hasGroupSel"] and side["opts"] and '全部分组' not in side["opts"],
+    '分组下拉只列具体分组（"全部"已抽到按钮上）', side["opts"])
+log(side["hasAllBtn"] and side["allBtnActive"], '旁边「全部」按钮存在且当前高亮（未选分组）', side["hasAllBtn"])
 
 _shot = send("Page.captureScreenshot", {"format": "png"})
 if _shot.get("result", {}).get("data"):
@@ -331,6 +334,20 @@ by3 = ev("""(() => ({
   url: location.pathname + location.search
 }))()""")
 log('group=' in by3["url"] and len(by3["active"]) == 1, '工具栏下拉筛分组后侧栏只有一个高亮', by3)
+
+# 点旁边的「全部」按钮：清掉分组筛选，按钮自己高亮，下拉无选中
+ev("""(() => { const b=document.getElementById('groupAllBtn'); if(b) b.click(); })()""")
+time.sleep(1.8)
+allb = ev("""(() => ({
+  url: location.pathname + location.search,
+  active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
+  btnActive: (document.getElementById('groupAllBtn')||{}).classList?.contains('active') === true,
+  selIdx: (document.getElementById('groupSelect')||{selectedIndex:-2}).selectedIndex
+}))()""")
+log('group=' not in allb["url"] and allb["btnActive"] and allb["selIdx"] == -1,
+    '点「全部」按钮清掉分组筛选（按钮高亮、下拉无选中）',
+    "url=%s · btnActive=%s · selIdx=%s" % (allb["url"], allb["btnActive"], allb["selIdx"]))
+log(allb["active"] == ['全部资源'], '清掉分组后侧栏回到「全部资源」高亮', allb["active"])
 
 # 我的中心：不该出现分组区块
 send("Page.navigate", {"url": BASE + "/my"}); time.sleep(2.6)
