@@ -334,17 +334,13 @@ const UI = {
 
   /** 分类筛选下拉框（与顶部的分类胶囊是同一份数据，互为同步） */
   /** 分组筛选下拉框 */
-  /** 分组筛选下拉：只列具体分组（"全部"抽到旁边的 #groupAllBtn 按钮上，不占下拉一项） */
   renderGroupOptions(active = 'all') {
     const box = document.getElementById('groupSelect');
     if (!box) return;
-    box.innerHTML = this.groups.map(g =>
-      `<option value="${this.esc(g.id)}" ${active === g.id ? 'selected' : ''}>${this.esc(g.name)}</option>`
-    ).join('');
-    // 没选分组时下拉没有匹配项 → selectedIndex 自然是 -1（视觉上灰一点），旁边的「全部」按钮高亮
-    if (active === 'all') box.selectedIndex = -1;
-    const allBtn = document.getElementById('groupAllBtn');
-    if (allBtn) allBtn.classList.toggle('active', active === 'all');
+    box.innerHTML = '<option value="all">全部分组</option>' +
+      this.groups.map(g =>
+        `<option value="${this.esc(g.id)}" ${active === g.id ? 'selected' : ''}>${this.esc(g.name)}</option>`
+      ).join('');
   },
 
   /**

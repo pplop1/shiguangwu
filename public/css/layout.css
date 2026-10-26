@@ -496,32 +496,6 @@ html[data-theme='dark'] .theme-switch::before {
 /* 鼠标交互时给一个克制的"有焦点"提示，不再残留光晕 */
 .select-wrap select:focus:not(:focus-visible) { border-color: var(--border-strong); }
 
-/* 「全部」按钮：和旁边下拉同高同圆角，但不是下拉；
-   选了某个分组时它不高亮，没选分组（state.group='all'）时高亮表示"当前在看全部"。
-   这样分组下拉里就只放具体分组，不再混一个"全部分组"占位项。 */
-.group-all-wrap { padding: 0; }
-.group-all-wrap::after { display: none; }     /* 按钮不需要下拉箭头 */
-.group-all-btn {
-  padding: 0.5333rem 0.9333rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 0.8667rem;
-  color: var(--text-2);
-  cursor: pointer;
-  box-shadow: var(--shadow-sm);
-  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
-              background var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
-}
-.group-all-btn:hover { border-color: var(--border-strong); color: var(--text); box-shadow: var(--shadow-md); }
-.group-all-btn.active {
-  border-color: transparent;
-  background: var(--primary);
-  color: #fff;
-  box-shadow: var(--shadow-md);
-}
-.group-all-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-soft); }
-
 .view-toggle {
   display: flex;
   gap: 2px;
