@@ -22,6 +22,7 @@
 | <http://localhost:3000> | 网站首页（给访客看的，**不含任何后台入口**） |
 | <http://localhost:3000/list> | 全部资源（**需要登录**才看得到） |
 | <http://localhost:3000/featured> | 精选资源（独立页面，与全部资源同一套骨架） |
+| <http://localhost:3000/group/通用分组> | 分组独立页（每个分组一个页面 `/group/<分组id>`；侧栏「分组」区直达；老链接 `/list?group=x` 自动 302 过来） |
 | <http://localhost:3000/mgr-9f2c7e> | 站长后台（只用后台密码登录） |
 | <http://localhost:3000/staff-x3k9d2> | 协助管理员入口（用户名/邮箱 + 密码登录） |
 | <http://localhost:3000/health> | 探活接口（给监控 / 部署脚本用，只回运行状态） |

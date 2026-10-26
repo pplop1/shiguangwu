@@ -5,6 +5,8 @@
      · /featured  →「精选资源」（body[data-page="featured"]，数据限定 featured=true）
    两页的 HTML 骨架、工具条、卡片、分页完全一致，只是取数条件不同。
    筛选条件会同步到网址上，可以直接复制给别人。
+   注意：侧栏「分组」是独立页面（/group/<id>，见 group.js），
+        这两页工具栏里的「分组」下拉只是原地筛内容，不产生跳转。
    ============================================================ */
 
 const ListApp = {
@@ -88,8 +90,8 @@ const ListApp = {
 
   /* ============ 事件绑定 ============ */
   bindEvents() {
-    // 分组筛选：入口在左侧「分组」区块（点一下 = /list?group=xxx），工具栏只留分类/网盘/排序。
-    // 这里保留下拉的绑定：万一以后又把「分组」下拉加回工具栏，直接就能用。
+    // 分组筛选（工具栏下拉）：原地切换显示内容，**不跳页面** ——
+    // 分组的独立页面在侧栏「分组」区（/group/<id>），两回事，互不干扰。
     const gsel = document.getElementById('groupSelect');
     if (gsel) gsel.addEventListener('change', e => {
       this.state.group = e.target.value || 'all';
@@ -135,19 +137,8 @@ const ListApp = {
       localStorage.setItem('view', this.state.view);
     });
 
-    // 侧栏「分组」：在原地换筛选，**不跳页面**（拦住 router.js 的软导航，
-    // 否则 /list → /featured 会整页重绘、看起来像跳了一页）
-    const sideHost = document.getElementById('sideNavHost');
-    if (sideHost && !sideHost.dataset.groupBound) {
-      sideHost.dataset.groupBound = '1';
-      sideHost.addEventListener('click', e => {
-        const a = e.target.closest('[data-group]');
-        if (!a) return;
-        e.preventDefault();
-        e.stopPropagation();
-        this.applyGroup(a.dataset.group);
-      });
-    }
+    // （侧栏「分组」不再在这里拦截：每个分组都是独立页面 /group/<id>，
+    //   点击交给 router.js 的软导航正常跳页。）
 
     // 点卡片开详情；点「清除筛选」重置
     document.getElementById('resourceGrid').addEventListener('click', e => {
@@ -296,8 +287,8 @@ const ListApp = {
 
   /* ============ 筛选状态 ============ */
   /**
-   * 点侧栏分组：原地换筛选，不跳页面。
-   * URL 只改查询串（由 loadList → writeUrlToAddress 负责），路径保持 /list 或 /featured。
+   * 工具栏分组下拉的原地筛选：只换显示内容，页面和网址都不跳。
+   * （侧栏的分组是独立页面，由 router 负责跳转，不走这里。）
    */
   applyGroup(gid) {
     const next = gid || 'all';
@@ -370,7 +361,9 @@ const ListApp = {
     const params = new URLSearchParams(location.search);
     // 软导航时状态会保留，所以这里必须按 URL 全量重置，不能只在有值时覆盖
     this.state.keyword = params.get('keyword') || '';
-    this.state.group = params.get('group') || 'all';
+    // 分组已经是独立页面（/group/<id>）：列表页网址不再携带 ?group=，
+    // 带 group 的老链接会被服务端 302 到分组页，所以这里固定「全部分组」
+    this.state.group = 'all';
     this.state.category = params.get('category') || 'all';
     this.state.netdisk = params.get('netdisk') || 'all';
     this.state.sort = params.get('sort') || 'new';
@@ -382,7 +375,7 @@ const ListApp = {
   writeUrlToAddress() {
     const params = new URLSearchParams();
     if (this.state.keyword) params.set('keyword', this.state.keyword);
-    if (this.state.group !== 'all') params.set('group', this.state.group);
+    // ⚠️ 不写 group：分组是独立页面，在列表页选分组只是原地筛内容（applyGroup）
     if (this.state.category !== 'all') params.set('category', this.state.category);
     if (this.state.netdisk !== 'all') params.set('netdisk', this.state.netdisk);
     if (this.state.sort !== 'new') params.set('sort', this.state.sort);
@@ -390,8 +383,6 @@ const ListApp = {
     const qs = params.toString();
     // 路径沿用当前页面：/list 还是 /featured 由页面决定，这里只改查询串
     history.replaceState(null, '', qs ? location.pathname + '?' + qs : location.pathname);
-    // 侧栏里的分组入口要跟着高亮（?group=xxx）
-    if (typeof Layout !== 'undefined' && Layout.renderSideNav) Layout.renderSideNav(this.mode);
   },
 
   scrollTop() {

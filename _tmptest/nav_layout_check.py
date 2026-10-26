@@ -105,14 +105,17 @@ GEO = """(() => {
   const head = document.querySelector('.side-nav-head');
   const bottom = document.querySelector('.nav-bottom');
   const links = [...document.querySelectorAll('.side-nav .nav-link')];
+  // 分组项（data-group）不属于「页面项」：页面项 = 全部资源 / 精选 / 我的中心
+  const pageLinks = [...document.querySelectorAll('.side-nav .nav-link:not([data-group])')];
   const last = links[links.length - 1];
-  const groups = [...document.querySelectorAll('.side-nav .nav-group')];
+  const groups = [...document.querySelectorAll('.side-nav [data-group]')];
   const gLast = groups[groups.length - 1];
   const r = x => { const b = x.getBoundingClientRect(); return {t: Math.round(b.top), b: Math.round(b.bottom), h: Math.round(b.height)}; };
   return {
     head: head ? head.textContent.trim() : null,
     topLink: (document.getElementById('navCenter') || {}).textContent,
     labels: links.map(a => a.textContent.trim()),
+    pageLabels: pageLinks.map(a => a.textContent.trim()),
     bottomLabel: bottom ? bottom.querySelector('.nav-link').textContent.trim() : null,
     nav: r(nav), bottom: bottom ? r(bottom) : null, last: r(last),
     groupBottom: gLast ? r(gLast).b : null,
@@ -130,8 +133,9 @@ log(d["groupBottom"] and d["bottom"]["t"] > d["groupBottom"], "「我的中心�
     "分组底=%s · 我的中心顶=%s" % (d["groupBottom"], d["bottom"]["t"]))
 log(d["gapBottomToNavEnd"] is not None and d["gapBottomToNavEnd"] <= 12,
     "「我的中心」贴在侧栏最下方（距离底部 ≤12px）", "距底 %s px · 与上方分组间距 %s px" % (d["gapBottomToNavEnd"], d["gapGroupToBottom"]))
-log(len(d["labels"]) == 3 and d["labels"][0] == "全部资源", "菜单仍是 3 项且「全部资源」在最上",
-    d["labels"])
+log(d["pageLabels"][:2] == ["全部资源", "精选"] and "我的中心" in d["pageLabels"],
+    "页面项仍是「全部资源 / 精选 / 我的中心」且「全部资源」在最上（分组另算一段）",
+    d["pageLabels"])
 
 shot = send("Page.captureScreenshot", {"format": "png"})
 if shot.get("result", {}).get("data"):

@@ -55,10 +55,10 @@ const Layout = {
 
   /* ---------------- 左侧竖列：放「中心」的二级菜单 ----------------
      一级（首页 / 中心）在顶栏，二级（全部资源 / 精选）在这里，
-     再下面是「分组」这一段（点一下 = 按这个分组筛资源），
+     再下面是「分组」这一段 —— 每个分组都是独立页面（/group/<id>），
      「我的中心」不属于这些组，单独钉在侧栏最下方。
 
-     ⚠️ 分组只属于「全部资源 / 精选」这两个页面：别的页面（比如我的中心）
+     ⚠️ 分组只属于「中心」这几个页面：别的页面（比如我的中心）
         侧栏里不该出现分组，所以下面用 onCenterPage 卡了一道。 */
   renderSideNav(current) {
     const host = document.getElementById('sideNavHost');
@@ -67,19 +67,20 @@ const Layout = {
     // 给 body 打个标记，页脚对齐等样式只对这些页面生效（首页没有左栏，就不该缩进）
     document.body.classList.add('has-side-nav');
 
-    const onCenterPage = current === 'list' || current === 'featured';
+    const onCenterPage = current === 'list' || current === 'featured' || current === 'group';
     const groups = onCenterPage
       ? ((this.SIDE_GROUPS && this.SIDE_GROUPS.length)
         ? this.SIDE_GROUPS
         : ((typeof UI !== 'undefined' && UI.groups) || []))
       : [];
     const groupsKey = groups.map(g => g.id).join(',');
-    const activeGroup = onCenterPage
-      ? (new URLSearchParams(location.search).get('group') || '')
+    // 分组页（/group/<id>）：高亮网址里那个分组；全部资源/精选页正常高亮页面项
+    // （这两页用工具栏的分组下拉原地筛内容，不产生 ?group= 网址，也不再跟侧栏选中态挂钩）
+    const activeGroup = current === 'group'
+      ? decodeURIComponent((location.pathname.match(/^\/group\/([^/]+)/) || [,''])[1] || '')
       : '';
-    // ⚠️ 选中态互斥：「全部资源 / 精选」是页面，「分组」是筛选条件。
-    //    选了某个分组时只高亮那个分组，页面项不高亮；没选分组时页面项正常高亮。
-    const groupFilterOn = !!activeGroup;
+    // ⚠️ 选中态互斥：分组页只高亮分组项；列表页只高亮页面项，绝不双高亮。
+    const groupFilterOn = current === 'group';
     const isActiveItem = item => !!item && item.key === current && !groupFilterOn;
 
     const existing = host.querySelector('.side-nav');
@@ -110,8 +111,7 @@ const Layout = {
     };
     // 分组项：图标统一用一个「盒子」，和页面区分开
     const groupIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 7.2a1.7 1.7 0 0 1 1.7-1.7h3.3l1.7 1.9h7.7a1.7 1.7 0 0 1 1.7 1.7v7.2a1.7 1.7 0 0 1-1.7 1.7H5.3a1.7 1.7 0 0 1-1.7-1.7z"/></svg>';
-    // 分组链接跟着当前页面走：在精选页点分组就留在精选页（点一下由 list.js 原地筛，不跳页）
-    const groupBase = current === 'featured' ? '/featured' : '/list';
+    // 每个分组都是独立页面：链接固定指向 /group/<id>，在哪一页点都一样
 
     host.innerHTML = `
     <nav class="side-nav" aria-label="中心" data-groups="${groupsKey}">
@@ -122,7 +122,7 @@ const Layout = {
       ${groups.map(g => {
         const active = g.id === activeGroup;
         return `<a class="nav-link nav-group-link ${active ? 'active' : ''}"
-          href="${groupBase}?group=${encodeURIComponent(g.id)}" data-group="${g.id}"
+          href="/group/${encodeURIComponent(g.id)}" data-group="${g.id}"
           ${active ? 'aria-current="page"' : ''}>
           <span class="nav-icon" aria-hidden="true">${groupIcon}</span>
           <span class="nav-label">${UI.esc(g.name)}</span>
@@ -166,7 +166,7 @@ const Layout = {
       <!-- 一级导航：首页 + 中心 -->
       <nav class="top-nav">
         <a class="top-link ${current === 'home' ? 'active' : ''}" href="/">首页</a>
-        <a class="top-link ${current === 'list' || current === 'my' || current === 'featured' ? 'active' : ''}" href="/list" id="navCenter">中心</a>
+        <a class="top-link ${current === 'list' || current === 'my' || current === 'featured' || current === 'group' ? 'active' : ''}" href="/list" id="navCenter">中心</a>
       </nav>
 
       <!-- 搜索框：顶栏右侧「输入框 + 搜索按钮」一体式 -->

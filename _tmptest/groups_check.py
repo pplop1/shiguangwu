@@ -274,12 +274,15 @@ time.sleep(0.5)
 side = ev("""(() => ({
   heads: [...document.querySelectorAll('.side-nav .side-nav-head')].map(x=>x.textContent.trim()),
   groups: [...document.querySelectorAll('.side-nav [data-group]')].map(a=>a.textContent.trim()),
+  hrefs: [...document.querySelectorAll('.side-nav [data-group]')].map(a=>a.getAttribute('href')),
   active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
   hasGroupSel: !!document.getElementById('groupSelect'),
   opts: [...document.querySelectorAll('#groupSelect option')].map(o=>o.textContent.trim())
 }))()""")
 log(side["heads"] == ['中心', '分组'], '侧栏保留「分组」这段二级菜单', side["heads"])
 log(len(side["groups"]) >= 2, '侧栏列出分组条目', side["groups"])
+log(all(h and h.startswith('/group/') for h in side["hrefs"]),
+    '侧栏分组链接都指向独立页面 /group/<id>', side["hrefs"])
 log(side["active"] == ['全部资源'], '未选分组时高亮「全部资源」', side["active"])
 log(side["hasGroupSel"] is True and len(side["opts"]) >= 3,
     '工具栏同时保留「分组」下拉', side["opts"])
@@ -288,49 +291,109 @@ _shot = send("Page.captureScreenshot", {"format": "png"})
 if _shot.get("result", {}).get("data"):
     open(os.path.join(SHOTS, "groups-front.png"), "wb").write(base64.b64decode(_shot["result"]["data"]))
 
-_shot = send("Page.captureScreenshot", {"format": "png"})
-if _shot.get("result", {}).get("data"):
-    open(os.path.join(SHOTS, "groups-front.png"), "wb").write(base64.b64decode(_shot["result"]["data"]))
-
-# 点侧栏的分组：只有它高亮，全部资源取消，**且不跳页面**
-target_group = side["groups"][0]
-ev("""document.querySelector('.topbar').dataset.navMark = 'keep'""")
-ev("""(() => { const a=[...document.querySelectorAll('.side-nav [data-group]')]
-  .find(x => x.textContent.trim()===%s); if(a) a.click(); })()""" % json.dumps(target_group))
-time.sleep(2.4)
-one = ev("""(() => ({
-  active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
-  url: location.pathname + location.search,
-  path: location.pathname,
-  mark: (document.querySelector('.topbar') || {dataset:{}}).dataset.navMark || '',
-  cats: [...document.querySelectorAll('#categorySelect option')].map(o=>o.textContent.trim())
-}))()""")
-log(one["path"] == '/list' and one["mark"] == 'keep', '点侧栏分组不跳页面（路径不变、顶栏未重建）',
-    "path=%s · mark=%s" % (one["path"], one["mark"]))
-log(one["active"] == [target_group], '点侧栏分组后只有该分组高亮', one["active"])
-log('group=' in one["url"], '网址带上 group 参数', one["url"])
-log(one["cats"][:1] == ['全部分类'] and len(one["cats"]) >= 2,
-    '分类下拉只列该分组的分类', one["cats"])
-
-# 点回「全部资源」：分组取消高亮
-ev("""(() => { const a=document.querySelector('.side-nav .nav-link[href="/list"]'); if(a) a.click(); })()""")
-time.sleep(2.4)
-back2 = ev("""(() => ({
-  active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
-  url: location.pathname + location.search
-}))()""")
-log(back2["active"] == ['全部资源'] and 'group=' not in back2["url"],
-    '点回「全部资源」后分组取消高亮', back2)
-
-# 工具栏下拉选分组：同样互斥
+# ---- 工具栏分组下拉：原地筛选，不跳页面、网址不带 group ----
 ev("""(() => { const s=document.getElementById('groupSelect');
   s.value=s.options[1].value; s.dispatchEvent(new Event('change',{bubbles:true})); })()""")
 time.sleep(2.0)
-by3 = ev("""(() => ({
+inline = ev("""(() => ({
+  url: location.pathname + location.search,
   active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
-  url: location.pathname + location.search
+  cats: [...document.querySelectorAll('#categorySelect option')].map(o=>o.textContent.trim()),
+  cards: document.querySelectorAll('#resourceGrid .card').length,
+  count: (document.getElementById('resultCount')||{}).textContent||''
 }))()""")
-log('group=' in by3["url"] and len(by3["active"]) == 1, '工具栏下拉筛分组后侧栏只有一个高亮', by3)
+log('/group' not in inline["url"] and 'group=' not in inline["url"],
+    '列表页下拉选分组：原地筛选，不跳分组页（网址不变、不带 group）', inline["url"])
+log(inline["active"] == ['全部资源'], '原地筛选不高亮侧栏分组项', inline["active"])
+log(inline["cats"][:1] == ['全部分类'] and len(inline["cats"]) >= 1,
+    '分类下拉联动只列该组分类', inline["cats"])
+ev("""(() => { const s=document.getElementById('groupSelect');
+  s.value='all'; s.dispatchEvent(new Event('change',{bubbles:true})); })()""")
+time.sleep(1.6)
+
+# ---- 点侧栏分组：软导航到独立页面 /group/<id> ----
+target_group = side["groups"][0]
+target_href = side["hrefs"][side["groups"].index(target_group)]
+ev("""document.querySelector('.topbar').dataset.navMark = 'keep'""")
+ev("""(() => { const a=[...document.querySelectorAll('.side-nav [data-group]')]
+  .find(x => x.textContent.trim()===%s); if(a) a.click(); })()""" % json.dumps(target_group))
+time.sleep(3.0)
+gpage = ev("""(() => ({
+  url: location.pathname,
+  mark: (document.querySelector('.topbar') || {dataset:{}}).dataset.navMark || '',
+  title: (document.querySelector('.page-title')||{}).textContent||'',
+  active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
+  hasGroupSel: !!document.getElementById('groupSelect'),
+  hasListSel: !!document.getElementById('categorySelect'),
+  gCat: !!document.getElementById('gCatSelect'),
+  gDisk: !!document.getElementById('gDiskSelect'),
+  gSort: !!document.getElementById('gSortSelect'),
+  cats: [...document.querySelectorAll('#gCatSelect option')].map(o=>o.textContent.trim()),
+  labels: [...document.querySelectorAll('.toolbar .select-label')].map(x=>x.textContent.trim()),
+  cards: document.querySelectorAll('#resourceGrid .card').length,
+  count: (document.getElementById('resultCount')||{}).textContent||''
+}))()""")
+log(gpage["url"] == target_href, '点侧栏分组跳到独立页面（网址 = /group/<id>）',
+    "%s → %s" % (target_group, gpage["url"]))
+log(gpage["mark"] == 'keep', '跳转走的是软导航（顶栏 DOM 未重建）', gpage["mark"])
+log(gpage["title"] == target_group, '页面标题就是分组名', gpage["title"])
+log(gpage["active"] == [target_group], '分组页只有该分组高亮（全部资源/精选都取消）', gpage["active"])
+log(gpage["hasGroupSel"] is False and gpage["hasListSel"] is False,
+    '分组页筛选器没有「分组」选项，也没有列表页的旧筛选器', "")
+log(gpage["gCat"] and gpage["gDisk"] and gpage["gSort"],
+    '分组页用自己的新筛选器（g- 前缀：分类/网盘/排序）',
+    "cat=%s disk=%s sort=%s" % (gpage["gCat"], gpage["gDisk"], gpage["gSort"]))
+log('分组' not in ''.join(gpage["labels"]), '分组页工具栏标签里没有「分组：」', gpage["labels"])
+log(gpage["cats"][:1] == ['全部分类'], '分类下拉只列本分组的分类', gpage["cats"])
+log(gpage["cards"] >= 1 and '资源' in gpage["count"], '分组页加载出了该组资源', gpage["count"])
+
+# ---- 分组页筛选器原地生效：选分类、换排序，网址只变查询串 ----
+ev("""(() => { const s=document.getElementById('gCatSelect');
+  if (s.options.length > 1) { s.value=s.options[1].value;
+    s.dispatchEvent(new Event('change',{bubbles:true})); } })()""")
+time.sleep(2.0)
+gfiltered = ev("""(() => ({
+  url: location.pathname + location.search,
+  cards: document.querySelectorAll('#resourceGrid .card').length
+}))()""")
+log(gfiltered["url"].startswith('/group/') and gfiltered["url"] != target_href,
+    '分组页筛选只改查询串，仍在本分组页', gfiltered["url"])
+
+# ---- 分组页点另一个分组：跳到那个分组的页面 ----
+other = side["groups"][1] if len(side["groups"]) > 1 else side["groups"][0]
+other_href = side["hrefs"][side["groups"].index(other)]
+ev("""(() => { const a=[...document.querySelectorAll('.side-nav [data-group]')]
+  .find(x => x.textContent.trim()===%s); if(a) a.click(); })()""" % json.dumps(other))
+time.sleep(2.6)
+other_page = ev("""(() => ({
+  url: location.pathname,
+  title: (document.querySelector('.page-title')||{}).textContent||'',
+  active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim())
+}))()""")
+log(other_page["url"] == other_href and other_page["title"] == other,
+    '分组页里点另一个分组，切到那个分组的独立页面', "%s → %s" % (other, other_page["url"]))
+log(other_page["active"] == [other], '侧栏高亮跟着切到新分组', other_page["active"])
+
+# ---- 分组页点「全部资源」：回到列表页，分组取消高亮 ----
+ev("""(() => { const a=document.querySelector('.side-nav .nav-link[href="/list"]'); if(a) a.click(); })()""")
+time.sleep(2.6)
+back2 = ev("""(() => ({
+  url: location.pathname,
+  active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim()),
+  title: (document.querySelector('.page-title')||{}).textContent||''
+}))()""")
+log(back2["url"] == '/list' and back2["active"] == ['全部资源'] and back2["title"] == '全部资源',
+    '分组页点回「全部资源」正常回去且高亮正确', back2)
+
+# ---- 老链接 /list?group=x、/featured?group=x：服务端 302 到 /group/x ----
+r1 = s.get(BASE + "/list?group=" + side["groups"][0], allow_redirects=False, timeout=5)
+r2 = s.get(BASE + "/featured?group=" + side["groups"][1] + "&sort=hot", allow_redirects=False, timeout=5)
+log(r1.status_code == 302 and '/group/' in r1.headers.get('Location', ''),
+    '老链接 /list?group=x 302 到独立分组页',
+    "%s → %s" % (r1.status_code, r1.headers.get('Location', '')))
+log(r2.status_code == 302 and '/group/' in r2.headers.get('Location', '') and 'sort=hot' in r2.headers.get('Location', ''),
+    '老链接 /featured?group=x 302 到分组页并保留其它参数',
+    "%s → %s" % (r2.status_code, r2.headers.get('Location', '')))
 
 # 我的中心：不该出现分组区块
 send("Page.navigate", {"url": BASE + "/my"}); time.sleep(2.6)
@@ -340,9 +403,9 @@ my = ev("""(() => ({
   hasGroupSel: !!document.getElementById('groupSelect')
 }))()""")
 log(my["heads"] == ['中心'] and my["groups"] == 0 and not my["hasGroupSel"],
-    '我的中心页没有分组入口（只有全部资源/精选才有）', my)
+    '我的中心页没有分组入口（只有全部资源/精选/分组页才有）', my)
 
-# ---------------- 精选页也要有「分组」下拉，且能筛 ----------------
+# ---------------- 精选页也要有「分组」下拉，且能原地筛 ----------------
 send("Page.navigate", {"url": BASE + "/featured"}); time.sleep(2.8)
 ev("""(() => { const b=[...document.querySelectorAll('#noticeModal button')]
   .find(x=>x.textContent.trim()==='我知道了'); if(b) b.click(); })()""")
@@ -365,21 +428,26 @@ if len(fp["opts"]) >= 2:
       cats: [...document.querySelectorAll('#categorySelect option')].map(o=>o.textContent.trim()),
       active: [...document.querySelectorAll('.side-nav .nav-link.active .nav-label')].map(x=>x.textContent.trim())
     }))()""")
-    log('group=' in fp2["url"] and len(fp2["cats"]) >= 1, '精选页按分组筛选生效（网址带 group）', fp2["url"])
-    log(len(fp2["active"]) <= 1, '精选页选中分组后侧栏只有一个高亮', fp2["active"])
+    log(fp2["url"] == '/featured' and 'group=' not in fp2["url"],
+        '精选页下拉筛分组：原地筛选，网址不带 group、不跳分组页', fp2["url"])
+    log(fp2["active"] == ['精选'], '精选页原地筛选时高亮保持「精选」', fp2["active"])
+    log(len(fp2["cats"]) >= 1, '精选页分类下拉联动', fp2["cats"])
 
-# 精选页侧栏点分组：留在 /featured，不跳到全部资源
+# 精选页点侧栏分组：软导航到分组独立页
 ev("""document.querySelector('.topbar').dataset.navMark = 'keep'""")
 ev("""(() => { const a=[...document.querySelectorAll('.side-nav [data-group]')]
   .find(x => !x.classList.contains('active')); if(a) a.click(); })()""")
-time.sleep(2.2)
+time.sleep(2.8)
 stay = ev("""(() => ({
   path: location.pathname,
   mark: (document.querySelector('.topbar') || {dataset:{}}).dataset.navMark || '',
-  title: (document.querySelector('.page-title')||{}).textContent||''
+  title: (document.querySelector('.page-title')||{}).textContent||'',
+  hasGroupSel: !!document.getElementById('groupSelect')
 }))()""")
-log(stay["path"] == '/featured' and stay["mark"] == 'keep' and stay["title"] == '精选资源',
-    '精选页点侧栏分组仍留在精选页', stay)
+log(stay["path"].startswith('/group/') and stay["mark"] == 'keep',
+    '精选页点侧栏分组跳到分组独立页（软导航）', stay)
+log(stay["title"] != '精选资源' and stay["hasGroupSel"] is False,
+    '分组页标题为分组名且筛选器无分组选项', stay["title"])
 
 print("\n===== 通过 %d 项，失败 %d 项 =====" % (len(report) - fails, fails))
 open(os.path.join(PROJECT, "_tmptest", "groups-report.txt"), "w", encoding="utf-8").write("\n".join(report))

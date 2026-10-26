@@ -426,6 +426,17 @@ function serveStatic(req, res, pathname, search) {
   // ⚠️ 放在最前面：不能让下面的静态查找把 /r/xxx 当成目录找不到就 404
   if (pathname.startsWith('/r/')) return redirectResourcePage(res, pathname);
 
+  // 分组独立页：/group/<id>（动态路由，没有实体文件）——
+  // 每个二级菜单「分组」都是一个单独的页面，进页面后由 group.js 按网址里的 id 取数。
+  // ⚠️ 也要放在静态查找之前，否则 /group/xxx 会被当成目录找不到就 404。
+  if (pathname.startsWith('/group/')) {
+    const gid = pathname.slice('/group/'.length);
+    // id 非空且不含子路径才当成分组页；其余（/group、/group/a/b）落回静态查找 → 404
+    if (gid && !gid.includes('/')) {
+      return sendFile(req, res, path.join(PUBLIC_DIR, 'group.html'), true);
+    }
+  }
+
   // 目录访问默认打开 index.html
   let relative = pathname === '/' ? '/index.html' : pathname;
 
@@ -1766,6 +1777,20 @@ const server = http.createServer(async (req, res) => {
       });
       const qs = keep.toString();
       res.writeHead(302, { Location: '/featured' + (qs ? '?' + qs : ''), 'Cache-Control': 'no-store' });
+      res.end();
+    } else if ((pathname === '/list' || pathname === '/featured') && parsed.query.group) {
+      // 「分组」已经是独立页面：老的 /list?group=x、/featured?group=x 一律 302 到 /group/x，
+      // 其它筛选条件（分类 / 网盘 / 排序 / 关键词）原样带过去，旧分享链接不会失效。
+      // （/list?featured=1&group=x 会先被上面的分支跳到 /featured?group=x，再由这里接到分组页。）
+      const keep = new URLSearchParams();
+      Object.keys(parsed.query).forEach(k => {
+        if (k !== 'group') keep.set(k, String(parsed.query[k]));
+      });
+      const qs = keep.toString();
+      res.writeHead(302, {
+        Location: '/group/' + encodeURIComponent(String(parsed.query.group)) + (qs ? '?' + qs : ''),
+        'Cache-Control': 'no-store'
+      });
       res.end();
     } else if (pathname === '/robots.txt') {
       // 公开页只有首页；登录/我的中心不希望被收录

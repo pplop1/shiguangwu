@@ -16,10 +16,18 @@
   let seq = 0;
   let controller = null;
 
+  /**
+   * 网址 → 页面定义。
+   * 除了 PAGES 表里的固定页面，还支持动态路由：/group/<id>（每个分组一个独立页面）。
+   */
   function pageOf(url) {
     try {
       const u = new URL(url, location.href);
-      return u.origin === location.origin ? PAGES[u.pathname] || null : null;
+      if (u.origin !== location.origin) return null;
+      if (PAGES[u.pathname]) return PAGES[u.pathname];
+      // 分组独立页：/group/<id>（id 由 group.js 自己从网址里解析）
+      if (/^\/group\/[^/]+$/.test(u.pathname)) return { key: 'group', script: '/js/group.js' };
+      return null;
     } catch (e) {
       return null;
     }
@@ -85,11 +93,11 @@
 
   async function softNavigate(url, push) {
     const target = new URL(url, location.href);
-    const page = PAGES[target.pathname];
+    const page = pageOf(target.href);
     if (!page) { location.href = target.href; return; }
 
     // 未登录访问会员页：直接走登录页（整页跳一次是预期行为）
-    if ((page.key === 'list' || page.key === 'featured' || page.key === 'my') && !API.userToken) {
+    if ((page.key === 'list' || page.key === 'featured' || page.key === 'group' || page.key === 'my') && !API.userToken) {
       location.href = '/login?next=' + encodeURIComponent(target.pathname + target.search);
       return;
     }
@@ -168,7 +176,7 @@
     if (/^(mailto:|tel:|javascript:)/i.test(href)) return;
 
     const u = new URL(href, location.href);
-    if (u.origin !== location.origin || !PAGES[u.pathname]) return;
+    if (u.origin !== location.origin || !pageOf(u.href)) return;
     e.preventDefault();
 
     const menu = document.getElementById('authModal');
@@ -184,7 +192,7 @@
   function boot() {
     document.addEventListener('click', onClick);
     window.addEventListener('popstate', () => {
-      if (PAGES[location.pathname]) softNavigate(location.href, false);
+      if (pageOf(location.href)) softNavigate(location.href, false);
     });
   }
 
