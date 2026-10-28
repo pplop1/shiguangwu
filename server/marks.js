@@ -113,11 +113,18 @@ function decorate(items, user) {
   Object.keys(data.favs).forEach(u => {
     Object.keys(data.favs[u]).forEach(rid => { favCounts[rid] = (favCounts[rid] || 0) + 1; });
   });
-  items.forEach(item => {
+  // ⚠️ 用「浅拷贝替换数组元素」，而不是直接往 item 上写字段。
+  //    以前 item 就是 db.readAll() 缓存里的同一个对象，直接赋值会：
+  //      1) 把 liked/favorited/favs 当成资源内容写进 resources.json；
+  //      2) 让「内容指纹」每次点赞都变，管理端误以为数据被改而自动刷新。
+  //    这里原地替换元素，调用方不接返回值也能生效（保持原有调用习惯）。
+  items.forEach((item, i) => {
     if (!item || !item.id) return;
-    item.liked = !!myLikes[item.id];
-    item.favorited = !!myFavs[item.id];
-    item.favs = favCounts[item.id] || 0;
+    items[i] = Object.assign({}, item, {
+      liked: !!myLikes[item.id],
+      favorited: !!myFavs[item.id],
+      favs: favCounts[item.id] || 0
+    });
   });
   return items;
 }

@@ -25,6 +25,7 @@ function badRequest(message) {
 }
 
 function ensureFile() {
+  if (sync.isCorrupt(FILE)) return;   // 已隔离：别再建空文件掩盖损坏
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(FILE)) fs.writeFileSync(FILE, '[]', 'utf8');
 }
@@ -35,8 +36,8 @@ function readAll() {
     const list = JSON.parse(fs.readFileSync(FILE, 'utf8'));
     return Array.isArray(list) ? list : [];
   } catch (err) {
-    console.error('⚠️  公告文件格式有误，已重置为空数组：', err.message);
-    return [];
+    // ⚠️ 不再「重置为空」：隔离坏文件并抛 500，避免下一次写入把空表覆盖上去。
+    throw sync.isolateCorrupt(FILE, err);
   }
 }
 

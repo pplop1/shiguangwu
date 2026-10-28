@@ -314,24 +314,6 @@ const UI = {
 
   /* -------------------- 分类 -------------------- */
 
-  renderChips(counts = {}, activeId = 'all') {
-    const box = document.getElementById('categoryChips');
-    if (!box) return;
-    const total = Object.values(counts).reduce((a, b) => a + b, 0);
-
-    const all = `
-      <button class="chip ${activeId === 'all' ? 'active' : ''}" type="button" data-category="all">
-        全部资源 <i class="chip-count">${total}</i>
-      </button>`;
-
-    const rest = this.categories.map(cat => `
-      <button class="chip ${activeId === cat.id ? 'active' : ''}" type="button" data-category="${cat.id}">
-        ${this.esc(cat.name)} <i class="chip-count">${counts[cat.id] || 0}</i>
-      </button>`).join('');
-
-    box.innerHTML = all + rest;
-  },
-
   /** 分类筛选下拉框（与顶部的分类胶囊是同一份数据，互为同步） */
   /** 分组筛选下拉框 */
   renderGroupOptions(active = 'all') {
@@ -379,8 +361,12 @@ const UI = {
     //    分类名挪到下方文字区（标题上方），网盘名只在详情弹窗里展示。
     const cat = this.categoryInfo(item.category);
     // ⚠️ 卡片底部不再放文件大小：窄卡片里会被截断成「大…」，详情弹窗里本来就有这一项
+    // ⚠️ 卡片是站点最核心的交互，必须能用键盘打开：
+    //    以前只有 cursor:pointer 和 hover 位移，纯键盘/读屏用户完全点不开（WCAG 2.1.1）。
+    //    做成可聚焦 + role=button 之后，列表页再补 Enter/Space 的键盘处理。
     return `
-      <article class="card" data-id="${this.esc(item.id)}">
+      <article class="card" data-id="${this.esc(item.id)}" role="button" tabindex="0"
+               aria-label="查看资源详情：${this.esc(item.title)}">
         <div class="card-cover">
           <img src="${this.esc(this.coverOf(item))}" alt="${this.esc(item.title)}" loading="lazy"
                onerror="this.onerror=null;this.src='${this.defaultCover}'" />
@@ -408,6 +394,27 @@ const UI = {
     const grid = document.getElementById(boxId);
     if (!grid) return;
     grid.innerHTML = list.map(item => this.renderCard(item, keyword)).join('');
+    grid.setAttribute('aria-busy', 'false');
+  },
+
+  /* ---------------- 页面代数（软导航防串页） ----------------
+     由 router.js 提供：每切一次页 +1。页面在 await 之后调用 stillCurrent(ep)，
+     发现已经换了页面就直接丢弃这次响应（详见 router.js 里的说明）。 */
+  pageEpoch() {
+    return (typeof window.PageEpoch === 'function') ? window.PageEpoch() : 0;
+  },
+  stillCurrent(ep) {
+    return ep === this.pageEpoch();
+  },
+
+  /**
+   * 回到顶部。
+   * ⚠️ CSS 里已经有 prefers-reduced-motion 的全局降级，但 JS 的
+   *    scrollTo({behavior:'smooth'}) 会绕过它 —— 对动效敏感的用户还是会看到滑动。
+   */
+  scrollTop() {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
   },
 
   /**

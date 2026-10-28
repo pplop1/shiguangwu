@@ -479,7 +479,7 @@ const Layout = {
 
     const backTop = document.getElementById('backTop');
     if (backTop) {
-      backTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+      backTop.addEventListener('click', () => UI.scrollTop());
       window.addEventListener('scroll', () => {
         backTop.classList.toggle('show', window.scrollY > 460);
       });

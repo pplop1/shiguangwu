@@ -34,6 +34,7 @@ function badRequest(message) {
 
 /** 确保数据文件存在（第一次运行会自动创建） */
 function ensureFile() {
+  if (sync.isCorrupt(DATA_FILE)) return;   // 已隔离：别再建空文件掩盖损坏
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(DATA_FILE)) fs.writeFileSync(DATA_FILE, '[]', 'utf8');
   migrateLegacy();
@@ -78,7 +79,8 @@ function migrateLegacy() {
   });
 
   if (changed) {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(list, null, 2), 'utf8');
+    // ⚠️ 迁移回写走原子写，避免写到一半留下坏文件（坏文件的后果见 readAll）
+    sync.write(DATA_FILE, JSON.stringify(list, null, 2));
     console.log('ℹ️  已自动把 ' + changed + ' 条资源升级为「多网盘」格式');
   }
 }
@@ -102,8 +104,10 @@ function readAll() {
     const list = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
     cache = Array.isArray(list) ? list : [];
   } catch (err) {
-    console.error('⚠️  数据文件格式有误，已重置为空数组：', err.message);
-    cache = [];
+    // ⚠️ 绝不把「读不出来」当成「没有资源」：那样下一次写入会把空表覆盖上去。
+    //    隔离坏文件并抛 500，运维/站长能从提示里看到是哪个文件坏了。
+    cache = null;
+    throw sync.isolateCorrupt(DATA_FILE, err);
   }
   cacheAt = Date.now();
   return cache;
@@ -115,6 +119,12 @@ function contentStamp(list) {
     const copy = { ...item };
     copy.views = 0;
     copy.likes = 0;
+    // ⚠️ 这三个字段是「按当前用户现算」的展示字段，不是资源本身的内容。
+    //    历史版本误把它们写进过 resources.json，这里一并剔除，
+    //    否则任何人点赞都会让指纹变化 → 管理端每 10 秒误判「数据被改」而自动刷新。
+    delete copy.liked;
+    delete copy.favorited;
+    delete copy.favs;
     return copy;
   });
   return crypto.createHash('sha1').update(JSON.stringify(normalized)).digest('hex');
@@ -215,6 +225,18 @@ function normalizeLinks(input, old = {}) {
   return list;
 }
 
+/**
+ * 封面地址白名单：只接受本站资源目录或 http(s) 外链。
+ * 前端渲染时都会转义，但服务端不能只靠前端兜 —— 一旦别处把它塞进 CSS url()
+ * 或未转义的属性里，就成了注入点。
+ */
+function normalizeCover(v) {
+  const s = String(v || '').trim().slice(0, 500);
+  if (!s) return '';
+  if (/^\/(assets|uploads)\//i.test(s) || /^https?:\/\//i.test(s)) return s;
+  return '';
+}
+
 /** 把用户提交的数据"洗干净"，只保留我们需要的字段，避免脏字段写进文件 */
 function normalize(input, old = {}) {
   const now = new Date().toISOString();
@@ -228,7 +250,7 @@ function normalize(input, old = {}) {
     description: String(input.description || '').trim().slice(0, 5000),
     category: String(input.category || '').trim().slice(0, 40),
     tags: toArray(input.tags).slice(0, 12).map(t => t.slice(0, 24)),
-    cover: String(input.cover || '').trim().slice(0, 500),
+    cover: normalizeCover(input.cover),
     // 一条资源可以有多个网盘链接
     links: normalizeLinks(input, old),
     version: String(input.version || '').trim().slice(0, 40),
@@ -297,7 +319,10 @@ function query(q = {}) {
     likes:  (a, b) => (b.likes || 0) - (a.likes || 0),                // 最多点赞
     title:  (a, b) => String(a.title).localeCompare(String(b.title), 'zh') // 按名称
   };
-  list.sort(sorters[sort] || sorters.new);
+  // ⚠️ 必须用 hasOwnProperty 判定：直接 sorters[sort] 会让 ?sort=__proto__ 取到
+  //    Object.prototype（不是函数，sort 抛 TypeError → 500），?sort=constructor 取到 Object。
+  const sorter = Object.prototype.hasOwnProperty.call(sorters, sort) ? sorters[sort] : sorters.new;
+  list.sort(sorter);
 
   // 6) 分页（pageSize 封顶 100：避免有人一次拉走整库）
   const total = list.length;
@@ -419,6 +444,24 @@ function flushCounters() {
   }
 }
 
+/**
+ * 让内存缓存彻底失效（备份恢复后必须调用）。
+ *
+ * 为什么必须：readAll() 在 dirty 时永远返回内存缓存，而计数是 10 秒才落盘一次。
+ * 恢复备份时文件被整体替换，如果不清缓存、不取消待落盘的定时器，
+ * 10 秒后那次 flush 会把「恢复前的整份旧数据」重新写回磁盘 ——
+ * 表现为「恢复成功了，一分钟后数据自己变回去了」，极难排查。
+ */
+function invalidateCache() {
+  cache = null;
+  cacheAt = 0;
+  dirty = false;
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+}
+
 function increase(id, field, delta = 1) {
   const list = readAll();
   const item = list.find(item => item.id === id);
@@ -448,4 +491,4 @@ function stats() {
   return { total: list.length, views, likes, byCategory, byNetdisk };
 }
 
-module.exports = { readAll, writeAll, query, getById, create, createMany, update, remove, removeMany, increase, flushCounters, stats, contentStamp, refreshStamp, STAMP_FILE };
+module.exports = { readAll, writeAll, query, getById, create, createMany, update, remove, removeMany, increase, flushCounters, invalidateCache, stats, contentStamp, refreshStamp, STAMP_FILE };

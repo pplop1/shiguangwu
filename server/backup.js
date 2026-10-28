@@ -218,6 +218,12 @@ function validate(bundle) {
     let total = 0;
     names.forEach(rel => {
       if (!safeUploadRel(rel)) throw bad('备份里的图片路径不合法：' + rel);
+      // ⚠️ 扩展名白名单：恢复会把文件写进 public/uploads/ 并被当作静态资源直出。
+      //    如果不限制，一份恶意备份可以塞进 .svg（内含 <script>）或 .html，
+      //    用户直接访问就在本站源下执行脚本 —— 同源 XSS。
+      if (!/\.(png|jpe?g|gif|webp)$/i.test(rel)) {
+        throw bad('备份里的图片类型不支持（只接受 png/jpg/gif/webp）：' + rel);
+      }
       const item = up[rel];
       if (!item || typeof item.data !== 'string') throw bad('备份里的图片数据不完整：' + rel);
       total += item.data.length;
@@ -242,6 +248,20 @@ function validate(bundle) {
     if (!item.id || !item.title) throw bad('第 ' + (i + 1) + ' 条资源缺少 id 或标题');
     if (item.links !== undefined && !Array.isArray(item.links)) {
       throw bad('第 ' + (i + 1) + ' 条资源的网盘链接格式不对');
+    }
+    // ⚠️ 链接协议必须校验：恢复的数据会被前台直接渲染成 <a href>。
+    //    正常保存路径（db.normalizeLinks）只接受 http(s)，备份恢复这条路径以前漏了，
+    //    一份恶意备份可以把 javascript: 链接写进资源里。
+    (item.links || []).forEach(link => {
+      const url = String((link && link.link) || '').trim();
+      if (url && !/^https?:\/\//i.test(url)) {
+        throw bad('第 ' + (i + 1) + ' 条资源有不合法的链接（只接受 http/https）');
+      }
+    });
+    // 封面同理（会被渲染成 <img src>）
+    const cover = String(item.cover || '').trim();
+    if (cover && !/^(\/(assets|uploads)\/|https?:\/\/)/i.test(cover)) {
+      throw bad('第 ' + (i + 1) + ' 条资源的封面地址不合法');
     }
   });
 
@@ -270,6 +290,10 @@ function restoreBundle(bundle) {
   const dirName = '_restore-backup-' + ts;
   const backupDir = path.join(DATA_DIR, dirName);
   const stagingDir = path.join(DATA_DIR, '_restore-staging-' + ts);
+
+  // 0) 把还没落盘的计数先写盘，再留档 —— 保证留档的是「最新完整数据」，
+  //    也保证不会有定时器在恢复之后把旧数据写回来（见下面第 4 步）
+  try { require('./db').flushCounters(); } catch (e) { /* 计数写盘失败不该挡住恢复 */ }
 
   // 1) 先给当前数据整份留档（恢复错了还能找回来）
   fs.mkdirSync(backupDir, { recursive: true });
@@ -348,6 +372,11 @@ function restoreBundle(bundle) {
   // 恢复后旧的「内容指纹」已经不对了：删掉它，让管理端先按文件时间感知一次变化，
   // 下一次真正的写入会自动生成新的指纹。
   try { fs.unlinkSync(path.join(DATA_DIR, '.resources.stamp')); } catch (e) { /* 没有就算了 */ }
+
+  // 5) ⚠️ 关键：让内存缓存与待落盘定时器一起作废。
+  //    不做这一步，10 秒后的计数 flush 会把「恢复前的旧数据」整份写回磁盘，
+  //    恢复等于白做（而且现象是「过一会儿自己变回去了」，极难排查）。
+  try { require('./db').invalidateCache(); } catch (e) { console.error('⚠️  清缓存失败：', e.message); }
 
   return { restored: keys, backupDir: dirName, counts, keyMismatch };
 }

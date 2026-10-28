@@ -139,10 +139,19 @@ const GroupApp = {
     });
 
     // 点卡片开详情；点「清除筛选」重置
-    document.getElementById('resourceGrid').addEventListener('click', e => {
+    const gridEl = document.getElementById('resourceGrid');
+    gridEl.addEventListener('click', e => {
       if (e.target.closest('[data-reset]')) return this.resetFilters();
       const card = e.target.closest('.card');
       if (card) this.openDetail(card.dataset.id);
+    });
+    // 键盘：卡片可聚焦，Enter / 空格打开详情
+    gridEl.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      const card = e.target.closest('.card');
+      if (!card) return;
+      e.preventDefault();
+      this.openDetail(card.dataset.id);
     });
 
     // 分页
@@ -199,7 +208,10 @@ const GroupApp = {
   /* ============ 加载资源列表 ============ */
   async loadList() {
     const seq = ++this._loadSeq;
+    const ep = UI.pageEpoch();      // 切页后回来的响应要丢掉（见 router.js）
     UI.renderSkeleton(this.pageSize || 15);
+    const gridEl = document.getElementById('resourceGrid');
+    if (gridEl) gridEl.setAttribute('aria-busy', 'true');
     document.getElementById('resultCount').textContent = '正在加载…';
     document.getElementById('clearFilterBtn').hidden = !this.hasFilter();
 
@@ -214,8 +226,8 @@ const GroupApp = {
         page: this.state.page,
         pageSize: this.pageSize
       });
-      // 期间用户又改了筛选/翻了页：这份响应已经过期，直接丢掉
-      if (seq !== this._loadSeq) return;
+      // 期间用户又改了筛选/翻了页，或者已经切到别的页面了：这份响应已经过期，直接丢掉
+      if (seq !== this._loadSeq || !UI.stillCurrent(ep)) return;
 
       if (!data.list.length) {
         UI.renderEmpty(this.state.keyword);
@@ -229,7 +241,7 @@ const GroupApp = {
       UI.renderPagination(data.page, data.totalPages);
       this.writeUrlToAddress();
     } catch (err) {
-      if (seq !== this._loadSeq) return;
+      if (seq !== this._loadSeq || !UI.stillCurrent(ep)) return;
       document.getElementById('resourceGrid').innerHTML = `
         <div class="empty">
           <h3>数据加载失败</h3>
@@ -243,9 +255,11 @@ const GroupApp = {
   /* ============ 详情 / 弹窗 ============ */
   async openDetail(id) {
     const seq = ++this._detailSeq;
+    const ep = UI.pageEpoch();
     try {
       const item = await API.getResource(id);
-      if (seq !== this._detailSeq) return;      // 已经关了 / 又点了别的卡片
+      // 已经关了 / 又点了别的卡片 / 已经切到别的页面 → 丢弃
+      if (seq !== this._detailSeq || !UI.stillCurrent(ep)) return;
       document.getElementById('modalPanel').innerHTML = UI.renderModal(item);
       document.getElementById('modal').classList.add('open');
       UI.lockScroll();
@@ -262,6 +276,13 @@ const GroupApp = {
     if (modal) modal.classList.remove('open');
     UI.unlockScroll();
     Layout.restoreFocus();
+  },
+
+  /** 离开本页时由 router 调用：让在飞的请求与弹窗失效，避免串到新页面 */
+  destroy() {
+    this._loadSeq += 1;
+    this._detailSeq += 1;
+    try { this.closeModal(); } catch (e) { /* ignore */ }
   },
 
   /** 点赞后就地更新那张卡片（不重排列表，所以背后不会闪） */
@@ -340,7 +361,7 @@ const GroupApp = {
   },
 
   scrollTop() {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    UI.scrollTop();
   },
 
   showFatal(err) {

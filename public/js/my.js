@@ -81,9 +81,20 @@ const My = {
     });
 
     // 点卡片开详情
-    document.getElementById('resourceGrid').addEventListener('click', e => {
+    const gridEl = document.getElementById('resourceGrid');
+    gridEl.addEventListener('click', e => {
+      // 错误态里的「重新加载」按钮
+      if (e.target.closest('[data-retry]')) return this.loadList();
       const card = e.target.closest('.card');
       if (card) this.openDetail(card.dataset.id);
+    });
+    // 键盘：卡片可聚焦，Enter / 空格打开详情
+    gridEl.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      const card = e.target.closest('.card');
+      if (!card) return;
+      e.preventDefault();
+      this.openDetail(card.dataset.id);
     });
 
     // 分页
@@ -92,7 +103,7 @@ const My = {
       if (!btn || btn.disabled) return;
       this.page = Number(btn.dataset.page);
       this.loadList();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      UI.scrollTop();
     });
 
     // 弹窗：关闭由本页处理，复制/点赞/收藏在 Layout.bindModalActions 里统一处理
@@ -234,6 +245,7 @@ const My = {
 
   async loadList() {
     const seq = ++this._loadSeq;
+    const ep = UI.pageEpoch();      // 切页后回来的响应要丢掉（见 router.js）
     UI.renderSkeleton(5);
     document.getElementById('resultCount').textContent = '正在加载…';
 
@@ -242,7 +254,7 @@ const My = {
         ? await API.getMyLikes({ page: this.page, pageSize: this.pageSize })
         : await API.getMyFavorites({ page: this.page, pageSize: this.pageSize });
 
-      if (seq !== this._loadSeq) return;   // 快速切「点赞 / 收藏」时丢弃旧响应
+      if (seq !== this._loadSeq || !UI.stillCurrent(ep)) return;   // 快速切「点赞 / 收藏」或切页时丢弃旧响应
       this.page = data.page;
       this.counts[this.tab] = data.total;
       this.countsLoaded[this.tab] = true;
@@ -265,8 +277,11 @@ const My = {
       UI.renderPagination(data.page, data.totalPages);
     } catch (err) {
       if (err.status === 401) { API.setUserToken(''); location.replace('/login'); return; }
+      if (seq !== this._loadSeq || !UI.stillCurrent(ep)) return;
+      // 错误态也要可操作：给一个「重新加载」，别逼用户刷新整页（还会丢掉当前分段）
       document.getElementById('resourceGrid').innerHTML =
-        '<div class="empty"><h3>数据加载失败</h3><p>' + UI.esc(err.message) + '</p></div>';
+        '<div class="empty"><h3>数据加载失败</h3><p>' + UI.esc(err.message) + '</p>'
+        + '<button class="btn btn-ghost btn-sm" type="button" data-retry>重新加载</button></div>';
       document.getElementById('resultCount').textContent = '加载失败';
     }
   },
@@ -355,9 +370,10 @@ const My = {
   /* ---------------- 详情弹窗 ---------------- */
   async openDetail(id) {
     const seq = ++this._detailSeq;
+    const ep = UI.pageEpoch();
     try {
       const item = await API.getResource(id);
-      if (seq !== this._detailSeq) return;
+      if (seq !== this._detailSeq || !UI.stillCurrent(ep)) return;
       document.getElementById('modalPanel').innerHTML = UI.renderModal(item);
       document.getElementById('modal').classList.add('open');
       UI.lockScroll();                       // 带滚动条占位，页面不会重排
@@ -374,6 +390,13 @@ const My = {
     if (modal) modal.classList.remove('open');
     UI.unlockScroll();
     Layout.restoreFocus();
+  },
+
+  /** 离开本页时由 router 调用：让在飞的请求与弹窗失效，避免串到新页面 */
+  destroy() {
+    this._loadSeq += 1;
+    this._detailSeq += 1;
+    try { this.closeModal(); } catch (e) { /* ignore */ }
   }
 };
 

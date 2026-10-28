@@ -17,14 +17,6 @@
   <title>拾光坞</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261023" />
 
-  <!-- ⚠️ 和其它页面保持一致：先把上次选的主题读出来，避免深色用户进登录页闪一下白 -->
-  <script>
-    (function () {
-      var t = localStorage.getItem('theme');
-      if (!t) t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
-      document.documentElement.setAttribute('data-theme', t);
-    })();
-  </script>
   <link rel="stylesheet" href="/css/base.css" />
   <link rel="stylesheet" href="/css/layout.css" />
   <link rel="stylesheet" href="/css/components.css" />
@@ -52,7 +44,6 @@
     <div class="login-card" id="authModal">
       <div class="auth-panel">
         <div class="auth-split">
-<div class="auth-split">
         <!-- ===== 左：品牌区（主色底） ===== -->
         <aside class="auth-brand">
           <span class="auth-brand-mark" aria-hidden="true">
@@ -104,7 +95,7 @@
               <div class="field" id="authUsernameField" hidden>
                 <label for="authUsername">用户名</label>
                 <input class="input" id="authUsername" autocomplete="username" maxlength="12" placeholder="1～12 个字符" />
-                <p class="auth-error" id="authError" hidden></p>
+                <p class="auth-error" id="authError" role="alert" hidden></p>
               </div>
               <div class="field" id="authEmailField" hidden>
                 <label for="authEmail">邮箱</label>
@@ -140,14 +131,15 @@
               <button class="btn btn-ghost btn-block" type="button" id="authLogout">退出登录</button>
             </div>
           </div>
-      </div>
+        </div>
       </div>
     </div>
+  </div>
 
     <a class="login-back" href="/">先回首页逛逛</a>
   </main>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="/js/api.js"></script>
   <script src="/js/ui.js"></script>
   <script src="/js/user.js"></script>

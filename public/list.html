@@ -32,7 +32,7 @@
   <div class="container site-body">
     <aside class="site-side" id="sideNavHost"></aside>
 
-    <main class="page" id="main">
+    <main class="page" id="main" tabindex="-1">
 
     <!-- ==================== 页面标题 ==================== -->
     <div class="page-head">
@@ -43,7 +43,7 @@
     <!-- ==================== 工具条 ==================== -->
     <div class="toolbar">
       <div class="toolbar-left">
-        <span class="result-count" id="resultCount">正在加载…</span>
+        <span class="result-count" id="resultCount" role="status" aria-live="polite" aria-atomic="true">正在加载…</span>
         <button class="clear-filter" id="clearFilterBtn" type="button" hidden>清除筛选</button>
       </div>
 
@@ -88,7 +88,7 @@
     </div>
 
     <!-- 资源卡片渲染到这里 -->
-    <div class="grid" id="resourceGrid"></div>
+    <div class="grid" id="resourceGrid" aria-busy="false"></div>
 
     <!-- 分页渲染到这里 -->
     <div class="pagination" id="pagination"></div>

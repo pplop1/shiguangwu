@@ -55,6 +55,7 @@ function verifyHash(password, stored) {
 }
 
 function ensureFile() {
+  if (sync.isCorrupt(FILE)) return;   // 已隔离：别再建空文件掩盖损坏
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(FILE)) fs.writeFileSync(FILE, JSON.stringify(DEFAULTS, null, 2), 'utf8');
 }
@@ -66,9 +67,10 @@ function readRaw() {
   try {
     data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   } catch (err) {
-    console.error('⚠️  设置文件格式有误，已恢复默认：', err.message);
-    fs.writeFileSync(FILE, JSON.stringify(DEFAULTS, null, 2), 'utf8');
-    data = {};
+    // ⚠️ 绝不能「恢复默认」：默认值里没有密码哈希，会回落到 config.js 的出厂密码，
+    //    等于把后台密码重置成人尽皆知的默认值（fail-open）。
+    //    隔离坏文件并抛 500，明确失败。
+    throw sync.isolateCorrupt(FILE, err);
   }
   const now = Object.assign({}, DEFAULTS, data && typeof data === 'object' ? data : {});
   let changed = false;
@@ -159,7 +161,16 @@ function badRequest(message) {
   return err;
 }
 
-function update(input = {}) {
+/**
+ * 保存站点设置
+ * @param {Object} input 前端提交的字段
+ * @param {Object} opts  { owner: 是否站长本人 }
+ *   ⚠️ 后台密码属于「站长级」字段：协助管理员即使有「站点设置」权限，
+ *      也绝不能通过这个接口改密码（否则等于把站长账号送人）。
+ *      历史上这里是遗留的兼容写法（adminPassword 和页脚混在一个 body），
+ *      2026-10-28 审计发现可越权接管，已收紧为「仅 owner」。
+ */
+function update(input = {}, opts = {}) {
   const now = readRaw();
   sync.check(now, input.rev);
 
@@ -187,9 +198,19 @@ function update(input = {}) {
     : (input.footerMode === 'html' ? input.footerHtml
       : input.footerMode === 'text' ? input.footerText : undefined);
   if (raw !== undefined) now.footerContent = String(raw).slice(0, 20000);
-  // 兼容老调用：传 adminPassword 也只存哈希
-  if (input.adminPassword !== undefined) {
-    now.adminPasswordHash = hashPassword(String(input.adminPassword || ''));
+  // 后台密码 / 密码哈希：只有站长能改（协助管理员一律拒绝）
+  if (input.adminPassword !== undefined || input.adminPasswordHash !== undefined) {
+    if (!opts.owner) {
+      const e = new Error('只有站长可以修改后台密码');
+      e.status = 403;
+      throw e;
+    }
+    if (input.adminPassword !== undefined) {
+      now.adminPasswordHash = hashPassword(String(input.adminPassword || ''));
+    }
+    if (input.adminPasswordHash !== undefined) {
+      now.adminPasswordHash = String(input.adminPasswordHash || '').slice(0, 500);
+    }
     delete now.adminPassword;
   }
 

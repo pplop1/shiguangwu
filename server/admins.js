@@ -34,6 +34,7 @@ const PERMS = [
 ];
 
 function ensureFile() {
+  if (sync.isCorrupt(FILE)) return;   // 已隔离：别再建空文件掩盖损坏
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(FILE)) fs.writeFileSync(FILE, '[]', 'utf8');
 }
@@ -55,9 +56,9 @@ function readAll() {
     if (changed) writeAll(rows);
     return rows;
   } catch (err) {
-    console.error('⚠️  管理员文件格式有误，已重置为空：', err.message);
-    fs.writeFileSync(FILE, '[]', 'utf8');
-    return [];
+    // ⚠️ 不再「重置为空」：空表会让所有协助管理员（含令牌）一并消失，
+    //    而且下一次写入会把空表覆盖上去。隔离坏文件并抛 500。
+    throw sync.isolateCorrupt(FILE, err);
   }
 }
 

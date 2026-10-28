@@ -1,0 +1,7 @@
+PASS | 点「清空 ×」后列表恢复（不再停留在旧筛选结果） | 0 → 15 张卡片
+PASS | 清空后网址里的 keyword 也被去掉 | (空)
+PASS | 资源卡片可被键盘聚焦（role=button / tabindex=0） | {'role': 'button', 'tab': '0', 'label': '查看资源详情：3A 游戏原声精选'}
+PASS | 按 Enter 能打开资源详情弹窗 | 弹窗打开=True
+PASS | 结果计数是 aria-live 区域（筛选后读屏会播报） | {'role': 'status', 'live': 'polite'}
+PASS | 深色模式主按钮改用深色文字（对比度从 3.02:1 提到约 6.7:1） | {'color': 'rgb(11, 18, 32)', 'bg': 'rgb(98, 144, 255)', 'theme': 'dark'}
+PASS | 后台弹窗有 dialog 语义（读屏能识别为对话框） | {'role': 'dialog', 'modal': 'true'}

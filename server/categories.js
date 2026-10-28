@@ -36,6 +36,7 @@ function badRequest(message) {
 
 /** 确保分类文件存在（第一次运行用 config.js 的默认分类初始化） */
 function ensureFile() {
+  if (sync.isCorrupt(FILE)) return;   // 已隔离：别再建空文件掩盖损坏
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(FILE)) fs.writeFileSync(FILE, JSON.stringify(config.categories, null, 2), 'utf8');
 }
@@ -47,9 +48,9 @@ function readAll() {
     list = JSON.parse(fs.readFileSync(FILE, 'utf8'));
     if (!Array.isArray(list)) list = [];
   } catch (err) {
-    console.error('⚠️  分类文件格式有误，已按默认分类重置：', err.message);
-    list = config.categories;
-    fs.writeFileSync(FILE, JSON.stringify(list, null, 2), 'utf8');
+    // ⚠️ 不再「按默认分类重置」：重置会把用户的分类全冲掉。
+    //    隔离坏文件并抛 500，等人工修复/还原备份。
+    throw sync.isolateCorrupt(FILE, err);
   }
 
   // ⚠️ 每个分类都有一个「排序序号」order：
@@ -70,7 +71,7 @@ function readAll() {
     }
   });
   if (changed) {
-    try { fs.writeFileSync(FILE, JSON.stringify(list, null, 2), 'utf8'); } catch (err) { /* 写不进去也不影响这次返回 */ }
+    try { sync.write(FILE, JSON.stringify(list, null, 2)); } catch (err) { /* 写不进去也不影响这次返回 */ }
   }
   return list.slice().sort((a, b) => a.order - b.order);
 }

@@ -172,7 +172,8 @@
   align-items: center;
   justify-items: center;
   width: 3.4rem;
-  height: 2rem;
+  /* 触摸目标高度提到 ~40px（原来是 2rem=30px，手机上偏窄） */
+  height: 2.6rem;
   padding: 0.15rem;
   flex-shrink: 0;
   border: 1px solid var(--border);
@@ -270,7 +271,14 @@ html[data-theme='dark'] .theme-switch::before {
   background: var(--surface-3);
   color: var(--text-2);
   flex-shrink: 0;
+  position: relative;
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+/* 视觉上还是小圆点，但可点区域扩到 40px（手机上好按很多） */
+.search-clear::before {
+  content: '';
+  position: absolute;
+  inset: -0.55rem;
 }
 .search-clear svg { width: 11px; height: 11px; }
 .search-clear:hover { background: var(--text-3); color: var(--surface); }
@@ -505,8 +513,10 @@ html[data-theme='dark'] .theme-switch::before {
   border: 1px solid var(--border);
 }
 .view-btn {
-  width: 2rem;
-  height: 1.8rem;
+  /* ⚠️ 触摸目标：原来 2rem×1.8rem ≈ 30×27px，手机上最难点的控件之一。
+     视觉尺寸靠 icon 撑，热区用 padding 放大到 ~40px。 */
+  width: 2.5rem;
+  height: 2.4rem;
   display: grid;
   place-items: center;
   border-radius: var(--radius-sm);

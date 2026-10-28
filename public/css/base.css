@@ -304,3 +304,20 @@ svg { display: block; }
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================
+   深色模式对比度修正（2026-10-28 可访问性审计）
+   深色下的品牌色是亮蓝 #6290ff，上面压白字只有 3.02:1，低于 WCAG AA 的 4.5:1
+   （深色模式里「登录 / 保存 / 搜索 / 分页」这些主按钮全都读不清）。
+   做法：底不变（保留品牌辨识度），把填充按钮上的文字改成深色 —— 对比度约 6.7:1。
+   ⚠️ 只针对「亮色底 + 白字」的元素，不要全局改 --primary：
+      它同时被用作深色背景上的文字色，改暗了反而更难读。
+   ============================================================ */
+html[data-theme="dark"] .btn-primary,
+html[data-theme="dark"] .page-btn.active,
+html[data-theme="dark"] .search-submit,
+html[data-theme="dark"] .group-all-btn.active,
+html[data-theme="dark"] .side-item.active,
+html[data-theme="dark"] .my-tab.active {
+  color: #0b1220;
+}

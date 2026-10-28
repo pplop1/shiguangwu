@@ -19,6 +19,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
@@ -31,9 +32,10 @@ const DATA_DIR = process.env.DATA_DIR
  * 好处：万一写到一半进程挂了，目标文件还是上一次完整的版本，不会出现"半个 JSON"。
  * （Node 是单线程 + 同步写，所以同一个进程内的两次写入不会交错；
  *   真要防的是跨进程的覆盖 —— 那靠下面的版本号 rev 来发现。）
+ * ⚠️ 临时文件名带随机后缀：两个 node 进程指向同一个 DATA_DIR 时不会互相覆盖临时文件。
  */
 function write(file, text) {
-  const tmp = file + '.tmp-' + process.pid;
+  const tmp = file + '.tmp-' + process.pid + '-' + crypto.randomBytes(4).toString('hex');
   fs.writeFileSync(tmp, text, 'utf8');
   fs.renameSync(tmp, file);
 }
@@ -46,6 +48,49 @@ function readJson(file, fallback) {
   } catch (err) {
     return fallback;
   }
+}
+
+/**
+ * 已经被隔离过的数据文件（绝对路径）。
+ * ⚠️ 为什么需要记着：坏文件被改名后，原路径就空了，各模块的 ensureFile()
+ *    会「顺手建一个空文件」，下一次读就变成「0 条数据」—— 错误被完美掩盖，
+ *    站长还以为数据本来就是空的。所以隔离过就必须持续失败，直到人工修复并重启。
+ */
+const corruptFiles = new Set();
+
+/**
+ * 数据文件损坏时的处理：**绝不当成「没有数据」继续跑**。
+ *
+ * 为什么必须失败关闭：以前各模块 catch 住解析错误后返回空数组/默认值，
+ * 于是下一次任何写入（注册、改设置、登录更新 lastLoginAt）都会用「只有一条」
+ * 的列表把原文件覆盖掉 —— 整表永久丢失，连 .bak 都可能一起坏。
+ *
+ * 现在的做法：把坏文件改名留档（`.corrupt-<时间戳>`），然后抛 500，
+ * 让调用方明确失败，由站长人工修复或还原备份。
+ *
+ * @param {string} file  损坏的文件路径
+ * @param {Error}  cause 原始解析错误（只用于日志，不回给前端）
+ */
+function isolateCorrupt(file, cause) {
+  const abs = path.resolve(file);
+  corruptFiles.add(abs);
+  const bad = file + '.corrupt-' + Date.now();
+  let renamed = false;
+  try {
+    if (fs.existsSync(file)) { fs.renameSync(file, bad); renamed = true; }
+  } catch (e) { /* 改名失败也要抛错，不能继续用空表 */ }
+  const err = new Error('数据文件损坏（' + path.basename(file) + '）'
+    + (renamed ? '，已隔离为 ' + path.basename(bad) : '，无法隔离')
+    + '，请修复或从备份还原后重启');
+  err.status = 500;
+  err.expose = true;          // 业务性 5xx：这条提示要让站长看到
+  err.cause = cause;
+  return err;
+}
+
+/** 这个文件是不是已经因为损坏被隔离过（各模块的 ensureFile 要先问一句） */
+function isCorrupt(file) {
+  return corruptFiles.has(path.resolve(file));
 }
 
 /* ---------------------------- 二、版本号（乐观锁） ---------------------------- */
@@ -141,4 +186,4 @@ function same(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-module.exports = { DATA_DIR, write, readJson, init, bump, check, stamp, fingerprint, same };
+module.exports = { DATA_DIR, write, readJson, isolateCorrupt, isCorrupt, init, bump, check, stamp, fingerprint, same };

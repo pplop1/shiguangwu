@@ -15,6 +15,16 @@
 
   let seq = 0;
   let controller = null;
+  /**
+   * 页面代数：每切一次页 +1。
+   * ⚠️ 为什么需要它：`_loadSeq` / `_detailSeq` 只能识别「同一页面里又发了一次请求」，
+   *    完全感知不到「页面已经被换掉了」。而 #resourceGrid / #modalPanel 这些 id
+   *    在 list / group / my 里是同一个，旧请求回来时会写到新页面的元素上 ——
+   *    典型症状：在 /list 点开卡片后立刻切到分组页，弹窗凭空出现在分组页上。
+   *    页面在 await 之后用 PageEpoch() 对比一下，就能把过期响应丢掉。
+   */
+  let epoch = 0;
+  window.PageEpoch = () => epoch;
 
   /**
    * 网址 → 页面定义。
@@ -37,6 +47,10 @@
     return new Promise((resolve, reject) => {
       const existing = document.querySelector('script[data-soft-module="' + src + '"]');
       if (existing) {
+        // ⚠️ 已经加载完成就立刻 resolve：以前这里无条件 addEventListener('load')，
+        //    如果脚本加载完成但模块注册失败（Pages[key] 仍缺失），load 事件不会再触发，
+        //    await 会永久挂住，整次软导航静默卡死。
+        if (existing.dataset.loaded === '1') return resolve();
         existing.addEventListener('load', resolve, { once: true });
         existing.addEventListener('error', reject, { once: true });
         return;
@@ -44,7 +58,7 @@
       const s = document.createElement('script');
       s.src = src;
       s.dataset.softModule = src;
-      s.onload = resolve;
+      s.onload = () => { s.dataset.loaded = '1'; resolve(); };
       s.onerror = reject;
       document.body.appendChild(s);
     });
@@ -103,6 +117,13 @@
     }
 
     const mySeq = ++seq;
+    epoch += 1;                                  // 立刻作废上一页还在飞的异步回调
+    // 让上一页收尾：关弹窗、清定时器、解除它与 DOM 的联系
+    try {
+      const prevKey = (document.body && document.body.dataset.page) || '';
+      const prev = window.Pages && prevKey ? window.Pages[prevKey] : null;
+      if (prev && prev !== window.Pages[page.key] && typeof prev.destroy === 'function') prev.destroy();
+    } catch (e) { /* 清理失败不该挡住跳转 */ }
     if (controller) controller.abort();
     controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
 

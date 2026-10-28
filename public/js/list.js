@@ -93,19 +93,7 @@ const ListApp = {
     // 分组筛选（工具栏下拉）：原地切换显示内容，**不跳页面** ——
     // 分组的独立页面在侧栏「分组」区（/group/<id>），两回事，互不干扰。
     const gsel = document.getElementById('groupSelect');
-    if (gsel) gsel.addEventListener('change', e => {
-      this.state.group = e.target.value || 'all';
-      const cats = this.state.group === 'all'
-        ? (this.site.categories || [])
-        : (this.site.categories || []).filter(c => c.groupId === this.state.group);
-      // 原来选的分类不在新分组里 → 自动退回「全部分类」，避免出现"空结果"的假故障
-      if (this.state.category !== 'all' && !cats.some(c => c.id === this.state.category)) {
-        this.state.category = 'all';
-      }
-      this.state.page = 1;
-      UI.renderCategoryOptions(this.state.category, this.state.group);
-      this.loadList();
-    });
+    if (gsel) gsel.addEventListener('change', e => this.applyGroup(e.target.value));
 
     // 分类筛选下拉：与顶部胶囊是同一个筛选条件，改哪个另一边都会跟着变
     document.getElementById('categorySelect').addEventListener('change', e => {
@@ -141,10 +129,19 @@ const ListApp = {
     //   点击交给 router.js 的软导航正常跳页。）
 
     // 点卡片开详情；点「清除筛选」重置
-    document.getElementById('resourceGrid').addEventListener('click', e => {
+    const gridEl = document.getElementById('resourceGrid');
+    gridEl.addEventListener('click', e => {
       if (e.target.closest('[data-reset]')) return this.resetFilters();
       const card = e.target.closest('.card');
       if (card) this.openDetail(card.dataset.id);
+    });
+    // 键盘：卡片带 role=button + tabindex，Enter / 空格也要能打开（无障碍）
+    gridEl.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      const card = e.target.closest('.card');
+      if (!card) return;
+      e.preventDefault();
+      this.openDetail(card.dataset.id);
     });
 
     // 分页
@@ -204,7 +201,11 @@ const ListApp = {
   /* ============ 加载资源列表 ============ */
   async loadList() {
     const seq = ++this._loadSeq;
+    // 记下「发起请求时是哪一页」：切页后回来的响应直接丢掉
+    const ep = UI.pageEpoch();
     UI.renderSkeleton(this.pageSize || 15);
+    const gridEl = document.getElementById('resourceGrid');
+    if (gridEl) gridEl.setAttribute('aria-busy', 'true');
     document.getElementById('resultCount').textContent = '正在加载…';
     document.getElementById('clearFilterBtn').hidden = !this.hasFilter();
 
@@ -219,8 +220,8 @@ const ListApp = {
         page: this.state.page,
         pageSize: this.pageSize
       });
-      // 期间用户又改了筛选/翻了页：这份响应已经过期，直接丢掉
-      if (seq !== this._loadSeq) return;
+      // 期间用户又改了筛选/翻了页，或者已经切到别的页面了：这份响应已经过期，直接丢掉
+      if (seq !== this._loadSeq || !UI.stillCurrent(ep)) return;
 
       if (!data.list.length) {
         UI.renderEmpty(this.state.keyword);
@@ -235,7 +236,7 @@ const ListApp = {
       this.writeUrlToAddress();
       this.syncChips();
     } catch (err) {
-      if (seq !== this._loadSeq) return;
+      if (seq !== this._loadSeq || !UI.stillCurrent(ep)) return;
       document.getElementById('resourceGrid').innerHTML = `
         <div class="empty">
           <h3>数据加载失败</h3>
@@ -249,9 +250,11 @@ const ListApp = {
   /* ============ 详情 / 弹窗 ============ */
   async openDetail(id) {
     const seq = ++this._detailSeq;
+    const ep = UI.pageEpoch();
     try {
       const item = await API.getResource(id);
-      if (seq !== this._detailSeq) return;      // 已经关了 / 又点了别的卡片
+      // 已经关了 / 又点了别的卡片 / 已经切到别的页面 → 丢弃
+      if (seq !== this._detailSeq || !UI.stillCurrent(ep)) return;
       document.getElementById('modalPanel').innerHTML = UI.renderModal(item);
       document.getElementById('modal').classList.add('open');
       UI.lockScroll();                       // 带滚动条占位，页面不会重排
@@ -268,6 +271,16 @@ const ListApp = {
     if (modal) modal.classList.remove('open');
     UI.unlockScroll();
     Layout.restoreFocus();
+  },
+
+  /**
+   * 离开本页时由 router 调用（软导航切页）：
+   * 让所有在飞的请求与弹窗失效，避免旧页面把内容写进新页面的元素里。
+   */
+  destroy() {
+    this._loadSeq += 1;
+    this._detailSeq += 1;
+    try { this.closeModal(); } catch (e) { /* ignore */ }
   },
 
   /**
@@ -386,7 +399,7 @@ const ListApp = {
   },
 
   scrollTop() {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    UI.scrollTop();
   },
 
   showFatal(err) {

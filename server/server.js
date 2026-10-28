@@ -93,6 +93,8 @@ const MIME_TYPES = {
 
 /** 统一返回 JSON */
 function sendJson(res, status, data) {
+  // 响应头已经发出去了就别再写（否则抛 ERR_HTTP_HEADERS_SENT，反而盖住真正的错误）
+  if (res.headersSent) { try { res.end(); } catch (e) { /* ignore */ } return; }
   const body = JSON.stringify(data);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -248,27 +250,38 @@ function sendNotFoundPage(res, message) {
  */
 function readBody(req, limit = 2 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    // ⚠️ 按**字节**累计，不能按字符串长度：
+    //    中文明明只有 1 个字符却占 3 字节，按 length 计会把实际体积放大数倍，
+    //    80MB 的恢复接口最坏能拼出 240MB 字符串，再 JSON.parse 一次就 OOM 了。
+    const chunks = [];
+    let size = 0;
     let done = false;
     // ⚠️ 这类错误是「客户端提交得不对」，不是服务器故障：
     //    必须带上 status=400，否则会被当成 500 记进错误日志，排查时被假故障淹没。
     const fail = message => {
       if (done) return;
       done = true;
+      // ⚠️ 超限后必须断开连接：否则客户端可以一直往这个 socket 里灌数据
+      //    （慢速攻击会长期占住连接）。destroy 之前先把响应发出去，让客户端知道原因。
+      try { req.destroy(); } catch (e) { /* ignore */ }
       const err = new Error(message);
       err.status = 400;
       reject(err);
     };
     req.on('data', chunk => {
       if (done) return;
-      raw += chunk;
-      if (raw.length > limit) fail('提交的数据太大了（上限 ' + Math.round(limit / 1024 / 1024) + 'MB）');
+      size += chunk.length;
+      if (size > limit) return fail('提交的数据太大了（上限 ' + Math.round(limit / 1024 / 1024) + 'MB）');
+      chunks.push(chunk);
     });
     req.on('end', () => {
       if (done) return;
-      if (!raw) { done = true; return resolve({}); }
-      try { const parsed = JSON.parse(raw); done = true; resolve(parsed); }
-      catch { fail('提交的数据不是合法的 JSON'); }
+      if (!size) { done = true; return resolve({}); }
+      try {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        done = true;
+        resolve(parsed);
+      } catch { fail('提交的数据不是合法的 JSON'); }
     });
     req.on('error', err => { done = true; reject(err); });
   });
@@ -286,12 +299,15 @@ const API_PERMS = { resources: 'resource', categories: 'resource',
 
 /* ---------------- 站长身份：会话令牌 + 旧「密码当令牌」兼容 ----------------
    以前后台密码本身就是令牌，每个请求都把它带在 X-Admin-Token 里。
-   现在登录成功后发一个随机令牌（内存里存，7 天有效），请求只带令牌；
-   同时又保留了「密码当令牌」的兼容路径（老脚本 / 老 localStorage 还能用），
-   但兼容校验带 5 分钟缓存 —— 不然每个请求都跑一次 scrypt，会把服务拖慢。 */
+   现在登录成功后发一个随机令牌（内存里存，7 天有效），请求只带令牌。
+
+   ⚠️ 2026-10-28 审计：原来的「密码当令牌」兼容分支已删除。原因是它会在
+      每次未命中的请求上跑一次同步 scrypt（约 50-100ms，阻塞事件循环），
+      任何人拿一个随机串当 X-Admin-Token 请求鉴权接口就能把整站拖死，
+      而且这条路径不受登录限流保护。前端早已改用登录返回的随机令牌，
+      老脚本请走 POST /api/login 换令牌。 */
 const OWNER_TOKEN_TTL = 7 * 24 * 60 * 60 * 1000;
 const ownerSessions = new Map();     // token -> expireAt
-const ownerLegacyCache = new Map();  // 明文密码 -> 缓存到期时间（仅兼容期使用）
 
 function issueOwnerToken() {
   const token = crypto.randomBytes(24).toString('hex');
@@ -305,41 +321,36 @@ function issueOwnerToken() {
 function isOwnerCredential(token) {
   const t = String(token || '');
   if (!t) return false;
-  const now = Date.now();
-
   const exp = ownerSessions.get(t);
-  if (exp) {
-    if (exp > now) return true;
-    ownerSessions.delete(t);
-  }
-
-  // 兼容：老客户端直接把密码当令牌
-  const cached = ownerLegacyCache.get(t);
-  if (cached && cached > now) return true;
-  if (settings.verifyAdminPassword(t)) {
-    ownerLegacyCache.set(t, now + 5 * 60 * 1000);
-    if (ownerLegacyCache.size > 20) {
-      ownerLegacyCache.delete(ownerLegacyCache.keys().next().value);
-    }
-    return true;
-  }
+  if (!exp) return false;
+  if (exp > Date.now()) return true;
+  ownerSessions.delete(t);
   return false;
 }
 
 /** 改密后让所有旧令牌立即失效 */
 function revokeOwnerSessions() {
   ownerSessions.clear();
-  ownerLegacyCache.clear();
 }
 
+/**
+ * 当前请求的身份。
+ * ⚠️ 结果缓存在 req 上：一次请求里 can() / isOwner() / denied() / logAction()
+ *    会反复调用它，不缓存就要重复读文件、重复比对令牌。
+ *    缓存的是「请求级」的，不会跨请求造成越权。
+ */
 function currentActor(req) {
+  if (req._actorCache !== undefined) return req._actorCache;
+  let actor = null;
   const adminToken = req.headers['x-admin-token'] || '';
   if (adminToken && isOwnerCredential(adminToken)) {
-    return { role: 'owner', perms: null };
+    actor = { role: 'owner', perms: null };
+  } else {
+    const staff = admins.byToken(req.headers['x-staff-token'] || '');
+    if (staff) actor = { role: 'staff', admin: staff, perms: staff.perms || {} };
   }
-  const staff = admins.byToken(req.headers['x-staff-token'] || '');
-  if (staff) return { role: 'staff', admin: staff, perms: staff.perms || {} };
-  return null;
+  req._actorCache = actor;
+  return actor;
 }
 
 function can(req, permKey) {
@@ -462,7 +473,10 @@ function serveStatic(req, res, pathname, search) {
 
   // 后台的「废弃地址」（/admin、/admin.html）一律 404：
   //    否则别人直接访问 /admin.html 就能打开后台登录页，换地址就白换了。
-  if (ADMIN_BLOCKED.includes(pathname)) {
+  // ⚠️ 必须忽略大小写：Windows 文件系统不区分大小写，/Admin.html 会命中真实的 admin.html，
+  //    「换随机后台地址」这层防护在本机部署时会直接失效。
+  const lowerPath = pathname.toLowerCase();
+  if (ADMIN_BLOCKED.includes(lowerPath) || lowerPath === '/admin.html' || lowerPath === '/admin') {
     res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end('404 页面不存在');
   }
@@ -487,7 +501,10 @@ function serveStatic(req, res, pathname, search) {
 
   // 安全处理：禁止用 ../../ 跳出 public 目录
   const filePath = path.join(PUBLIC_DIR, path.normalize(relative).replace(/^([/\\])+/, ''));
-  if (!filePath.startsWith(PUBLIC_DIR)) {
+  // ⚠️ 用 path.relative 判断，不能只用 startsWith：兄弟目录 public-x 会被
+  //    「public」前缀误判成在内部（例如 /../public-x/secret.txt）
+  const relToPublic = path.relative(PUBLIC_DIR, filePath);
+  if (relToPublic.startsWith('..') || path.isAbsolute(relToPublic)) {
     res.writeHead(403); return res.end('403 禁止访问');
   }
   sendFile(req, res, filePath, true);
@@ -622,8 +639,10 @@ function injectSiteMeta(html, origin) {
     : String(origin || '') + meta.siteIcon;
   let out = String(html)
     .replace(/<title>[\s\S]*?<\/title>/i, '<title>' + escHtml(meta.siteTitle) + '</title>')
+    // ⚠️ 用函数式替换：'$1' + value + '$2' 的写法里，value 中的 $& / $' 会被
+    //    当成「替换模式」解析，把页面剩余 HTML 注入进来（页面结构错乱）。
     .replace(/(<link\b[^>]*\brel=["']icon["'][^>]*\bhref=["'])[^"']*(["'])/i,
-      '$1' + escHtml(meta.siteIcon) + '$2');
+      (m, open, close) => open + escHtml(meta.siteIcon) + close);
   out = setMetaContent(out, 'og:site_name', escHtml(meta.siteName));
   out = setMetaContent(out, 'og:title', escHtml(meta.siteTitle));
   // 页面里埋一份「磁盘上的代码版本」：和 /api/site 返回的 build 不一致 → 提示重启
@@ -1070,7 +1089,8 @@ async function handleApi(req, res, pathname, query) {
     if (!can(req, 'footer')) return sendJson(res, 401, { ok: false, message: denied(req) });
     const body = await readBody(req);
     const before = settings.read();
-    const data = settings.update(body);
+    // ⚠️ 是否站长决定能不能改后台密码（见 settings.update 的说明）
+    const data = settings.update(body, { owner: isOwner(req) });
     logAction(req, '修改站点设置', { type: '站点设置', id: 'settings', name: '站点设置' },
       { footerContent: before.footerContent }, { footerContent: data.footerContent });
     // ⚠️ 只回公开字段：settings.update 的返回值里有密码哈希，不能发给"有页脚权限"的协助管理员
@@ -1478,9 +1498,10 @@ async function handleApi(req, res, pathname, query) {
       if (!canReadResources(req)) {
         return sendJson(res, 401, { ok: false, message: '请先登录后再浏览资源' });
       }
-      const item = db.getById(id);
-      if (!item) return sendJson(res, 404, { ok: false, message: '资源不存在' });
-      marks.decorate([item], currentUser(req));
+      const found = db.getById(id);
+      if (!found) return sendJson(res, 404, { ok: false, message: '资源不存在' });
+      // decorate 返回的是「带点赞/收藏状态」的副本（不污染 db 缓存里的对象）
+      const item = marks.decorate([found], currentUser(req))[0];
       return sendJson(res, 200, { ok: true, data: item });
     }
     if (method === 'PUT') {
@@ -1841,7 +1862,14 @@ function shutdown(signal) {
 }
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('uncaughtException', err => console.error('  ❌ 未捕获异常：', err));
+process.on('uncaughtException', err => {
+  console.error('  ❌ 未捕获异常：', err);
+  // ⚠️ 不再「只打日志继续跑」：数据写入是同步的，异常可能发生在
+  //    「内存缓存已改、磁盘还没写」的中间态，带病运行会把不一致越放越大。
+  //    这里先把待落盘的计数刷下去，然后退出，由 restart.bat / 进程守护拉起。
+  try { require('./db').flushCounters(); } catch (e) { /* 尽力而为 */ }
+  process.exit(1);
+});
 process.on('unhandledRejection', err => console.error('  ❌ 未处理的 Promise 拒绝：', err));
 
 server.listen(config.port, () => {

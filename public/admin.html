@@ -332,14 +332,14 @@
                 <thead>
                   <tr>
                     <th class="cell-check"><input type="checkbox" id="checkAll" title="选中本页全部" /></th>
-                    <th>资源</th>
-                    <th>分类</th>
-                    <th>网盘</th>
-                    <th>大小</th>
-                    <th>浏览</th>
-                    <th>点赞</th>
-                    <th>更新时间</th>
-                    <th>操作</th>
+                    <th scope="col">资源</th>
+                    <th scope="col">分类</th>
+                    <th scope="col">网盘</th>
+                    <th scope="col">大小</th>
+                    <th scope="col">浏览</th>
+                    <th scope="col">点赞</th>
+                    <th scope="col">更新时间</th>
+                    <th scope="col">操作</th>
                   </tr>
                 </thead>
                 <tbody id="tableBody"></tbody>
@@ -410,12 +410,12 @@
               <table class="admin-table">
                 <thead>
                   <tr>
-                    <th>用户 ID</th>
-                    <th>用户</th>
-                    <th>邮箱</th>
-                    <th>注册时间</th>
-                    <th>状态</th>
-                    <th>操作</th>
+                    <th scope="col">用户 ID</th>
+                    <th scope="col">用户</th>
+                    <th scope="col">邮箱</th>
+                    <th scope="col">注册时间</th>
+                    <th scope="col">状态</th>
+                    <th scope="col">操作</th>
                   </tr>
                 </thead>
                 <tbody id="userTableBody"></tbody>
@@ -570,11 +570,11 @@
               <table class="admin-table" id="auditTable">
                 <thead>
                   <tr>
-                    <th>操作时间</th>
-                    <th>操作人</th>
-                    <th>操作类型</th>
-                    <th>操作对象</th>
-                    <th>变更前 → 变更后</th>
+                    <th scope="col">操作时间</th>
+                    <th scope="col">操作人</th>
+                    <th scope="col">操作类型</th>
+                    <th scope="col">操作对象</th>
+                    <th scope="col">变更前 → 变更后</th>
                   </tr>
                 </thead>
                 <tbody id="auditBody"></tbody>
@@ -740,10 +740,10 @@
   </main>
 
   <!-- ==================== 四、新增 / 编辑资源弹窗 ==================== -->
-  <div class="modal" id="formModal">
+  <div class="modal" id="formModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel">
-      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close aria-label="关闭">✕</button>
 
       <div class="form-head">
         <h2 id="formTitle">新增资源</h2>
@@ -859,10 +859,10 @@
   </div>
 
   <!-- ==================== 四、公告 新增 / 编辑弹窗 ==================== -->
-  <div class="modal" id="noticeModal">
+  <div class="modal" id="noticeModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel notice-panel">
-      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close aria-label="关闭">✕</button>
 
       <div class="form-head">
         <h2 id="noticeFormTitle">发布公告</h2>
@@ -898,10 +898,10 @@
   </div>
 
   <!-- ==================== 五、用户 编辑弹窗 ==================== -->
-  <div class="modal" id="userModal">
+  <div class="modal" id="userModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel user-panel">
-      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close aria-label="关闭">✕</button>
 
       <div class="form-head">
         <h2 id="userFormTitle">编辑用户</h2>
@@ -976,10 +976,10 @@
 
 
   <!-- ==================== 添加用户弹窗 ==================== -->
-  <div class="modal" id="addUserModal">
+  <div class="modal" id="addUserModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel user-panel">
-      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close aria-label="关闭">✕</button>
       <div class="form-head">
         <h2>添加用户</h2>
         <p>直接创建一个账号，把用户名和密码告诉对方即可</p>
@@ -1021,10 +1021,10 @@
   </div>
 
   <!-- ==================== 修改后台密码弹窗 ==================== -->
-  <div class="modal" id="adminPwModal">
+  <div class="modal" id="adminPwModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel user-panel">
-      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close aria-label="关闭">✕</button>
       <div class="form-head">
         <h2>修改后台密码</h2>
         <p>改完请记牢，下次进后台要用新密码</p>
@@ -1045,10 +1045,10 @@
   </div>
 
   <!-- 为某个招募管理员重置登录密码（站长专用；分页本身对协助管理员隐藏） -->
-  <div class="modal" id="adminResetPwModal">
+  <div class="modal" id="adminResetPwModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel user-panel">
-      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close aria-label="关闭">✕</button>
       <div class="form-head">
         <h2>重置管理员密码</h2>
         <p>给「<b id="arp-name">—</b>」设置一个新的登录密码</p>
@@ -1111,10 +1111,10 @@
   </div>
 
   <!-- 查看某个管理员的登录密码（⚠️ 仅站长可用；每次查看都会记进操作日志） -->
-  <div class="modal" id="adminViewPwModal">
+  <div class="modal" id="adminViewPwModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel user-panel">
-      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close>✕</button>
+      <button class="modal-close" style="color:var(--text-2);background:var(--surface-2);border-color:transparent" data-close aria-label="关闭">✕</button>
       <div class="form-head">
         <h2>管理员登录密码</h2>
         <p>「<b id="avp-name">—</b>」当前可直接登录的密码</p>
@@ -1138,7 +1138,7 @@
 
   <!-- ==================== 六、通用确认窗口（代替浏览器自带的 confirm） ==================== -->
   <!-- 批量导入：粘贴多行，一次建多条资源 -->
-  <div class="modal" id="importModal">
+  <div class="modal" id="importModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel import-panel">
       <button class="modal-close" type="button" data-close aria-label="关闭">✕</button>
@@ -1188,10 +1188,10 @@ Premiere Pro 2024 | 软件工具 | 夸克网盘 | https://pan.quark.cn/s/yyyy | 
   </div>
 
   <!-- 分组 / 分类 统一用这个弹窗新增或改名 -->
-  <div class="modal" id="catModal">
+  <div class="modal" id="catModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel cat-modal-panel">
-      <button class="modal-close" type="button" data-close>✕</button>
+      <button class="modal-close" type="button" data-close aria-label="关闭">✕</button>
       <div class="form-head">
         <h2 id="catModalTitle">添加分组</h2>
         <p id="catModalDesc">分组是分类的上一层，例如「游戏区域」下面可以放「我的世界」「和平精英」</p>

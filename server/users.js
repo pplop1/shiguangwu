@@ -33,6 +33,7 @@ function badRequest(message) {
 }
 
 function ensureFile() {
+  if (sync.isCorrupt(FILE)) return;   // 已隔离：别再建空文件掩盖损坏
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(FILE)) fs.writeFileSync(FILE, '[]', 'utf8');
 }
@@ -95,12 +96,16 @@ function readAll() {
       }
     });
     if (changed) {
-      try { fs.writeFileSync(FILE, JSON.stringify(list, null, 2), 'utf8'); } catch (e) { /* 不影响本次返回 */ }
+      // ⚠️ 迁移回写也必须走原子写：裸 writeFileSync 直接截断文件后写，
+      //    进程被强杀/断电会留下半个 JSON，下次启动就变成「用户表为空」。
+      try { sync.write(FILE, JSON.stringify(list, null, 2)); } catch (e) { /* 不影响本次返回 */ }
     }
     return list;
   } catch (err) {
-    console.error('⚠️  用户文件格式有误，已重置为空数组：', err.message);
-    return [];
+    // ⚠️ 绝不返回空数组：空表一旦被上层写回，整张用户表就永久没了。
+    //    隔离坏文件并抛 500，明确失败，等人工修复或还原备份。
+    if (err.status === 500 && err.expose) throw err;        // 已经是隔离错误，别重复包装
+    throw sync.isolateCorrupt(FILE, err);
   }
 }
 
@@ -245,9 +250,18 @@ function login(input = {}) {
   writeAll(list);
 
   const token = crypto.randomBytes(24).toString('hex');
+  // ⚠️ 同一用户只保留最新的会话：否则每次登录（含重复登录）都留一个 7 天的令牌，
+  //    Map 会线性增长且永不回收。
+  for (const [t, rec] of sessions) if (rec.userId === user.id) sessions.delete(t);
   sessions.set(token, { userId: user.id, expireAt: Date.now() + SESSION_TTL });
   return { token, user: publicUser(user) };
 }
+
+// 定期回收过期会话（10 分钟一次，unref 不阻止进程退出）
+setInterval(() => {
+  const now = Date.now();
+  for (const [t, rec] of sessions) if (!rec || rec.expireAt <= now) sessions.delete(t);
+}, 10 * 60 * 1000).unref();
 
 /** 用 token 找当前登录用户（过期自动失效） */
 function byToken(token) {

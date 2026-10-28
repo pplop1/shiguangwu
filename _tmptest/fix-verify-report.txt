@@ -1,0 +1,12 @@
+PASS | 站长用密码换到令牌
+PASS | 站长自己可以改后台密码（功能没被误伤） | 200 / 新密码登录 200
+PASS | 协助管理员改站长密码被拒（403） | HTTP 403
+PASS | 伪造 X-Admin-Token 被拒（401） | HTTP 401 · 1.0ms
+PASS | 后台废弃地址 /Admin.html 一律 404 | HTTP 404
+PASS | 后台废弃地址 /ADMIN.HTML 一律 404 | HTTP 404
+PASS | 后台废弃地址 /admin.html 一律 404 | HTTP 404
+PASS | sort 传 __proto__ / constructor 不再 500 | __proto__=200 · constructor=200
+PASS | 越界静态请求被拦 | HTTP 404
+PASS | 资源文件损坏时明确报错（不再静默返回空表） | HTTP 500
+PASS | 坏文件被隔离留档（*.corrupt-*） | resources.json.corrupt-1793188095931
+PASS | 坏文件没有被「空表」覆盖写回 | 原文件已移走

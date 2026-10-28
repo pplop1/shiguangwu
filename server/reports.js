@@ -68,7 +68,12 @@ function create(input = {}) {
   }
 
   const list = readAll();
-  const ip = String(input.ip || '');
+  // ⚠️ 只保存 IP 的哈希：既能做「同一 IP 10 分钟内只记一次」的去重，
+  //    又不必把提交者的明文 IP 长期留在数据文件里（PII 最小化）。
+  const rawIp = String(input.ip || '');
+  const ip = rawIp
+    ? require('crypto').createHash('sha256').update(rawIp + '|shiguangwu-report').digest('hex').slice(0, 16)
+    : '';
   const now = Date.now();
 
   // 去重：同一 IP 对同一条资源，10 分钟内只算一次

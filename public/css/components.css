@@ -154,6 +154,9 @@
   border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--surface-2);
+  /* ⚠️ 原来用 --text-3 (#6b7280)：在 surface-2 上只有 4.39:1，且字号 0.74rem，
+        属于「小字 + 勉强卡线」，读数困难。--text-2 是 5.98:1。 */
+  color: var(--text-2);
   font-size: 0.74rem;
   line-height: 1.5;
   color: var(--text-3);
@@ -635,6 +638,7 @@ html[data-theme='dark'] #modalPanel > .modal-close {
 
 /* ---------------- 轻提示 ---------------- */
 .toast {
+  /* 定位与外观 */
   position: fixed;
   left: 50%;
   bottom: 2.1333rem;
@@ -646,11 +650,22 @@ html[data-theme='dark'] #modalPanel > .modal-close {
   background: rgba(27, 31, 36, 0.92);
   box-shadow: var(--shadow-md);
   opacity: 0;
-  visibility: hidden;
+  /* ⚠️ 不再用 visibility:hidden：那会把节点移出无障碍树，
+        读屏在「文本刚变化的那一瞬间」拿不到 aria-live 内容，提示就不播报了。
+        改用透明度控制视觉，节点常驻可访问树。 */
+  visibility: visible;
+  pointer-events: none;
   transform: translate(-50%, 8px);
-  transition: opacity var(--dur) var(--ease), visibility var(--dur) var(--ease), transform var(--dur) var(--ease);
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
-.toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------------- 卡片键盘焦点 ----------------
+   卡片现在是 role=button + tabindex=0，必须有可见焦点框才找得到位置 */
+.card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 
 /* ---------------- 加载中 ---------------- */
 .loading-more {

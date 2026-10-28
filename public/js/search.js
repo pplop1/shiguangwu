@@ -8,6 +8,12 @@
 /* 哪几个页面是「列表页」—— 这些页面里搜索是原地筛选，不跳转 */
 const LIST_PAGES = ['/list', '/featured'];
 
+/** 当前页是不是「列表型页面」。分组页 /group/<id> 也是（它有自己的筛选器） */
+function isListPage() {
+  if (LIST_PAGES.indexOf(location.pathname) !== -1) return true;
+  return /^\/group\/[^/]+$/.test(location.pathname);
+}
+
 /* ⚠️ 点击搜索框要不要弹出「联想 / 最近搜索」那个框。
    用户明确要求把这个框隐藏掉，所以设为 false：聚焦 / 输入都不再弹面板。
    以后想恢复这个功能，把这里改回 true 就行（下面的逻辑都还在，没删）。 */
@@ -21,6 +27,17 @@ const Search = {
 
   /** 搜索框里当前有没有内容 */
   input() { return document.getElementById('searchInput'); },
+
+  /**
+   * 当前页面对应的页面对象（ListApp / GroupApp / My ...）。
+   * ⚠️ 以前这里写的是全局 App，而全站根本没有这个对象，
+   *    导致「清空」按钮和联想点击的回调永远不会执行。
+   */
+  currentPage() {
+    const key = (document.body && document.body.dataset.page) || '';
+    if (window.Pages && window.Pages[key]) return window.Pages[key];
+    return window.ListApp || null;
+  },
 
   init() {
     // 顶栏搜索框是常驻 DOM：软导航时只初始化一次，避免重复绑定
@@ -51,10 +68,15 @@ const Search = {
       if (composing) return;
       clearTimeout(this.suggest.timer);
       this.suggest.timer = setTimeout(() => this.updateSuggest(input.value.trim()), 220);
-      // 在「全部资源 / 精选」页里，打字停顿后顺便把列表也筛了
-      if (LIST_PAGES.indexOf(location.pathname) !== -1 && window.ListApp && ListApp.onKeywordTyping) {
+      // 在「全部资源 / 精选 / 某个分组页」里，打字停顿后顺便把列表也筛了
+      const app = this.currentPage();
+      if (isListPage() && app && app.onKeywordTyping) {
         clearTimeout(this._listTimer);
-        this._listTimer = setTimeout(() => ListApp.onKeywordTyping(input.value.trim()), 450);
+        this._listTimer = setTimeout(() => {
+          // 定时器回调时可能已经切到别的页面了 → 别再动新页面
+          if (!isListPage()) return;
+          app.onKeywordTyping(input.value.trim());
+        }, 450);
       }
     });
 
@@ -96,7 +118,8 @@ const Search = {
       const item = e.target.closest('[data-id]');
       if (item) {
         this.close();
-        if (typeof App !== 'undefined' && App.openDetail) App.openDetail(item.dataset.id);
+        const app = this.currentPage();
+        if (app && app.openDetail) app.openDetail(item.dataset.id);
       }
     });
 
@@ -106,7 +129,11 @@ const Search = {
       clearBtn.hidden = true;
       this.close();
       input.focus();
-      if (typeof App !== 'undefined' && App.onClearKeyword) App.onClearKeyword();
+      // ⚠️ 以前这里写的是 typeof App !== 'undefined' && App.onClearKeyword，
+      //    但全站从来没有一个叫 App 的对象 —— 条件永远为假，于是
+      //    「清空」只是清空了输入框，列表和 ?keyword= 都还留在旧结果上。
+      const app = this.currentPage();
+      if (app && app.onClearKeyword) app.onClearKeyword();
     });
 
     // 点页面别处收起联想面板
@@ -130,15 +157,16 @@ const Search = {
     return new URLSearchParams(location.search).get('keyword') || '';
   },
 
-  /** 执行搜索：在列表页原地筛，其它页跳到「全部资源」 */
+  /** 执行搜索：在列表页（含分组页）原地筛，其它页跳到「全部资源」 */
   submit(keyword) {
     const kw = String(keyword || '').trim();
     this.addRecent(kw);
     this.close();
 
-    // 已经在列表页（全部资源 / 精选）了，就不跳转，直接原地筛（体验更顺）
-    if (LIST_PAGES.indexOf(location.pathname) !== -1 && window.ListApp && ListApp.onSubmitSearch) {
-      ListApp.onSubmitSearch(kw);
+    // 已经在列表型页面了，就不跳转，直接原地筛（体验更顺，也不丢当前分组）
+    const app = this.currentPage();
+    if (isListPage() && app && app.onSubmitSearch) {
+      app.onSubmitSearch(kw);
       this.syncUrl(kw);
       return;
     }

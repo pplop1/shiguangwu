@@ -10,7 +10,8 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const BASE = 'http://127.0.0.1:3100';
 const REPORT = path.join(__dirname, 'selftest-report.txt');
-const TOKEN = 'admin123';
+const ADMIN_PWD = 'admin123';      // 后台密码（只用于 POST /api/login 换令牌）
+let TOKEN = '';                    // 站长令牌：服务起来后用密码登录换取
 const lines = [];
 
 // 后台地址不是写死的，从配置里读（改 config.js 的 adminPath 就跟着变）
@@ -103,6 +104,13 @@ async function uploadReq(buf, filename, token) {
   await new Promise(r => setTimeout(r, 1200));
 
   try {
+    // ⚠️ 后台令牌必须走正规登录换取。
+    //    2026-10-28 起服务端已删除「把密码直接当 X-Admin-Token」的兼容路径
+    //    （那条路径会在每个请求上跑一次 scrypt，可被用来打瘫服务）。
+    const boot = await req('POST', '/api/login', { password: ADMIN_PWD });
+    TOKEN = boot.json?.data?.token || '';
+    log(boot.status === 200 && !!TOKEN, '后台登录换取令牌', TOKEN ? '已获取' : '失败');
+
     let r = await req('GET', '/api/site');
     log(r.status === 200 && r.json && r.json.data.categories.length >= 1,
       'GET /api/site', `分类 ${r.json?.data?.categories?.length} 个，资源 ${r.json?.data?.stats?.total} 条`);
@@ -159,7 +167,7 @@ async function uploadReq(buf, filename, token) {
     r = await req('POST', '/api/login', { password: 'wrong-password' });
     log(r.status === 401, '错误密码应被拒绝', 'HTTP ' + r.status);
 
-    r = await req('POST', '/api/login', { password: TOKEN });
+    r = await req('POST', '/api/login', { password: ADMIN_PWD });
     log(r.status === 200 && r.json.ok, '正确密码登录成功');
 
     r = await req('POST', '/api/resources', {

@@ -1113,7 +1113,7 @@ const Admin = {
       if (!btn || btn.disabled) return;
       this.state.page = Number(btn.dataset.page);
       this.loadList();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      UI.scrollTop();
     });
 
     /* ---------- 操作日志：筛选 + 分页 ---------- */
@@ -1141,7 +1141,7 @@ const Admin = {
       if (!btn || btn.disabled) return;
       this.auditState.page = Number(btn.dataset.page);
       this.loadAudit();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      UI.scrollTop();
     });
 
     /* ---------- 失效反馈 ---------- */
@@ -1397,16 +1397,38 @@ const Admin = {
   },
 
   openModal(id) {
-    document.getElementById(id).classList.add('open');
-    document.body.style.overflow = 'hidden';
+    const el = document.getElementById(id);
+    if (!el) return;
+    // 记住是谁打开的：关闭后把焦点还回去，键盘用户不用从头 Tab 一遍
+    this._modalReturnFocus = document.activeElement;
+    el.classList.add('open');
+    // 可访问名取弹窗自己的标题（读屏会念「新增资源，对话框」）
+    if (!el.getAttribute('aria-label')) {
+      const title = el.querySelector('h2, .modal-title, .pane-title');
+      const text = title ? title.textContent.trim() : '';
+      if (text) el.setAttribute('aria-label', text);
+    }
+    // 用统一的滚动锁（量滚动条宽度做补偿），别直接改 body.style.overflow
+    UI.lockScroll();
+    setTimeout(() => { try { el.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 40);
   },
 
   closeModal(id) {
-    document.getElementById(id).classList.remove('open');
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('open');
     // 还有别的弹窗开着（比如分类管理里又弹了确认框）就别放开滚动
-    const stillOpen = ['formModal', 'noticeModal', 'userModal', 'addUserModal', 'adminPwModal', 'adminResetPwModal', 'adminViewPwModal', 'confirmModal']
-      .some(x => document.getElementById(x).classList.contains('open'));
-    document.body.style.overflow = stillOpen ? 'hidden' : '';
+    const stillOpen = ['formModal', 'noticeModal', 'userModal', 'addUserModal', 'adminPwModal', 'adminResetPwModal', 'adminViewPwModal', 'confirmModal', 'importModal', 'catModal']
+      .some(x => {
+        const n = document.getElementById(x);
+        return n && n.classList.contains('open');
+      });
+    if (!stillOpen) {
+      UI.unlockScroll();
+      // 焦点归还给打开它的那个按钮
+      const back = this._modalReturnFocus;
+      this._modalReturnFocus = null;
+      if (back && back.focus && document.contains(back)) back.focus();
+    }
   },
 
   /* ============ 页面切换：公告 / 资源管理 / 用户 ============ */

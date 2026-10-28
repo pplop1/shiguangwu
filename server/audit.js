@@ -83,9 +83,14 @@ function mask(obj) {
 
 function ipOf(req) {
   if (!req) return '';
-  const xff = req.headers && (req.headers['x-forwarded-for'] || '');
-  if (xff) return String(xff).split(',')[0].trim();
-  return (req.socket && req.socket.remoteAddress) || '';
+  // ⚠️ 复用限流模块的 clientIp：口径必须和限流一致。
+  //    以前这里无条件信任 X-Forwarded-For 的最左值，攻击者可以把操作日志
+  //    记成任意 IP —— 审计日志唯一的价值就是事后溯源，这样就废了。
+  try {
+    return require('./ratelimit').clientIp(req) || '';
+  } catch (e) {
+    return (req.socket && req.socket.remoteAddress) || '';
+  }
 }
 
 /* ---------------------------- 记一条日志 ---------------------------- */

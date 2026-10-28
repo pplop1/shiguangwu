@@ -38,6 +38,7 @@ function nowIso() { return new Date().toISOString(); }
 
 /** 确保文件存在：第一次运行建「通用分组」 */
 function ensureFile() {
+  if (sync.isCorrupt(FILE)) return;   // 已隔离：别再建空文件掩盖损坏
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(FILE)) {
     const seed = [{
@@ -61,8 +62,9 @@ function readAll() {
     list = JSON.parse(fs.readFileSync(FILE, 'utf8'));
     if (!Array.isArray(list)) list = [];
   } catch (err) {
-    console.error('⚠️  分组文件格式有误，已重置为空：', err.message);
-    list = [];
+    // ⚠️ 不再「重置为空」：空分组会让所有分类失去归属，且下一次写入会把空表覆盖上去。
+    //    隔离坏文件并抛 500，等人工修复/还原备份。
+    throw sync.isolateCorrupt(FILE, err);
   }
 
   let changed = false;
@@ -77,7 +79,7 @@ function readAll() {
     changed = true;
   }
   if (changed) {
-    try { fs.writeFileSync(FILE, JSON.stringify(list, null, 2), 'utf8'); } catch (e) { /* ignore */ }
+    try { sync.write(FILE, JSON.stringify(list, null, 2)); } catch (e) { /* ignore */ }
   }
   return list.slice().sort((a, b) => a.order - b.order);
 }

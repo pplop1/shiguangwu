@@ -39,9 +39,14 @@ const buckets = new Map();
  */
 function clientIp(req) {
   if (process.env.TRUST_PROXY === '1') {
-    const xff = String((req.headers && req.headers['x-forwarded-for']) || '')
-      .split(',')[0].trim();
-    if (xff) return xff;
+    // ⚠️ 只信任「最后一跳」（代理自己追加的那条）。
+    //    X-Forwarded-For 是逐跳追加的：客户端可以伪造最左边任意条，
+    //    取最左值等于把限流键交给攻击者 —— 每次换一个值就能无限爆破密码。
+    const real = String((req.headers && req.headers['x-real-ip']) || '').trim();
+    if (real) return real;
+    const parts = String((req.headers && req.headers['x-forwarded-for']) || '')
+      .split(',').map(s => s.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1];
   }
   return (req.socket && (req.socket.remoteAddress || req.socket.address)) || 'unknown';
 }
