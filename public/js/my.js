@@ -48,7 +48,7 @@ const My = {
   initTheme() {
     const saved = localStorage.getItem('theme');
     const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.setAttribute('data-theme', saved || (dark ? 'dark' : 'light'));
+    UI.applyTheme(saved || (dark ? 'dark' : 'light'), { persist: !!saved });
   },
 
   bindEvents() {

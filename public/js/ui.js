@@ -417,6 +417,50 @@ const UI = {
     window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
   },
 
+  /* -------------------- 主题 --------------------
+     全站唯一的主题入口：前台顶栏按钮、各页面的 initTheme、后台都走这里，
+     避免「有的地方只改属性、有的地方还写 localStorage」导致状态不同步。 */
+
+  /** 当前主题：'light' | 'dark' */
+  currentTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  },
+
+  /**
+   * 应用主题（唯一入口）
+   * @param {'light'|'dark'} theme
+   * @param {{persist?: boolean}} opts persist 默认 true；初始化时若只是「跟随系统」，传 false 别固化偏好
+   */
+  applyTheme(theme, opts) {
+    const next = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    const persist = !opts || opts.persist !== false;
+    if (persist) {
+      // 无痕模式 / 禁用存储时 setItem 会抛错，不该影响切换本身
+      try { localStorage.setItem('theme', next); } catch (e) { /* ignore */ }
+    }
+    this.syncThemeButton(next);
+    return next;
+  },
+
+  /**
+   * 让顶栏的主题按钮跟上当前主题。
+   * 图标显示由 CSS 按 html[data-theme] 交叉切换，这里只同步无障碍状态与提示文案：
+   * 读屏用户听到的是「深色模式，开关，已开启 / 未开启」，鼠标用户看到的是下一步动作。
+   */
+  syncThemeButton(theme) {
+    const btn = document.getElementById('themeBtn');
+    if (!btn) return;
+    const dark = (theme || this.currentTheme()) === 'dark';
+    btn.setAttribute('aria-checked', dark ? 'true' : 'false');
+    btn.setAttribute('title', dark ? '切换到浅色模式' : '切换到深色模式');
+  },
+
+  /** 在浅色 / 深色之间来回切换（同一个按钮点一次切一次） */
+  toggleTheme() {
+    return this.applyTheme(this.currentTheme() === 'dark' ? 'light' : 'dark');
+  },
+
   /**
    * 搜索联想：命中的资源列表
    * @param {Array}  list        命中的资源

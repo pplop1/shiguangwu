@@ -83,12 +83,14 @@ const HomeApp = {
   initTheme() {
     const saved = localStorage.getItem('theme');
     const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    this.applyTheme(saved || (systemDark ? 'dark' : 'light'));
+    // 手动选过就沿用（并保留已存的值）；没选过则跟随系统，且不写 localStorage ——
+    // 否则「跟随系统」会在第一次访问时就被固化成固定主题。
+    this.applyTheme(saved || (systemDark ? 'dark' : 'light'), { persist: !!saved });
   },
 
-  applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('theme', theme);
+  applyTheme(theme, opts) {
+    // 统一走 UI.applyTheme：同一个入口，顺带同步顶栏按钮的 aria / title
+    return UI.applyTheme(theme, opts);
   },
 
   bindEvents() {

@@ -733,12 +733,12 @@ const Admin = {
 
   /* ============ 事件绑定 ============ */
   bindEvents() {
-    // 主题
-    document.getElementById('themeBtn').addEventListener('click', () => {
-      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', next);
-      localStorage.setItem('theme', next);
-    });
+    // 主题：单按钮来回切，逻辑统一在 ui.js（前台后台同一套）
+    const themeBtn = document.getElementById('themeBtn');
+    if (themeBtn) {
+      UI.syncThemeButton();
+      themeBtn.addEventListener('click', () => UI.toggleTheme());
+    }
 
     // ⚠️ 并发冲突事件：当后端返回 409（别人先改了同一份数据）时，api.js 会广播这个事件。
     //    这里静默刷新当前分页 —— 配合 ui.js 对冲突提示文案的「完全不渲染」，

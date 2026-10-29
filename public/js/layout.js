@@ -320,8 +320,11 @@ const Layout = {
     </div>
   </div>
         </div>
-        <button class="theme-switch" id="themeBtn" type="button" title="切换深色 / 浅色模式"
-                aria-label="切换深色 / 浅色模式">
+        <!-- 主题切换：单按钮。点一下在浅色 / 深色之间来回切，
+             图标由 CSS 按 html[data-theme] 交叉淡入+旋转，无需 JS 换 DOM。
+             role=switch + aria-checked 让读屏能播报「深色模式 开/关」。 -->
+        <button class="theme-switch" id="themeBtn" type="button" role="switch"
+                aria-checked="false" aria-label="深色模式" title="切换到深色模式">
           <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4.1" />
@@ -510,13 +513,16 @@ const Layout = {
     // 主题切换按钮（顶栏是常驻 DOM，只绑一次，软导航不会叠加监听）
     const themeBtn = document.getElementById('themeBtn');
     if (themeBtn) {
-      themeBtn.addEventListener('click', () => {
-        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem('theme', next);
-      });
+      UI.syncThemeButton();                    // 首屏先把 aria/title 对齐当前主题
+      themeBtn.addEventListener('click', () => UI.toggleTheme());
     }
   },
+
+  /* ---------------- 主题（向后兼容的转发） ----------------
+     真正的实现在 ui.js：Layout 与后台都调同一套，避免两处逻辑漂移。 */
+  currentTheme() { return UI.currentTheme(); },
+  applyTheme(theme, opts) { return UI.applyTheme(theme, opts); },
+  toggleTheme() { return UI.toggleTheme(); },
 
   /** 打开弹窗前：记下焦点来自哪里，并把焦点送进弹窗 */
   focusModal(rootSelector) {

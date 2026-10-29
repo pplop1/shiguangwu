@@ -163,56 +163,63 @@
 .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .topbar-actions { display: flex; align-items: center; gap: 0.5333rem; }
-/* 主题切换：太阳 / 月亮 滑动开关（主流产品的分段开关样式）
-   轨道两端是图标，白色滑块跟随主题滑到对应一侧；点击逻辑仍是原来的 #themeBtn */
+/* ---------------- 主题切换：单按钮（2026-10-29 改版） ----------------
+   点**同一个**按钮在浅色 / 深色之间来回切，不再用「轨道 + 滑块」的分段开关。
+   外观随主题同步变化：
+     · 图标：浅色显示太阳、深色显示月亮；两个图标叠在同一格，靠 opacity + rotate
+       交叉切换（只动 transform/opacity，符合本站动效红线，不碰宽高和阴影）
+     · 状态标识：当前生效的一侧用语义色（白天暖橙 / 夜里冷蓝）+ 深色下更亮的边框，
+       不看图标也能一眼判断现在是什么主题
+     · 触感：hover 底色加深、active 微微回弹，过渡统一用 --dur-fast / --dur
+   兼容：#themeBtn 这个 id 和 .theme-switch 这个类名都保留，旧的调用方式不受影响 */
 .theme-switch {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: center;
-  justify-items: center;
-  width: 3.4rem;
-  /* 触摸目标高度提到 ~40px（原来是 2rem=30px，手机上偏窄） */
+  place-items: center;
+  width: 2.6rem;
   height: 2.6rem;
-  padding: 0.15rem;
   flex-shrink: 0;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 50%;
   background: var(--surface-2);
-  color: var(--text-3);
-  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease),
+              color var(--dur-fast) var(--ease);
 }
-.theme-switch::before {
-  content: '';
-  position: absolute;
-  top: 0.15rem;
-  left: 0.15rem;
-  width: calc(50% - 0.15rem);
-  height: calc(100% - 0.3rem);
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  transition: transform var(--dur) var(--ease), background var(--dur) var(--ease),
-              border-color var(--dur) var(--ease);
+.theme-switch:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+.theme-switch:active { background: var(--surface); }
+.theme-switch:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 .theme-switch svg {
-  position: relative;
-  z-index: 1;
-  width: 0.85rem;
-  height: 0.85rem;
+  position: absolute;
+  width: 1.05rem;
+  height: 1.05rem;
   display: block;
-  color: var(--text-3);
-  transition: color var(--dur) var(--ease);
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
-.theme-switch:hover { border-color: var(--border-strong); }
-/* 浅色：滑块在太阳侧，太阳高亮；深色：滑块在月亮侧，月亮高亮 */
-html[data-theme='light'] .theme-switch .icon-sun,
-html[data-theme='dark'] .theme-switch .icon-moon { color: var(--text); }
-html[data-theme='dark'] .theme-switch::before {
-  transform: translateX(100%);
-  background: var(--surface-3);
-  border-color: var(--border-strong);
+/* 浅色：太阳在位，月亮转到 -70° 藏起来 */
+.theme-switch .icon-sun { opacity: 1; transform: rotate(0deg); }
+.theme-switch .icon-moon { opacity: 0; transform: rotate(-70deg); }
+/* 深色：月亮在位，太阳转到 70° 藏起来 */
+html[data-theme='dark'] .theme-switch .icon-sun { opacity: 0; transform: rotate(70deg); }
+html[data-theme='dark'] .theme-switch .icon-moon { opacity: 1; transform: rotate(0deg); }
+
+/* 状态标识：白天暖橙、夜里冷蓝；深色下边框提亮，和夜里背景分得开 */
+html[data-theme='light'] .theme-switch { color: #b45309; }
+html[data-theme='light'] .theme-switch:hover { color: #92400e; }
+html[data-theme='dark'] .theme-switch { color: #9db8ff; border-color: var(--border-strong); }
+html[data-theme='dark'] .theme-switch:hover { color: #bccdff; }
+
+/* 手机上把可点区域放大到 ~44px（顶栏高度够，不会挤成一团） */
+@media (max-width: 899px) {
+  .theme-switch { width: 2.75rem; height: 2.75rem; }
 }
 
 /* ---------------- 搜索框（在顶栏里，靠右显示） ----------------
