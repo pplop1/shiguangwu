@@ -196,6 +196,17 @@ async function uploadReq(buf, filename, token) {
     r = await req('POST', '/api/resources', { title: '【自测】没有链接', category: 'software', links: [] }, TOKEN);
     log(r.status === 400, '一条网盘链接都没有时会被拒绝', r.json?.message);
 
+    // 失效反馈：必须指明「哪个网盘」（2026-10-29 起，便于管理员定位）
+    r = await req('POST', '/api/reports', { resourceId: newId }, TOKEN);
+    log(r.status === 400, '反馈不带网盘会被拒绝', 'HTTP ' + r.status + ' ' + (r.json?.message || ''));
+
+    r = await req('POST', '/api/reports', { resourceId: newId, netdisk: '百度网盘' }, TOKEN);
+    log(r.status === 200 && r.json?.data?.netdisk === '百度网盘',
+      '反馈指明网盘后可以提交', 'HTTP ' + r.status + ' ' + (r.json?.data?.netdisk || ''));
+
+    r = await req('POST', '/api/reports', { resourceId: newId, netdisk: '不存在的网盘' }, TOKEN);
+    log(r.status === 400, '反馈里伪造网盘名会被拒绝', 'HTTP ' + r.status + ' ' + (r.json?.message || ''));
+
     r = await req('POST', '/api/resources', {
       title: '【自测】老格式兼容', category: 'software', netdisk: '阿里云盘', link: 'https://example.com/legacy'
     }, TOKEN);

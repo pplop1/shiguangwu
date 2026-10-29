@@ -566,6 +566,8 @@ const UI = {
   /* -------------------- 详情弹窗 -------------------- */
 
   renderModal(item) {
+    // 记住当前详情：底部「链接失效？」要按这条资源的网盘列表动态生成选项
+    this._detail = item;
     const cat = this.categoryInfo(item.category);
     const links = this.linksOf(item).filter(l => this.safeUrl(l.link));
     const primary = links[0] || {};
@@ -673,5 +675,139 @@ const UI = {
           </div>
         </div>
       </div>`;
+  },
+
+  /* -------------------- 反馈链接失效 --------------------
+     点详情底部「链接失效？」时打开：选项按这条资源的网盘**动态生成**，
+     有几个网盘就有几项、一一对应，选一个提交，后台就知道坏的是哪一个。
+     radio 用原生控件 —— 键盘、读屏、触摸天然可用，不需要额外造轮子。 */
+
+  /** 可反馈的网盘链接（规则和详情里展示的那份一致：必须有网盘名 + 合法 http(s) 链接） */
+  reportLinksOf(item) {
+    return this.linksOf(item || this._detail || {})
+      .filter(l => l && l.netdisk && this.safeUrl(l.link));
+  },
+
+  /** 链接特征：域名 + 末两段路径，用来区分「同一网盘的多条链接」 */
+  linkTail(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return '';
+    try {
+      const u = new URL(raw);
+      const segs = u.pathname.split('/').filter(Boolean).slice(-2);
+      return (u.hostname.replace(/^www\./, '') + (segs.length ? '/' + segs.join('/') : '')).slice(0, 48);
+    } catch (e) {
+      return raw.replace(/^https?:\/\//, '').slice(0, 48);
+    }
+  },
+
+  /** 打开反馈弹窗 */
+  openReport() {
+    const item = this._detail;
+    if (!item) return;
+    const links = this.reportLinksOf(item);
+    if (!links.length) {
+      this.toast('这条资源还没有可用的网盘链接，暂时无法反馈');
+      return;
+    }
+    const modal = document.getElementById('reportModal');
+    if (!modal) return;
+
+    document.getElementById('reportBody').innerHTML = this.renderReportOptions(links);
+    const err = document.getElementById('reportErr');
+    if (err) { err.hidden = true; err.textContent = ''; }
+
+    const submit = document.getElementById('reportSubmit');
+    if (submit) {
+      submit.disabled = false;
+      submit.textContent = links.length > 1 ? '提交反馈' : '确认反馈';
+    }
+
+    modal.classList.add('open');
+    this.lockScroll();
+    this.syncReportOptions();
+    if (window.Layout && Layout.focusModal) Layout.focusModal('#reportModal .report-panel');
+  },
+
+  /** 选中态跟着 radio 走（不依赖 CSS :has，兼容性更稳） */
+  syncReportOptions() {
+    const modal = document.getElementById('reportModal');
+    if (!modal) return;
+    modal.querySelectorAll('.report-opt').forEach(el => {
+      const input = el.querySelector('input[type="radio"]');
+      el.classList.toggle('is-on', !!(input && input.checked));
+    });
+  },
+
+  /** 选项列表：一个网盘一行，默认选中第一个（少一次点击，也明确「就是你选的这个」） */
+  renderReportOptions(links) {
+    const rows = links.map((l, i) => `
+      <label class="report-opt">
+        <input type="radio" name="reportNetdisk" value="${i}"${i === 0 ? ' checked' : ''} />
+        <span class="report-opt-main">
+          <span class="report-opt-name">${this.esc(l.netdisk)}</span>
+          <span class="report-opt-link">${this.esc(this.linkTail(l.link))}</span>
+        </span>
+        <span class="report-opt-tick" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"
+               stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg>
+        </span>
+      </label>`).join('');
+
+    const tip = links.length > 1
+      ? `这条资源挂了 ${links.length} 个网盘，请选中打不开的那一个（只反馈一个就够）。`
+      : '这条资源只有 1 个网盘，确认后提交即可。';
+
+    return `<p class="report-tip">${tip}</p>
+      <div class="report-opts" role="radiogroup" aria-label="选择失效的网盘">${rows}</div>
+      <p class="report-err" id="reportErr" role="alert" hidden></p>`;
+  },
+
+  /** 关闭反馈弹窗（详情还开着时不解滚动锁，否则背后会跟着滚） */
+  closeReport() {
+    const modal = document.getElementById('reportModal');
+    if (modal) modal.classList.remove('open');
+    const detail = document.getElementById('modal');
+    if (!detail || !detail.classList.contains('open')) this.unlockScroll();
+    if (window.Layout && Layout.restoreFocus) Layout.restoreFocus();
+  },
+
+  /** 提交反馈：成功关弹窗 + toast 说明「已反馈哪个网盘」，失败在弹窗内就地提示 */
+  async submitReport() {
+    const modal = document.getElementById('reportModal');
+    const item = this._detail;
+    if (!modal || !modal.classList.contains('open') || !item) return;
+
+    const links = this.reportLinksOf(item);
+    const picked = modal.querySelector('input[name="reportNetdisk"]:checked');
+    const err = document.getElementById('reportErr');
+    const submit = document.getElementById('reportSubmit');
+    const idx = picked ? Number(picked.value) : -1;
+
+    if (!picked || !links[idx]) {
+      if (err) { err.hidden = false; err.textContent = '请先选中一个网盘，再提交'; }
+      return;
+    }
+
+    const chosen = links[idx];
+    const label = chosen.netdisk;
+    const oldText = submit ? submit.textContent : '';
+    if (submit) { submit.disabled = true; submit.textContent = '提交中…'; }
+    if (err) { err.hidden = true; err.textContent = ''; }
+
+    try {
+      const r = await API.reportBroken(item.id, {
+        netdisk: label,
+        // 同一个网盘挂多条链接时，靠这个特征让服务端定位到具体那一条
+        linkTail: this.linkTail(chosen.link)
+      });
+      this.closeReport();
+      this.toast(r && r.duplicated
+        ? `「${label}」这条已经反馈过了，站长会尽快核实`
+        : `已反馈「${label}」链接失效，站长会尽快核实，谢谢！`);
+    } catch (e) {
+      if (err) { err.hidden = false; err.textContent = e.message || '提交失败，请稍后再试'; }
+      if (submit) { submit.disabled = false; submit.textContent = oldText || '提交反馈'; }
+    }
   }
 };

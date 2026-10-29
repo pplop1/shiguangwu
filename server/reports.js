@@ -66,6 +66,10 @@ function create(input = {}) {
     err.status = 400;
     throw err;
   }
+  // ⚠️ 网盘名由服务端从资源的 links 里取出后传入（见 server.js 的 POST /api/reports），
+  //    不接受前端随便传 —— 否则后台看到的「问题来源」可能是伪造的。
+  const netdisk = String(input.netdisk || '').trim().slice(0, 40);
+  const linkTail = String(input.linkTail || '').trim().slice(0, 60);
 
   const list = readAll();
   // ⚠️ 只保存 IP 的哈希：既能做「同一 IP 10 分钟内只记一次」的去重，
@@ -76,9 +80,12 @@ function create(input = {}) {
     : '';
   const now = Date.now();
 
-  // 去重：同一 IP 对同一条资源，10 分钟内只算一次
+  // 去重：同一 IP、同一条资源、**同一个网盘**，10 分钟内只算一次。
+  // 带上网盘是必须的：一个资源挂 3 个网盘，用户先反馈夸克、再反馈百度，
+  // 如果只按「IP + 资源」去重，第二次会被误判成重复而丢掉。
   const recent = list.find(r =>
     r.resourceId === resourceId &&
+    (r.netdisk || '') === netdisk &&
     r.ip === ip &&
     now - new Date(r.createdAt).getTime() < DEDUPE_MS
   );
@@ -88,6 +95,8 @@ function create(input = {}) {
     id: nextId(list),
     resourceId,
     resourceTitle: String(input.resourceTitle || '').slice(0, 120),
+    netdisk,                                   // 具体是哪个网盘坏了（空 = 老数据/未指定）
+    linkTail,                                  // 链接尾部片段，方便管理员在资源里定位那一条
     reason: String(input.reason || '链接打不开').slice(0, 200),
     ip,
     status: 'pending',

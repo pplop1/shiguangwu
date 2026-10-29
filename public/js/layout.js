@@ -43,6 +43,7 @@ const Layout = {
     this.renderModal();
     this.renderUserModals();
     this.renderToast();
+    this.renderReportModal();
     document.body.classList.toggle('has-side-nav', !!document.querySelector('.site-side'));
     document.body.classList.toggle('wide-page', !!opt.wide);
     // 只有首次进站才初始化用户态；软导航时顶栏/弹窗都是同一份 DOM，不重复绑定
@@ -438,6 +439,33 @@ const Layout = {
     host.outerHTML = '<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>';
   },
 
+  /**
+   * 「反馈链接失效」弹窗。
+   * 只在这里注入一次（全站共用），内容由 UI.openReport 按资源的网盘列表动态渲染。
+   * 放在 body 末尾，层级高于详情弹窗（z-index 见 components.css 的 .report-modal）。
+   */
+  renderReportModal() {
+    if (document.getElementById('reportModal')) return;
+    const div = document.createElement('div');
+    div.innerHTML = `
+  <div class="modal report-modal" id="reportModal" role="dialog" aria-modal="true"
+       tabindex="-1" aria-labelledby="reportTitle">
+    <div class="modal-mask" data-report-close></div>
+    <div class="modal-panel report-panel">
+      <div class="report-head">
+        <h3 id="reportTitle">哪个网盘的链接打不开？</h3>
+        <p>选一个就行，站长能直接定位到出问题的那一条。</p>
+      </div>
+      <div class="report-body" id="reportBody"></div>
+      <div class="report-foot">
+        <button class="btn btn-ghost" type="button" data-report-close>取消</button>
+        <button class="btn btn-primary" type="button" id="reportSubmit">提交反馈</button>
+      </div>
+    </div>
+  </div>`;
+    document.body.appendChild(div.firstElementChild);
+  },
+
   /* ---------------- 小工具：回到顶部 + 年份 ---------------- */
   bindCommon() {
     if (this._commonBound) return;
@@ -489,25 +517,43 @@ const Layout = {
     }
 
     /* 失效链接反馈：全站统一委托一次。
-       「资源详情弹窗」和「资源独立页」里都有 [data-report]，逻辑不重复写。 */
+       「资源详情弹窗」和「资源独立页」里都有 [data-report]，
+       点了先弹「选哪个网盘」的选项，不再是笼统地报一句「链接坏了」。 */
     if (!document.body.dataset.reportBound) {
       document.body.dataset.reportBound = '1';
-      document.addEventListener('click', async e => {
+
+      // ① 点「链接失效？」→ 打开弹窗（内容按这条资源的网盘列表动态生成）
+      document.addEventListener('click', e => {
         const btn = e.target.closest('[data-report]');
         if (!btn || btn.disabled) return;
-        btn.disabled = true;
-        try {
-          const r = await API.reportBroken(btn.dataset.report);
-          UI.toast(r && r.duplicated
-            ? '已经收到你的反馈了，站长会尽快核实'
-            : '已收到反馈，站长会尽快核实，谢谢！');
-        } catch (err) {
-          UI.toast(err.message);
-        } finally {
-          // 给 2 秒冷却：避免手抖连点（服务端另有 10 分钟去重）
-          setTimeout(() => { btn.disabled = false; }, 2000);
-        }
+        e.preventDefault();
+        UI.openReport();
       });
+
+      // ② 弹窗内的关闭 / 提交
+      document.addEventListener('click', e => {
+        const modal = document.getElementById('reportModal');
+        if (!modal || !modal.classList.contains('open')) return;
+        if (e.target.closest('[data-report-close]')) { UI.closeReport(); return; }
+        if (e.target.closest('#reportSubmit')) UI.submitReport();
+      });
+
+      // ③ 选中态：radio 变了就同步整行高亮（用委托，选项重建后不用重新绑）
+      document.addEventListener('change', e => {
+        if (!e.target.matches || !e.target.matches('input[name="reportNetdisk"]')) return;
+        UI.syncReportOptions();
+      });
+
+      // ③ Esc 关弹窗：用捕获阶段截住，避免同时触发详情弹窗的 Esc（两个一起关）
+      document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        const modal = document.getElementById('reportModal');
+        if (modal && modal.classList.contains('open')) {
+          e.stopPropagation();
+          e.preventDefault();
+          UI.closeReport();
+        }
+      }, true);
     }
 
     // 主题切换按钮（顶栏是常驻 DOM，只绑一次，软导航不会叠加监听）

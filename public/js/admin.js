@@ -2235,11 +2235,15 @@ const Admin = {
         <div class="report-main">
           <div class="report-title">
             <span>${UI.esc(title)}</span>
+            ${r.netdisk
+              ? `<span class="pill pill-netdisk" title="用户反馈失效的网盘">${UI.esc(r.netdisk)}</span>`
+              : '<span class="pill pill-more">未指定网盘</span>'}
             ${r.status === 'pending' ? '' : `<span class="pill pill-more">${statusText[r.status] || r.status}</span>`}
             ${r.resourceExists === false ? '<span class="pill pill-more">资源已不存在</span>' : ''}
           </div>
           <div class="report-meta">
             <span>${UI.formatDate(r.createdAt)}</span>
+            ${r.linkTail ? `<span class="report-linktail">${UI.esc(r.linkTail)}</span>` : ''}
             <span>${UI.esc(r.reason || '链接打不开')}</span>
             ${r.handledBy ? `<span>处理人：${UI.esc(r.handledBy)}</span>` : ''}
           </div>

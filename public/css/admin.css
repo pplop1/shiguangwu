@@ -283,6 +283,24 @@ table.admin-table { width: 100%; border-collapse: collapse; min-width: 900px; }
 }
 /* 多网盘时跟在后面的 +N 等中性标签 */
 .pill-more { background: var(--surface-3); color: var(--text-2); }
+/* 失效反馈里的「哪个网盘」：要一眼看到，用主色描边而不是色块（不与状态标签抢视线） */
+.pill-netdisk {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid var(--primary-border);
+  font-weight: 500;
+}
+html[data-theme='dark'] .pill-netdisk { color: #a8c0ff; }
+/* 反馈里附带的链接特征（pan.quark.cn/s/xxx），等宽字体更像"证据" */
+.report-linktail {
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 0.76rem;
+  color: var(--text-3);
+  max-width: 22rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .row-actions { display: flex; gap: 0.4rem; white-space: nowrap; }
 
 /* ---------------- 弹窗通用 ---------------- */

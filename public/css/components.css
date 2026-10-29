@@ -334,6 +334,126 @@ html[data-theme='dark'] .sk-line::after {
 .modal-panel:focus,
 .modal-panel:focus-visible { outline: none; }
 
+/* ---------------- 反馈链接失效弹窗 ----------------
+   从资源详情里唤起，所以层级要比详情弹窗（z-index:100）更高，
+   否则会被详情盖住、看起来像"点了没反应"。
+   ⚠️ 不加 .modal-panel 的 88vh 滚动：这个弹窗内容少，让它按内容自适应高度。 */
+.report-modal { z-index: 110; }
+.report-panel {
+  max-width: 26rem;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 1.35rem 1.35rem 1.1rem;
+  border-radius: var(--radius);
+}
+.report-head h3 {
+  margin: 0 0 0.28rem;
+  font-size: 1.06rem;
+  line-height: 1.4;
+}
+.report-head p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+.report-body { margin-top: 1rem; }
+.report-tip {
+  margin: 0 0 0.6rem;
+  color: var(--text-2);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+.report-opts { display: flex; flex-direction: column; gap: 0.45rem; }
+
+/* 整行可点：label 包住 radio，点哪儿都能选中，不用瞄准小圆圈 */
+.report-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.62rem 0.72rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.report-opt:hover { border-color: var(--border-strong); }
+/* radio 留在无障碍树里（键盘/读屏照常），视觉上隐藏，用自绘的勾选标记 */
+.report-opt input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.report-opt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  flex: 1;
+}
+.report-opt-name { font-size: 0.94rem; font-weight: 600; }
+.report-opt-link {
+  font-size: 0.76rem;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.report-opt-tick {
+  width: 1.15rem;
+  height: 1.15rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  color: transparent;
+  flex-shrink: 0;
+  transition: background var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease),
+              color var(--dur-fast) var(--ease);
+}
+.report-opt-tick svg { width: 0.72rem; height: 0.72rem; }
+/* 选中态（由 UI.syncReportOptions 加 .is-on，不依赖 :has，老浏览器也稳） */
+.report-opt.is-on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.report-opt.is-on .report-opt-tick {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+html[data-theme='dark'] .report-opt.is-on .report-opt-tick { color: #0b1220; }
+/* 键盘聚焦：焦点环画在整行上（radio 本身是视觉隐藏的） */
+.report-opt:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.report-err {
+  margin: 0.62rem 0 0;
+  color: var(--danger);
+  font-size: 0.82rem;
+}
+.report-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.05rem;
+}
+@media (max-width: 480px) {
+  .report-panel { max-width: none; padding: 1.15rem 1rem 1rem; }
+  .report-foot { flex-direction: column-reverse; }
+  .report-foot .btn { width: 100%; }
+}
+
 /* 资源详情弹窗比其它弹窗宽一档：左边封面、右边标题和速览
    ⚠️ 高度固定（不是 max-height）：不同资源的弹窗尺寸完全一致，
       内容多少只影响中间滚动区，不会改变弹窗外框。 */

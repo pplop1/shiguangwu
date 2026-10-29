@@ -119,8 +119,14 @@ const API = {
   },
 
   /** 报告「链接打不开」（免登录；服务端按 IP 限频 + 同一条资源 10 分钟去重） */
-  reportBroken(resourceId) {
-    return this.request('/reports', { method: 'POST', body: { resourceId }, user: true, admin: true });
+  /**
+   * 反馈链接失效
+   * @param {string} resourceId
+   * @param {Object} payload { linkIndex, netdisk } —— 指出具体是哪个网盘的链接
+   */
+  reportBroken(resourceId, payload) {
+    const body = Object.assign({ resourceId }, payload || {});
+    return this.request('/reports', { method: 'POST', body, user: true, admin: true });
   },
 
   /* -------------------- 失效反馈（后台） -------------------- */

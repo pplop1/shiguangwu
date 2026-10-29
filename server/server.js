@@ -289,6 +289,24 @@ function readBody(req, limit = 2 * 1024 * 1024) {
 
 /** 校验管理员身份：请求头里带上正确的 token 才算登录 */
 
+/**
+ * 链接特征：域名 + 末两段路径（如 pan.quark.cn/s/1a2b3c）。
+ * 用于「失效反馈」里定位到具体哪一条链接 —— 同一个资源可能挂了同一网盘的两条链接。
+ * 只取路径片段，不碰提取码等敏感信息。
+ */
+function linkSignature(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  try {
+    const u = new URL(raw);
+    const segs = u.pathname.split('/').filter(Boolean).slice(-2);
+    const tail = segs.join('/');
+    return (u.hostname + (tail ? '/' + tail : '')).slice(0, 60);
+  } catch (e) {
+    return raw.slice(0, 60);
+  }
+}
+
 /* ---------------- 身份与权限 ----------------
    两类后台身份：
    - 站长（owner）：拿「后台密码」来的，拥有全部权限，不可被限制
@@ -1335,19 +1353,51 @@ async function handleApi(req, res, pathname, query) {
     const item = db.getById(String(body.resourceId || '').trim());
     if (!item) return sendJson(res, 404, { ok: false, message: '这条资源已经不存在了' });
 
+    // ⚠️ 「哪个网盘的链接坏了」必须由服务端从真实 links 里取，不能信前端传的字符串：
+    //    否则后台看到的来源可能是伪造的（比如传一个不存在的网盘名）。
+    // 只认「有网盘名 + 合法 http(s) 链接」的条目 —— 和前台详情里展示的那份规则一致。
+    const links = (Array.isArray(item.links) ? item.links : [])
+      .filter(l => l && l.netdisk && /^https?:\/\//i.test(String(l.link || '')));
+    if (!links.length) {
+      return sendJson(res, 400, { ok: false, message: '这条资源还没有网盘链接可以反馈' });
+    }
+
+    // 前端传「网盘名 + 链接特征」而不是数组下标：下标会因过滤规则细微差异而错位，
+    // 名字 + 特征则是稳定标识。同一个网盘挂了多条链接时，用 linkTail 精确区分。
+    const wantName = String(body.netdisk || '').trim();
+    const wantTail = String(body.linkTail || '').trim();
+    let picked = null;
+    const sameName = wantName ? links.filter(l => String(l.netdisk) === wantName) : [];
+    if (sameName.length === 1) {
+      picked = sameName[0];
+    } else if (sameName.length > 1) {
+      picked = (wantTail && sameName.find(l => linkSignature(l.link) === wantTail)) || sameName[0];
+    }
+    if (!picked) {
+      // 兜底：非常老的调用只传了下标
+      const idx = Number(body.linkIndex);
+      if (Number.isInteger(idx) && idx >= 0 && idx < links.length) picked = links[idx];
+    }
+    if (!picked) {
+      return sendJson(res, 400, { ok: false, message: '请选择具体是哪个网盘的链接失效' });
+    }
+
     const r = reports.create({
       resourceId: item.id,
       resourceTitle: item.title,
+      netdisk: picked.netdisk,
+      // 存一段链接特征（域名 + 末两段路径），后台能据此在资源里找到那一条
+      linkTail: linkSignature(picked.link),
       reason: body.reason,
       ip: ratelimit.clientIp(req)
     });
 
     return sendJson(res, 200, {
       ok: true,
-      data: { duplicated: r.duplicated },
+      data: { duplicated: r.duplicated, netdisk: picked.netdisk },
       message: r.duplicated
         ? '已经收到你的反馈了，站长会尽快核实'
-        : '已收到反馈，站长会尽快核实，谢谢！'
+        : '已收到「' + picked.netdisk + '」的失效反馈，站长会尽快核实，谢谢！'
     });
   }
 
