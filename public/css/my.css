@@ -409,52 +409,225 @@
 .my-report-status.is-ignored { background: var(--surface-3); color: var(--text-3); }
 html[data-theme='dark'] .my-report-status.is-resolved { background: rgba(61, 220, 132, 0.16); color: #7ff0b0; }
 
-/* 一条公告 */
+/* 一条公告：整条是按钮，点开看全文（键盘可 Tab、可回车） */
 .my-notice {
+  width: 100%;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.6rem;
+  align-items: center;
+  gap: 0.5rem;
   padding: 0.5rem 0.62rem;
+  border: 1px solid transparent;    /* 预留，hover 时才描边，避免布局跳动 */
   border-radius: var(--radius-sm);
   background: var(--surface-2);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease);
+}
+.my-notice:hover { background: var(--surface-3); border-color: var(--border); }
+.my-notice:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.my-notice-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
 }
 .my-notice-title {
-  min-width: 0;
   font-size: 0.86rem;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.my-notice-date { flex-shrink: 0; font-size: 0.74rem; color: var(--text-3); }
-
-/* ---------------- 编辑资料弹窗 ---------------- */
-.profile-panel { max-width: 24rem; }
-/* ⚠️ 右上角有关闭按钮（absolute 定位，占 right 0.8rem + 约 2rem 宽），
-   说明文字必须让出这 3rem，否则会被 ✕ 压住 */
-.profile-head { padding-right: 3rem; }
-.profile-head h2 { margin: 0 0 0.25rem; font-size: 1.06rem; }
-.profile-head p {
-  margin: 0 0 1rem;
-  color: var(--text-2);
-  font-size: 0.84rem;
-  line-height: 1.55;
+.my-notice-date { font-size: 0.74rem; color: var(--text-3); }
+.my-notice-arrow {
+  flex-shrink: 0;
+  width: 0.9rem;
+  height: 0.9rem;
+  color: var(--text-3);
+  transition: transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-.field-hint { margin: 0.3rem 0 0; font-size: 0.76rem; color: var(--text-3); }
-.profile-err { margin: 0.5rem 0 0; color: var(--danger); font-size: 0.82rem; }
+.my-notice:hover .my-notice-arrow { transform: translateX(2px); color: var(--primary); }
+
+/* ============================================================
+   编辑资料弹窗（2026-10-30 精修）
+   PC：居中卡片，信息分三层（标题 → 头像带 → 表单），用分隔线收口
+   手机：底部抽屉，见文末 <=640 段
+   ============================================================ */
+.profile-panel {
+  max-width: 26rem;
+  padding: 1.5rem 1.5rem 1.2rem;
+  border-radius: var(--radius-lg);
+}
+/* 右上角有关闭按钮（absolute，占 right 0.8rem + 约 2rem），标题区要让出位置 */
+.profile-head { padding-right: 2.6rem; margin-bottom: 1.15rem; }
+.profile-head h2 {
+  margin: 0 0 0.3rem;
+  font-size: 1.12rem;
+  letter-spacing: -0.01em;
+}
+.profile-head p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+/* 头像带：预览 + 说明 + 换头像，一眼看出"这里能改什么" */
+.profile-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  margin-bottom: 1.15rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.profile-avatar { flex-shrink: 0; width: 2.6rem; height: 2.6rem; }
+.profile-avatar img,
+.profile-avatar svg { width: 100%; height: 100%; border-radius: 50%; display: block; }
+.profile-avatar-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.profile-avatar-text b { font-size: 0.86rem; font-weight: 600; color: var(--text); }
+.profile-avatar-text span { font-size: 0.76rem; color: var(--text-3); }
+
+/* 字段头：左标签、右计数 / 「选填」标记 */
+.field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+.field-head label { font-size: 0.85rem; font-weight: 500; color: var(--text); }
+.field-count {
+  font-size: 0.74rem;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.field-count.is-full { color: #b45309; }
+html[data-theme='dark'] .field-count.is-full { color: #f0b775; }
+.field-optional {
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--text-3);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+.field-hint { margin: 0.32rem 0 0; font-size: 0.76rem; color: var(--text-3); line-height: 1.5; }
+.profile-panel .field { margin-bottom: 0.95rem; }
+.profile-panel .field:last-of-type { margin-bottom: 0; }
+/* 输入聚焦时整块稍微提亮，明确"正在编辑这一项" */
+.profile-panel .input:focus { border-color: var(--primary); }
+
+.profile-err {
+  margin: 0.8rem 0 0;
+  padding: 0.45rem 0.62rem;
+  border-radius: var(--radius-sm);
+  background: rgba(220, 38, 38, 0.09);
+  color: var(--danger);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
 .profile-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 1rem;
+  gap: 0.55rem;
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------------- 公告详情弹窗 ---------------- */
+.notice-detail-panel {
+  max-width: 32rem;
+  max-height: 86vh;
+  padding: 1.5rem 1.5rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+}
+.nd-head { padding-right: 2.6rem; margin-bottom: 0.9rem; }
+.nd-head h2 { margin: 0 0 0.3rem; font-size: 1.12rem; line-height: 1.45; }
+.nd-meta { margin: 0; font-size: 0.78rem; color: var(--text-3); }
+.nd-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 0.2rem;          /* 滚动条别压到字 */
+  color: var(--text-2);
+  font-size: 0.9rem;
+  line-height: 1.75;
+  overscroll-behavior: contain;
+}
+.nd-body .notice-doc-text { color: var(--text-2); }
+/* 正文段落间距（.notice-h / .notice-gap 是全局公告排版类，直接复用） */
+.nd-body p { margin: 0 0 0.62rem; }
+.nd-body p:last-child { margin-bottom: 0; }
+.nd-body .notice-h:first-child { margin-top: 0; }
+.nd-empty { color: var(--text-3); font-size: 0.86rem; }
+.nd-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1.1rem;
+  padding-top: 0.95rem;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------------- 手机端：弹窗改成底部抽屉 ----------------
+   PC 居中卡片 / 手机底部升起，**内容是同一套、逻辑同一条**，只换呈现方式：
+   · 拇指自然落在屏幕下半区，按钮全宽更好点
+   · 顶部一条拖拽提示，暗示"能往下滑走"
+   · 底部预留 safe-area，避开 iPhone 小黑条 */
+.modal-grip {
+  display: none;
+  width: 2.4rem;
+  height: 0.25rem;
+  margin: 0 auto 0.7rem;
+  border-radius: 99px;
+  background: var(--border-strong);
+}
+@keyframes sheetUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (max-width: 640px) {
+  .profile-modal,
+  .notice-detail-modal,
+  .report-modal { align-items: flex-end; padding: 0; }
+
+  .profile-panel,
+  .notice-detail-panel,
+  .report-panel {
+    max-width: none;
+    width: 100%;
+    border-radius: 1.15rem 1.15rem 0 0;
+    border-bottom: 0;
+    animation: sheetUp var(--dur) var(--ease-out) both;
+    padding-bottom: calc(1.05rem + env(safe-area-inset-bottom, 0px));
+  }
+  .profile-panel { max-height: 92vh; overflow-y: auto; padding: 0.85rem 1.1rem calc(1.05rem + env(safe-area-inset-bottom, 0px)); }
+  .notice-detail-panel { max-height: 90vh; padding: 0.85rem 1.1rem calc(1.05rem + env(safe-area-inset-bottom, 0px)); }
+  .report-panel { max-height: 90vh; padding: 0.85rem 1.1rem calc(1.05rem + env(safe-area-inset-bottom, 0px)); }
+
+  .modal-grip { display: block; }
+  .profile-head,
+  .nd-head { padding-right: 2.2rem; margin-bottom: 0.95rem; }
+  .profile-actions { flex-direction: column-reverse; margin-top: 1rem; }
+  .profile-actions .btn,
+  .nd-foot .btn { width: 100%; }
+  .nd-foot { margin-top: 0.9rem; }
+
   .my-security { flex-direction: column; align-items: flex-start; gap: 0.6rem; }
   .my-security .btn { width: 100%; }
-  .profile-actions { flex-direction: column-reverse; }
-  .profile-actions .btn { width: 100%; }
   /* 手机上按钮换行后靠左，和头像/昵称对齐，比挤在右下角自然 */
   .my-account-actions { justify-content: flex-start; }
 }

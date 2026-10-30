@@ -46,8 +46,16 @@ json.dump(items, open(RES, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 ANN = os.path.join(TMP_DATA, "announcements.json")
 anns = json.load(open(ANN, encoding="utf-8"))
+_ann_content = (
+    "最近给站点换了一台更快的机器，加载速度提升明显。\n\n"
+    "【本次改动】\n"
+    "1. 列表页首屏更快\n"
+    "2. 图片改为懒加载，流量更省\n"
+    "3. 移动端按钮更好点\n\n"
+    "如果还有哪里卡，欢迎直接在资源里点「链接失效？」告诉我们。"
+)
 anns.insert(0, {"id": "myshot-ann", "title": "站点速度优化完成，欢迎反馈",
-                "body": "最近换了一台更快的机器。", "active": True, "pinned": False,
+                "content": _ann_content, "active": True, "pinned": True,
                 "createdAt": _now, "updatedAt": _now, "rev": 1})
 json.dump(anns, open(ANN, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
@@ -114,12 +122,29 @@ ev("UI.applyTheme('dark')"); time.sleep(0.7)
 shot("my-dark.png", {"x": 0, "y": 0, "width": 1440, "height": 900, "scale": 1})
 ev("UI.applyTheme('light')")
 
-ev("document.getElementById('myEditBtn').click()"); time.sleep(0.8)
-shot("my-profile.png", {"x": 430, "y": 200, "width": 580, "height": 520, "scale": 1})
-ev("document.getElementById('profileModal').classList.remove('open')")
+# 编辑资料（PC）
+ev("document.getElementById('myEditBtn').click()"); time.sleep(0.9)
+shot("my-profile.png", {"x": 400, "y": 150, "width": 640, "height": 620, "scale": 1})
+ev("document.getElementById('profileModal').classList.remove('open')"); time.sleep(0.3)
 
-send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 900, "deviceScaleFactor": 2, "mobile": True})
-time.sleep(0.9)
+# 公告详情（PC）
+ev("document.querySelectorAll('#myNoticeList [data-notice]')[0].click()"); time.sleep(0.9)
+shot("my-notice.png", {"x": 330, "y": 90, "width": 780, "height": 680, "scale": 1})
+ev("document.getElementById('noticeDetailModal').classList.remove('open')"); time.sleep(0.3)
+
+send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True})
+time.sleep(1.0)
 shot("my-mobile.png")
+
+# 手机端：编辑资料抽屉
+ev("document.getElementById('myEditBtn').click()"); time.sleep(1.0)
+shot("my-mobile-profile.png")
+ev("document.getElementById('profileModal').classList.remove('open')"); time.sleep(0.4)
+
+# 手机端：公告详情抽屉
+ev("document.querySelectorAll('#myNoticeList [data-notice]')[0].click()"); time.sleep(1.0)
+shot("my-mobile-notice.png")
+ev("document.getElementById('noticeDetailModal').classList.remove('open')")
+
 send("Emulation.clearDeviceMetricsOverride")
 print("完成")

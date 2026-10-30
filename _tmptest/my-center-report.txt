@@ -8,6 +8,10 @@ PASS | 账号状态正常显示 | 正常
 PASS | 复制 ID / 编辑资料入口都在
 PASS | 「我的反馈」显示资源、网盘与处理状态 | [{'title': '【验证】我的中心用资源', 'disk': '夸克网盘', 'status': '待处理'}]
 PASS | 「站点公告」显示最新公告 | ['【验证】站点维护通知', '站点公告']
+PASS | 点击公告条目打开详情弹窗 | 【验证】站点维护通知
+PASS | 公告正文按段落/小标题分行渲染（不再挤成一段） | {'段落数': 4, '小标题': True}
+PASS | 置顶标记显示在时间前面 | 置顶 · 2026-10-30
+PASS | Esc 关闭公告详情、仍留在我的中心 | {'ndOpen': False, 'pageStill': '/my'}
 PASS | 编辑资料弹窗打开并回填当前昵称 | {'open': True, 'name': 'myuser', 'mail': 'my@example.com'}
 PASS | 昵称为空时弹窗内联报错（不是一闪而过的 toast） | {'hidden': False, 'text': '昵称不能为空', 'stillOpen': True}
 PASS | 保存昵称后弹窗关闭、页面即时更新 | {'closed': True, 'name': '拾光小助手', 'toast': '资料已保存'}

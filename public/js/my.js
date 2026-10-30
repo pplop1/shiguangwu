@@ -102,7 +102,32 @@ const My = {
     document.getElementById('myReportRefresh')
       .addEventListener('click', () => this.loadMyReports(true));
     document.getElementById('myNoticeAll').addEventListener('click', () => {
-      if (window.User && User.open) User.open('noticeModal');
+      // ⚠️ user.js 里是 `const User = {...}`，const 不会挂到 window 上，
+      //    所以必须用 typeof 判断 —— 写 window.User 会永远是 undefined。
+      if (typeof User !== 'undefined' && User.open) User.open('noticeModal');
+    });
+
+    // 公告条目：点一条就看这一条的全文
+    document.getElementById('myNoticeList').addEventListener('click', e => {
+      const btn = e.target.closest('[data-notice]');
+      if (!btn) return;
+      this.openNoticeDetail(Number(btn.dataset.notice));
+    });
+    const ndModal = document.getElementById('noticeDetailModal');
+    if (ndModal) {
+      ndModal.addEventListener('click', e => {
+        if (e.target.closest('[data-close]')) this.closeNoticeDetail();
+      });
+    }
+
+    /* ---------- 编辑资料：字数计数 + 弹窗内换头像 ---------- */
+    const nameInput = document.getElementById('pfName');
+    if (nameInput) nameInput.addEventListener('input', () => this.updateNameCount());
+    document.getElementById('pfAvatarBtn').addEventListener('click', () => {
+      // 选完头像后自动回到资料弹窗，不用用户再点一次
+      this._reopenProfile = true;
+      this.closeProfile();
+      this.openAvatarPicker();
     });
     document.getElementById('pwCancel').addEventListener('click', () => this.showPwForm(false));
     document.getElementById('passwordForm').addEventListener('submit', e => {
@@ -144,7 +169,7 @@ const My = {
     if (!this._docBound) {
       this._docBound = true;
       document.addEventListener('keydown', e => {
-        if (e.key === 'Escape') { Search.close(); this.closeProfile(); this.closeModal(); this.closeAvatar(); }
+        if (e.key === 'Escape') { Search.close(); this.closeNoticeDetail(); this.closeProfile(); this.closeModal(); this.closeAvatar(); }
       });
     }
   },
@@ -169,8 +194,11 @@ const My = {
     if (!modal) return;
     document.getElementById('pfName').value = this.me.username || '';
     document.getElementById('pfMail').value = this.me.email || '';
+    User.paintAvatar(document.getElementById('pfAvatar'), this.me.avatar);
+    this.updateNameCount();
     const err = document.getElementById('pfErr');
     if (err) { err.hidden = true; err.textContent = ''; }
+    this._reopenProfile = false;
     modal.classList.add('open');
     UI.lockScroll();
     if (window.Layout && Layout.focusModal) Layout.focusModal('#profileModal .profile-panel');
@@ -178,6 +206,16 @@ const My = {
       const el = document.getElementById('pfName');
       if (el) { el.focus(); el.select(); }
     }, 60);
+  },
+
+  /** 昵称输入框右上角的「已输入/上限」，让人知道还能打几个字 */
+  updateNameCount() {
+    const el = document.getElementById('pfName');
+    const cnt = document.getElementById('pfNameCount');
+    if (!el || !cnt) return;
+    const max = Number(el.getAttribute('maxlength')) || 12;
+    cnt.textContent = (el.value || '').length + '/' + max;
+    cnt.classList.toggle('is-full', (el.value || '').length >= max);
   },
 
   closeProfile() {
@@ -308,25 +346,75 @@ const My = {
     }).join('');
   },
 
-  /* ---------------- 站点公告（最新 3 条，点「查看全部」看完整弹窗） ---------------- */
+  /* ---------------- 站点公告（最新 3 条，点条目看全文） ---------------- */
   async loadQuickNotices() {
     const box = document.getElementById('myNoticeList');
     if (!box) return;
     try {
       const list = await API.getNotices();
       const items = (Array.isArray(list) ? list : []).slice(0, 3);
+      this.notices = items;
       if (!items.length) {
         box.innerHTML = '<li class="my-empty">暂时没有公告</li>';
         return;
       }
-      box.innerHTML = items.map(n => `
-        <li class="my-notice">
-          <span class="my-notice-title">${UI.esc(n.title || '站点公告')}</span>
-          <span class="my-notice-date">${UI.formatDate(n.updatedAt || n.createdAt)}</span>
+      // 用 button 而不是 div：键盘能 Tab 到、能回车打开，读屏也知道"可以点"
+      box.innerHTML = items.map((n, i) => `
+        <li>
+          <button class="my-notice" type="button" data-notice="${i}">
+            <span class="my-notice-main">
+              <span class="my-notice-title">${UI.esc(n.title || '站点公告')}</span>
+              <span class="my-notice-date">${UI.formatDate(n.updatedAt || n.createdAt)}</span>
+            </span>
+            <svg class="my-notice-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
         </li>`).join('');
     } catch (e) {
       box.innerHTML = '<li class="my-empty">公告加载失败</li>';
     }
+  },
+
+  /** 打开某条公告的全文（正文是纯文本，复用全站的轻排版） */
+  openNoticeDetail(index) {
+    const n = (this.notices || [])[index];
+    if (!n) return;
+    const modal = document.getElementById('noticeDetailModal');
+    if (!modal) return;
+
+    document.getElementById('ndTitle').textContent = String(n.title || '').trim() || '站点公告';
+    const meta = document.getElementById('ndMeta');
+    meta.textContent = (n.pinned ? '置顶 · ' : '') + UI.formatDate(n.updatedAt || n.createdAt);
+
+    const body = document.getElementById('ndBody');
+    const content = String(n.content || '').trim();
+    body.innerHTML = content
+      // 复用全站的公告轻排版（【小标题】、编号列表、空行都会保留）——
+      // 直接塞纯文本会把换行折叠成空格，读起来是一整段
+      ? ((typeof User !== 'undefined' && User.formatNoticeText)
+        ? User.formatNoticeText(content)
+        : UI.esc(content))
+      : '<p class="nd-empty">这条公告暂时没有正文。</p>';
+    body.scrollTop = 0;
+
+    modal.classList.add('open');
+    UI.lockScroll();
+    if (window.Layout && Layout.focusModal) Layout.focusModal('#noticeDetailModal .notice-detail-panel');
+  },
+
+  closeNoticeDetail() {
+    const modal = document.getElementById('noticeDetailModal');
+    if (!modal || !modal.classList.contains('open')) return;
+    modal.classList.remove('open');
+    // 详情/资料弹窗还开着就别解锁滚动
+    const still = ['modal', 'profileModal'].some(id => {
+      const el = document.getElementById(id);
+      return el && el.classList.contains('open');
+    });
+    if (!still) UI.unlockScroll();
+    if (window.Layout && Layout.restoreFocus) Layout.restoreFocus();
   },
 
   /* ---------------- 更换头像 ---------------- */
@@ -389,6 +477,11 @@ const My = {
       }
       this.renderAccount();
       this.closeAvatar();
+      // 如果是从「编辑资料」里点进来换头像的，选完自动回到资料弹窗
+      if (this._reopenProfile) {
+        this._reopenProfile = false;
+        this.openProfile();
+      }
       UI.toast('头像已更新');
     } catch (err) {
       UI.toast(err.message);

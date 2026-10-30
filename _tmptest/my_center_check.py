@@ -61,9 +61,16 @@ json.dump(items, open(RES, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 ANN = os.path.join(TMP_DATA, "announcements.json")
 anns = json.load(open(ANN, encoding="utf-8"))
+_ann_text = (
+    "今晚 23:00 维护，期间可能短暂无法访问。\n\n"
+    "【影响范围】\n"
+    "1. 浏览会中断 10 分钟\n"
+    "2. 登录状态不受影响"
+)
 anns.insert(0, {
-    "id": "myc-ann", "title": "【验证】站点维护通知", "body": "今晚 23:00 维护，期间可能短暂无法访问。",
-    "active": True, "pinned": False, "createdAt": _now, "updatedAt": _now, "rev": 1
+    "id": "myc-ann", "title": "【验证】站点维护通知",
+    "content": _ann_text,
+    "active": True, "pinned": True, "createdAt": _now, "updatedAt": _now, "rev": 1
 })
 json.dump(anns, open(ANN, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
@@ -183,6 +190,32 @@ log(len(panels["reports"]) == 1 and panels["reports"][0]["disk"] == "夸克网�
     "「我的反馈」显示资源、网盘与处理状态", panels["reports"])
 log(any("站点维护通知" in (n or "") for n in panels["notices"]),
     "「站点公告」显示最新公告", panels["notices"])
+
+# 3.5) 点公告条目 → 详情弹窗，正文按段落分段
+ev("document.querySelectorAll('#myNoticeList [data-notice]')[0].click()"); time.sleep(0.9)
+nd = ev("""(() => {
+  const m = document.getElementById('noticeDetailModal');
+  if (!m || !m.classList.contains('open')) return null;
+  const ps = [...document.querySelectorAll('#ndBody p')].map(p => p.textContent.trim());
+  return { open: true, title: (document.getElementById('ndTitle')||{}).textContent,
+           meta: (document.getElementById('ndMeta')||{}).textContent,
+           paras: ps.length, hasHead: ps.some(x => x.indexOf('【影响范围】') === 0),
+           hasItem: ps.some(x => x.indexOf('1.') === 0) };
+})()""")
+log(bool(nd) and '站点维护通知' in (nd['title'] or ''), '点击公告条目打开详情弹窗', nd and nd['title'])
+log(bool(nd) and nd['paras'] >= 4 and nd['hasHead'] and nd['hasItem'],
+    '公告正文按段落/小标题分行渲染（不再挤成一段）', nd and {'段落数': nd['paras'], '小标题': nd['hasHead']})
+log(bool(nd) and '置顶' in (nd['meta'] or ''), '置顶标记显示在时间前面', nd and nd['meta'])
+
+# Esc 只关公告详情
+send("Input.dispatchKeyEvent", {"type": "keyDown", "key": "Escape", "code": "Escape", "windowsVirtualKeyCode": 27})
+send("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Escape", "code": "Escape", "windowsVirtualKeyCode": 27})
+time.sleep(0.6)
+ndesc = ev("""(() => ({
+  ndOpen: document.getElementById('noticeDetailModal').classList.contains('open'),
+  pageStill: location.pathname
+}))()""")
+log(not ndesc['ndOpen'] and ndesc['pageStill'] == '/my', 'Esc 关闭公告详情、仍留在我的中心', ndesc)
 
 # 4) 编辑资料：改成重复昵称 → 内联报错
 ev("document.getElementById('myEditBtn').click()"); time.sleep(0.7)
