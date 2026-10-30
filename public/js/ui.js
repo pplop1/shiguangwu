@@ -739,28 +739,52 @@ const UI = {
     });
   },
 
-  /** 选项列表：一个网盘一行，默认选中第一个（少一次点击，也明确「就是你选的这个」） */
+  /** 选项列表：横向排列的胶囊，只显示精简后的网盘名（如「夸克网盘」→「夸克」） */
   renderReportOptions(links) {
-    const rows = links.map((l, i) => `
-      <label class="report-opt">
+    // 同一个网盘挂了多条链接时，光看名字分不清是哪条 —— 这时才加序号后缀；
+    // 只有一个的保持干净，不加任何多余字符。
+    const counts = {};
+    links.forEach(l => { counts[l.netdisk] = (counts[l.netdisk] || 0) + 1; });
+    const seen = {};
+
+    const rows = links.map((l, i) => {
+      const base = this.shortNetdisk(l.netdisk);
+      let label = base;
+      if (counts[l.netdisk] > 1) {
+        seen[l.netdisk] = (seen[l.netdisk] || 0) + 1;
+        const marks = ['①', '②', '③', '④', '⑤'];
+        label = base + (marks[seen[l.netdisk] - 1] || String(seen[l.netdisk]));
+      }
+      return `
+      <label class="report-opt" title="${this.esc(l.netdisk)}">
         <input type="radio" name="reportNetdisk" value="${i}"${i === 0 ? ' checked' : ''} />
-        <span class="report-opt-main">
-          <span class="report-opt-name">${this.esc(l.netdisk)}</span>
-          <span class="report-opt-link">${this.esc(this.linkTail(l.link))}</span>
-        </span>
         <span class="report-opt-tick" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"
                stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg>
         </span>
-      </label>`).join('');
+        <span class="report-opt-name">${this.esc(label)}</span>
+      </label>`;
+    }).join('');
 
     const tip = links.length > 1
-      ? `这条资源挂了 ${links.length} 个网盘，请选中打不开的那一个（只反馈一个就够）。`
-      : '这条资源只有 1 个网盘，确认后提交即可。';
+      ? `共 ${links.length} 个网盘，选打不开的那个就行。`
+      : '只有 1 个网盘，确认后提交即可。';
 
     return `<p class="report-tip">${tip}</p>
       <div class="report-opts" role="radiogroup" aria-label="选择失效的网盘">${rows}</div>
       <p class="report-err" id="reportErr" role="alert" hidden></p>`;
+  },
+
+  /**
+   * 网盘名精简：去掉「网盘 / 云盘 / 盘」这类后缀。
+   * 「夸克网盘」→「夸克」；「阿里云盘」→「阿里」；「115网盘」→「115」。
+   * 去掉后太短（空或单字）就保留原名，避免出现没法辨认的标签。
+   */
+  shortNetdisk(name) {
+    const raw = String(name || '').trim();
+    if (!raw) return '';
+    const stripped = raw.replace(/(网盘|云盘)$/, '').replace(/盘$/, '').trim();
+    return stripped.length >= 2 ? stripped : raw;
   },
 
   /** 关闭反馈弹窗（详情还开着时不解滚动锁，否则背后会跟着滚） */

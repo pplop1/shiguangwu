@@ -364,23 +364,34 @@ html[data-theme='dark'] .sk-line::after {
   font-size: 0.82rem;
   line-height: 1.55;
 }
-.report-opts { display: flex; flex-direction: column; gap: 0.45rem; }
+/* 横向排列：从左到右依次排开，放不下才换行；宽度随文字，靠左对齐不拉伸 */
+.report-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 
-/* 整行可点：label 包住 radio，点哪儿都能选中，不用瞄准小圆圈 */
+/* 胶囊选项：只显示精简后的网盘名，整块可点 */
 .report-opt {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.62rem 0.72rem;
+  justify-content: center;
+  gap: 0.22rem;
+  flex: 0 0 auto;
+  min-width: 5.2rem;
+  padding: 0.6rem 0.85rem;
+  min-height: 2.5rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: var(--surface-2);
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease),
+              background var(--dur-fast) var(--ease),
+              color var(--dur-fast) var(--ease);
 }
-.report-opt:hover { border-color: var(--border-strong); }
-/* radio 留在无障碍树里（键盘/读屏照常），视觉上隐藏，用自绘的勾选标记 */
+.report-opt:hover { border-color: var(--border-strong); background: var(--surface-3); }
+/* radio 留在无障碍树里（键盘/读屏照常），视觉上隐藏 */
 .report-opt input {
   position: absolute;
   width: 1px;
@@ -392,47 +403,37 @@ html[data-theme='dark'] .sk-line::after {
   white-space: nowrap;
   border: 0;
 }
-.report-opt-main {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-width: 0;
-  flex: 1;
-}
-.report-opt-name { font-size: 0.94rem; font-weight: 600; }
-.report-opt-link {
-  font-size: 0.76rem;
-  color: var(--text-3);
+.report-opt-name {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text-2);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  transition: color var(--dur-fast) var(--ease);
 }
+/* 勾：固定占位（只切 opacity），选中时出现，避免文字左右跳动 */
 .report-opt-tick {
-  width: 1.15rem;
-  height: 1.15rem;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border-strong);
-  border-radius: 50%;
-  color: transparent;
+  width: 0.8rem;
+  height: 0.8rem;
   flex-shrink: 0;
-  transition: background var(--dur-fast) var(--ease),
-              border-color var(--dur-fast) var(--ease),
-              color var(--dur-fast) var(--ease);
+  color: currentColor;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
 }
-.report-opt-tick svg { width: 0.72rem; height: 0.72rem; }
-/* 选中态（由 UI.syncReportOptions 加 .is-on，不依赖 :has，老浏览器也稳） */
+.report-opt-tick svg { width: 0.8rem; height: 0.8rem; }
+
+/* 选中态：实心主色胶囊 + 白字 + 勾（不靠颜色单一维度，勾是第二个提示） */
 .report-opt.is-on {
   border-color: var(--primary);
-  background: var(--primary-soft);
-}
-.report-opt.is-on .report-opt-tick {
   background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
 }
+.report-opt.is-on .report-opt-name { color: #fff; font-weight: 600; }
+.report-opt.is-on .report-opt-tick { opacity: 1; color: #fff; }
+/* 深色模式亮蓝底上用深色字，对比度更高（与主按钮同一套规则） */
+html[data-theme='dark'] .report-opt.is-on .report-opt-name,
 html[data-theme='dark'] .report-opt.is-on .report-opt-tick { color: #0b1220; }
-/* 键盘聚焦：焦点环画在整行上（radio 本身是视觉隐藏的） */
+/* 键盘聚焦：焦点环画在胶囊上（radio 本身视觉隐藏） */
 .report-opt:focus-within {
   outline: 2px solid var(--primary);
   outline-offset: 2px;

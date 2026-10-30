@@ -139,7 +139,10 @@ info = ev("""(() => {
   return {
     count: opts.length,
     names: opts.map(o => o.querySelector('.report-opt-name').textContent.trim()),
-    tails: opts.map(o => o.querySelector('.report-opt-link').textContent.trim()),
+    tails: opts.map(o => ((o.querySelector('.report-opt-link') || {}).textContent || '').trim()),
+    tops: opts.map(o => Math.round(o.getBoundingClientRect().top)),
+    lefts: opts.map(o => Math.round(o.getBoundingClientRect().left)),
+    sameRow: new Set(opts.map(o => Math.round(o.getBoundingClientRect().top))).size === 1,
     checkedIdx: opts.findIndex(o => o.querySelector('input').checked),
     onIdx: opts.findIndex(o => o.classList.contains('is-on')),
     tip: (m.querySelector('.report-tip') || {}).textContent,
@@ -148,12 +151,14 @@ info = ev("""(() => {
   };
 })()""")
 log(bool(info) and info["count"] == 3, "3 个网盘 → 生成 3 个选项", info and info["count"])
-log(bool(info) and info["names"] == ["夸克网盘", "百度网盘", "阿里云盘"],
-    "选项与网盘一一对应（顺序一致）", info and info["names"])
+log(bool(info) and info["names"] == ["夸克", "百度", "阿里"],
+    "选项与网盘一一对应，且名称已精简（去掉「网盘/云盘」后缀）", info and info["names"])
 log(bool(info) and info["checkedIdx"] == 0 and info["onIdx"] == 0,
     "默认选中第一个且高亮同步", info and {"checked": info["checkedIdx"], "on": info["onIdx"]})
-log(bool(info) and all(info["tails"]), "每个选项带链接特征（能区分同网盘多条）",
-    info and info["tails"][:2])
+log(bool(info) and not any(info["tails"]), "选项里不再显示链接",
+    info and info["tails"])
+log(bool(info) and info["sameRow"], "选项横向排列（同一行内从左到右）",
+    info and {"tops": info["tops"], "lefts": info["lefts"]})
 log(bool(info) and info["zReport"] > info["zDetail"],
     "反馈弹窗层级高于详情弹窗（不会被盖住）",
     info and {"report": info["zReport"], "detail": info["zDetail"]})
