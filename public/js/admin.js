@@ -1199,8 +1199,9 @@ const Admin = {
     });
     this.bindCatOrder();
 
-    // 数据看板上的「查看全部 / 快捷操作」按钮
-    document.getElementById('pageDashboard').addEventListener('click', e => {
+    // 数据看板：指标卡 / 「查看全部」等跳转（点击 + 回车都能用）
+    const dashPage = document.getElementById('pageDashboard');
+    dashPage.addEventListener('click', e => {
       const b = e.target.closest('[data-goto]');
       if (!b) return;
       const to = b.dataset.goto;
@@ -1211,6 +1212,28 @@ const Admin = {
         this.switchPage(to);
       }
     });
+    // KPI 卡是 div[role=link]，键盘回车/空格也要能进
+    dashPage.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('[data-goto]');
+      if (!card) return;
+      e.preventDefault();
+      card.click();
+    });
+    // 趋势图区间：7 / 14 / 30 天
+    const dashRange = document.getElementById('dashRange');
+    if (dashRange) {
+      dashRange.addEventListener('click', e => {
+        const btn = e.target.closest('[data-days]');
+        if (!btn) return;
+        const days = Number(btn.dataset.days) || 14;
+        if (days === (this.dashDays || 14)) return;
+        this.dashDays = days;
+        [...dashRange.querySelectorAll('button')]
+          .forEach(b => b.classList.toggle('active', b === btn));
+        this.renderDashboard();
+      });
+    }
     /* ---------- 分组管理：左栏选分组，右栏管分类，增删改统一走弹窗 ---------- */
     document.getElementById('groupList').addEventListener('click', e => {
       const btn = e.target.closest('[data-gid]');
@@ -1275,7 +1298,7 @@ const Admin = {
     });
 
     // 弹窗关闭（点遮罩 / 关闭按钮 / Esc）
-    ['formModal', 'noticeModal', 'userModal', 'addUserModal', 'adminPwModal', 'adminResetPwModal', 'adminViewPwModal', 'importModal', 'catModal'].forEach(id => {
+    ['formModal', 'noticeModal', 'userModal', 'addUserModal', 'adminPwModal', 'adminResetPwModal', 'adminViewPwModal', 'importModal', 'catModal', 'netdiskModal'].forEach(id => {
       document.getElementById(id).addEventListener('click', e => {
         if (e.target.closest('[data-close]')) {
           this.state.editingId = null;
@@ -1417,7 +1440,7 @@ const Admin = {
     const el = document.getElementById(id);
     if (el) el.classList.remove('open');
     // 还有别的弹窗开着（比如分类管理里又弹了确认框）就别放开滚动
-    const stillOpen = ['formModal', 'noticeModal', 'userModal', 'addUserModal', 'adminPwModal', 'adminResetPwModal', 'adminViewPwModal', 'confirmModal', 'importModal', 'catModal']
+    const stillOpen = ['formModal', 'noticeModal', 'userModal', 'addUserModal', 'adminPwModal', 'adminResetPwModal', 'adminViewPwModal', 'confirmModal', 'importModal', 'catModal', 'netdiskModal']
       .some(x => {
         const n = document.getElementById(x);
         return n && n.classList.contains('open');
@@ -1725,23 +1748,83 @@ const Admin = {
     });
   },
 
-  /** 添加网盘的表单提交 */
+  /* ---------- 添加网盘（弹窗，交互对齐「分组 / 分类」弹窗） ---------- */
   bindNdForm() {
-    const form = document.getElementById('ndForm');
-    if (!form) return;
-    form.addEventListener('submit', async e => {
-      e.preventDefault();
-      try {
-        await API.addNetdisk({
-          name: document.getElementById('ndName').value.trim(),
-          color: document.getElementById('ndColor').value
-        });
-        document.getElementById('ndName').value = '';
-        UI.toast('网盘类型已添加');
-        await this.refreshAll();
-        this.renderNdList();
-      } catch (err) { UI.toast(err.message); }
-    });
+    const btn = document.getElementById('addNetdiskBtn');
+    if (btn) btn.addEventListener('click', () => this.openNetdiskModal());
+
+    const ok = document.getElementById('ndModalOk');
+    if (ok) ok.addEventListener('click', () => this.saveNetdisk());
+
+    const name = document.getElementById('ndName');
+    if (name) {
+      name.addEventListener('input', () => {
+        const cnt = document.getElementById('ndNameCount');
+        if (cnt) cnt.textContent = name.value.trim().length + '/10';
+        name.removeAttribute('aria-invalid');
+        const err = document.getElementById('ndNameErr');
+        if (err) err.hidden = true;       // 开始改就清掉上一次的报错
+      });
+      // 弹窗内回车 = 提交（和分组弹窗一致）
+      name.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); this.saveNetdisk(); }
+      });
+    }
+
+    const modal = document.getElementById('netdiskModal');
+    if (modal) {
+      modal.addEventListener('click', e => {
+        if (e.target.closest('[data-close]')) this.closeNetdiskModal();
+      });
+    }
+  },
+
+  openNetdiskModal() {
+    const modal = document.getElementById('netdiskModal');
+    if (!modal) return;
+    document.getElementById('ndName').value = '';
+    document.getElementById('ndNameCount').textContent = '0/10';
+    document.getElementById('ndColor').value = '#2b6cff';
+    const err = document.getElementById('ndNameErr');
+    if (err) { err.hidden = true; err.textContent = ''; }
+    this.openModal('netdiskModal');       // 统一：滚动锁 + 焦点进容器 + 记住来源
+    setTimeout(() => document.getElementById('ndName').focus(), 60);
+  },
+
+  closeNetdiskModal() {
+    this.closeModal('netdiskModal');
+  },
+
+  async saveNetdisk() {
+    const input = document.getElementById('ndName');
+    const err = document.getElementById('ndNameErr');
+    const okBtn = document.getElementById('ndModalOk');
+    const name = (input.value || '').trim();
+
+    // 必填 / 长度 / 重名：先在前端给即时反馈（后端同样会校验一遍）
+    const fail = msg => {
+      if (err) { err.hidden = false; err.textContent = msg; }
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+    };
+    if (!name) return fail('请填写网盘名称');
+    if (name.length > 10) return fail('名称最多 10 个字');
+    const exists = ((this.site && this.site.netdisks) || [])
+      .some(n => String(n.name || '') === name);
+    if (exists) return fail('「' + name + '」已经存在了');
+
+    if (okBtn) { okBtn.disabled = true; okBtn.textContent = '添加中…'; }
+    try {
+      await API.addNetdisk({ name, color: document.getElementById('ndColor').value });
+      this.closeNetdiskModal();
+      UI.toast('已添加「' + name + '」');
+      await this.refreshAll();
+      this.renderNdList();
+    } catch (e) {
+      fail(e.message || '添加失败，请稍后再试');
+    } finally {
+      if (okBtn) { okBtn.disabled = false; okBtn.textContent = '添加'; }
+    }
   },
 
   /* ============ 分类管理 ============ */
@@ -2409,42 +2492,242 @@ const Admin = {
   },
 
   /* ============ 数据看板 ============ */
-  /* ⚠️ 看板只看「用户 + 互动（浏览 / 点赞）」，**不列资源**（用户明确要求） */
+  /**
+   * 数据全部来自 GET /api/metrics：
+   *   today / yesterday  今日 vs 昨日（算环比）
+   *   week / prevWeek    近 7 天 vs 再往前 7 天
+   *   total              累计（访问 / 点赞 / 资源 / 用户 / 待处理反馈）
+   *   series             最近 N 天逐日数据（折线图 + 明细表共用）
+   */
   async renderDashboard() {
-    const st = (this.site && this.site.stats) || { total: 0, views: 0, likes: 0 };
+    const days = this.dashDays || 14;
+    const box = document.getElementById('dashStats');
+    let m = null;
+    try {
+      m = await API.getMetrics(days);
+    } catch (err) {
+      // 失败要给出明确原因，别留一片空白让人以为"没有数据"
+      if (box) box.innerHTML = '<div class="dash-empty">指标加载失败：' + UI.esc(err.message) + '</div>';
+      const chart = document.getElementById('dashChart');
+      if (chart) chart.innerHTML = '<div class="dash-chart-empty">指标加载失败</div>';
+      return;
+    }
+    if (!m) return;
+    this.metrics = m;
+    this.renderKpis(m);
+    this.renderTrend(m);
+    this.renderDayTable(m);
+    this.renderRecentUsers();
+  },
 
-    let users = [];
-    try { users = (await API.getUsers()) || []; } catch (err) { users = []; }
-    const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
-    const active7 = users.filter(u => u.lastLoginAt && new Date(u.lastLoginAt).getTime() >= weekAgo).length;
-    const off = users.filter(u => u.active === false).length;
-
+  /** 六张核心指标卡：数字 + 环比 + （可选）近 7 天迷你走势 */
+  renderKpis(m) {
+    const box = document.getElementById('dashStats');
+    if (!box) return;
     const ic = {
-      user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c0-3.6 3.2-5.6 7.2-5.6s7.2 2 7.2 5.6"/></svg>',
       view: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
-      like: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.3 4.9 13.4a4.6 4.6 0 0 1 6.5-6.5l.6.6.6-.6a4.6 4.6 0 0 1 6.5 6.5z"/></svg>',
-      up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg>',
-      active: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5h4l2-5.5 3 11 2.5-7 2 1.5h4.5"/></svg>'
+      trend: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5.5-5.5 3.5 3.5L21 6"/><path d="M15.5 6H21v5.5"/></svg>',
+      total: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.2"/><path d="M7.5 9.5h9M7.5 13h5.5"/></svg>',
+      user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c0-3.6 3.2-5.6 7.2-5.6s7.2 2 7.2 5.6"/></svg>',
+      box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6 20 8v8l-8 4.4L4 16V8z"/><path d="M4 8l8 4.4L20 8M12 12.4v8"/></svg>',
+      alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.2 3.4 19h17.2z"/><path d="M12 9.6v4.2M12 16.6v.2"/></svg>'
     };
-    const today0 = new Date(); today0.setHours(0, 0, 0, 0);
-    const diffDays = s => { const d = new Date(s); d.setHours(0, 0, 0, 0); return Math.round((today0 - d) / 86400000); };
-    const todayNew = users.filter(u => u.createdAt && diffDays(u.createdAt) === 0).length;
-    const weekNew = users.filter(u => u.createdAt && diffDays(u.createdAt) >= 0 && diffDays(u.createdAt) < 7).length;
+    const last7 = (m.series || []).slice(-7);
 
     const cards = [
-      ['注册用户', users.length, ic.user],
-      ['今日新增', todayNew, ic.up],
-      ['近 7 天新增', weekNew, ic.active],
-      ['累计浏览', UI.formatNum(st.views || 0), ic.view],
-      ['累计点赞', UI.formatNum(st.likes || 0), ic.like]
+      {
+        label: '今日访问', icon: ic.view, value: m.today.views,
+        foot: this.pctDelta(m.today.views, m.yesterday.views, '较昨日'),
+        spark: this.sparkline(last7.map(d => d.views))
+      },
+      {
+        label: '近 7 天访问', icon: ic.trend, value: m.week.views,
+        foot: this.pctDelta(m.week.views, m.prevWeek.views, '较上周')
+      },
+      {
+        label: '累计访问', icon: ic.total, value: m.total.views,
+        foot: `<span class="kpi-note">累计点赞 ${UI.formatNum(m.total.likes)}</span>`
+      },
+      {
+        label: '注册用户', icon: ic.user, value: m.total.users,
+        foot: `<span class="kpi-note">近 7 天 +${UI.formatNum(m.week.users)}</span>`
+      },
+      {
+        label: '资源总数', icon: ic.box, value: m.total.resources,
+        foot: `<span class="kpi-note">近 7 天 +${UI.formatNum(m.week.resources)}</span>`
+      },
+      {
+        label: '待处理反馈', icon: ic.alert, value: m.total.reportsPending,
+        foot: `<span class="kpi-note">${m.total.reportsPending ? '点击去处理' : '暂无待处理'}</span>`,
+        href: 'reports'
+      }
     ];
-    const box = document.getElementById('dashStats');
-    if (box) {
-      box.innerHTML = cards.map(([label, value, icon]) => `
-        <div class="stat-card"><span class="stat-icon">${icon}</span>
-          <span class="stat-label">${label}</span><b>${value}</b></div>`).join('');
+
+    box.innerHTML = cards.map(c => `
+      <div class="kpi-card${c.href ? ' is-link' : ''}"${c.href
+        ? ` data-goto="${c.href}" tabindex="0" role="link"`
+        : ''}>
+        <div class="kpi-top"><span class="kpi-icon">${c.icon}</span><span class="kpi-label">${c.label}</span></div>
+        <b class="kpi-value">${UI.formatNum(c.value)}</b>
+        <div class="kpi-foot">${c.foot || ''}</div>
+        ${c.spark || ''}
+      </div>`).join('');
+  },
+
+  /** 环比：涨 ↑ 绿、跌 ↓ 红（本站按中文习惯，下跌用红） */
+  pctDelta(cur, prev, label) {
+    const c = Number(cur || 0);
+    const p = Number(prev || 0);
+    if (!p) return `<span class="kpi-delta is-flat">${label} —</span>`;
+    const diff = ((c - p) / p) * 100;
+    if (Math.abs(diff) < 0.5) return `<span class="kpi-delta is-flat">${label} 持平</span>`;
+    const up = diff > 0;
+    return `<span class="kpi-delta ${up ? 'is-up' : 'is-down'}">${up ? '↑' : '↓'} ${Math.abs(diff).toFixed(0)}% ${label}</span>`;
+  },
+
+  /** 卡片底部的迷你走势（近 7 天） */
+  sparkline(values) {
+    const v = (values || []).map(n => Number(n) || 0);
+    if (v.length < 2) return '';
+    const W = 100, H = 24, max = Math.max(1, ...v);
+    const step = W / (v.length - 1);
+    const pts = v.map((n, i) =>
+      (i * step).toFixed(1) + ',' + (H - 2 - (n / max) * (H - 6)).toFixed(1)).join(' ');
+    return `<svg class="kpi-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"
+      aria-hidden="true"><polyline points="${pts}" /></svg>`;
+  },
+
+  /** 趋势卡头部（合计 / 日均 / 峰值）+ 折线 */
+  renderTrend(m) {
+    const box = document.getElementById('dashChart');
+    const sub = document.getElementById('dashChartSub');
+    if (!box) return;
+    const s = m.series || [];
+    const sum = s.reduce((a, d) => a + d.views, 0);
+    const avg = s.length ? Math.round(sum / s.length) : 0;
+    const peak = s.reduce((a, d) => (d.views > (a.views || 0) ? d : a), { views: 0, date: '' });
+    if (sub) {
+      sub.textContent = s.length
+        ? `合计 ${UI.formatNum(sum)} 次 · 日均 ${UI.formatNum(avg)}`
+          + (peak.views ? ` · 峰值 ${peak.date.slice(5)}（${UI.formatNum(peak.views)}）` : '')
+        : '';
+    }
+    box.innerHTML = this.buildTrendSvg(s);
+  },
+
+  /** 纯 SVG 折线（零依赖）：网格 + 面积渐变 + 数据点（悬停显示当天数值） */
+  buildTrendSvg(series) {
+    const n = series.length;
+    // 全为 0（刚部署、还没人浏览）时给一句提示，比画一条贴底的直线更好懂
+    const allZero = !n || series.every(d => !d.views && !d.users && !d.resources && !d.reports);
+    if (allZero) {
+      return '<div class="dash-chart-empty">还没有数据 —— 等有人浏览资源、注册或提交反馈后，这里就会出现趋势</div>';
     }
 
+    const W = 720, H = 220, PL = 44, PR = 14, PT = 14, PB = 26;
+    const iw = W - PL - PR;
+    const ih = H - PT - PB;
+    const base = PT + ih;
+    const max = Math.max(1, ...series.map(d => d.views));
+    const top = this.niceMax(max);
+    const x = i => PL + (n === 1 ? iw / 2 : (i * iw) / (n - 1));
+    const y = v => PT + ih - (v / top) * ih;
+
+    let grid = '';
+    // 4 段网格：刻度值 = top/4 的整数倍，不会出现 67 / 133 这种怪数字
+    for (let i = 0; i <= 4; i += 1) {
+      const val = Math.round((top / 4) * i);
+      const yy = y(val);
+      grid += `<line x1="${PL}" y1="${yy.toFixed(1)}" x2="${W - PR}" y2="${yy.toFixed(1)}"
+        stroke="var(--border)" stroke-width="1"${i === 0 ? '' : ' stroke-dasharray="3 4"'} />`;
+      grid += `<text x="${PL - 8}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end"
+        font-size="10" fill="var(--text-3)">${this.fmtShort(val)}</text>`;
+    }
+
+    const pts = series.map((d, i) => [x(i), y(d.views)]);
+    const lineD = pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    const areaD = 'M' + pts[0][0].toFixed(1) + ',' + base
+      + ' L' + lineD.replace(/ /g, ' L')
+      + ' L' + pts[n - 1][0].toFixed(1) + ',' + base + ' Z';
+
+    const stepX = Math.max(1, Math.ceil(n / 7));
+    let labels = '';
+    series.forEach((d, i) => {
+      if (i % stepX !== 0 && i !== n - 1) return;
+      labels += `<text x="${x(i).toFixed(1)}" y="${H - 7}" text-anchor="middle"
+        font-size="10" fill="var(--text-3)">${d.date.slice(5)}</text>`;
+    });
+
+    const dots = series.map((d, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(d.views).toFixed(1)}"
+      r="2.6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.6"
+      ><title>${d.date} · ${d.views} 次访问</title></circle>`).join('');
+
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="最近 ${n} 天访问趋势">
+      <defs>
+        <linearGradient id="dashAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.22" />
+          <stop offset="100%" stop-color="var(--primary)" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      ${grid}
+      <path d="${areaD}" fill="url(#dashAreaGrad)" />
+      <polyline points="${lineD}" fill="none" stroke="var(--primary)" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round" />
+      ${dots}
+      ${labels}
+    </svg>`;
+  },
+
+  /** Y 轴上限：取「能被 4 整除」的整数档位，4 段刻度才不会出现 12.5 / 13 这种数字 */
+  niceMax(v) {
+    const n = Math.max(4, Number(v) || 4);
+    const steps = [4, 8, 12, 16, 20, 40, 60, 80, 100, 200, 400, 600, 800,
+      1000, 2000, 4000, 6000, 8000, 10000, 20000, 40000, 60000, 80000, 100000];
+    for (let i = 0; i < steps.length; i += 1) if (steps[i] >= n) return steps[i];
+    return Math.ceil(n / 10000) * 10000;
+  },
+
+  fmtShort(v) {
+    const n = Number(v) || 0;
+    if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + 'w';
+    if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+    return String(Math.round(n));
+  },
+
+  /** 明细表：最近 N 天逐日数据，今天高亮 */
+  renderDayTable(m) {
+    const tbl = document.getElementById('dashTable');
+    const hint = document.getElementById('dashTableHint');
+    if (!tbl) return;
+    const rows = (m.series || []).slice().reverse();
+    const todayKey = (m.today && m.today.date) || '';
+    if (hint) hint.textContent = rows.length ? `共 ${rows.length} 天` : '';
+    if (!rows.length) {
+      tbl.innerHTML = '';
+      return;
+    }
+    tbl.innerHTML = `<caption>最近 ${rows.length} 天的访问与新增明细</caption>
+      <thead><tr>
+        <th scope="col">日期</th>
+        <th scope="col">访问</th>
+        <th scope="col">新用户</th>
+        <th scope="col">新资源</th>
+        <th scope="col">反馈</th>
+      </tr></thead>
+      <tbody>${rows.map(d => `
+        <tr class="${d.date === todayKey ? 'is-today' : ''}">
+          <td>${d.date.slice(5)}${d.date === todayKey ? ' <span class="muted">今天</span>' : ''}</td>
+          <td class="num">${UI.formatNum(d.views)}</td>
+          <td class="num">${d.users || '—'}</td>
+          <td class="num">${d.resources || '—'}</td>
+          <td class="num">${d.reports || '—'}</td>
+        </tr>`).join('')}</tbody>`;
+  },
+
+  /** 最新注册的用户（原来的逻辑保留） */
+  async renderRecentUsers() {
+    let users = [];
+    try { users = (await API.getUsers()) || []; } catch (err) { users = []; }
     const list = document.getElementById('dashUsers');
     if (!list) return;
     // 后端返回的用户列表已经是「新的在前」

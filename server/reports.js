@@ -110,6 +110,7 @@ function create(input = {}) {
   list.unshift(item);
   // 文件里只留最近 2000 条，避免反馈久了把文件撑大
   writeAll(list.slice(0, 2000));
+  try { require('./metrics').hit('reports'); } catch (e) { /* 指标失败不影响反馈 */ }
   return { item, duplicated: false };
 }
 

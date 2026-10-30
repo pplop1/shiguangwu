@@ -260,21 +260,52 @@
 
         <div class="admin-work" id="adminWork">
                     <div class="admin-main">
-          <!-- ===== 页面零：数据看板（只看用户增长与互动，没有资源） ===== -->
+          <!-- ===== 页面零：数据看板（访问 / 用户 / 内容 的总览与趋势） ===== -->
           <section class="admin-page" id="pageDashboard">
             <div class="admin-head">
               <h2 class="admin-title">数据看板</h2>
-              <p class="admin-desc">看用户增长与互动情况（浏览 / 点赞）</p>
+              <p class="admin-desc">访问、用户与内容的一览；趋势按天统计（本机时区，每天 0 点归零）</p>
             </div>
 
-            <div class="stat-row" id="dashStats"></div>
+            <!-- 核心指标卡：数字 + 环比 + 近 7 天迷你走势 -->
+            <div class="kpi-grid" id="dashStats"></div>
 
-            <div class="dash-card">
+            <!-- 访问趋势：折线 + 面积，可切 7 / 14 / 30 天 -->
+            <div class="dash-card dash-chart-card">
               <div class="dash-card-head">
-                <b>最新注册的用户</b>
-                <button class="link-btn" type="button" data-goto="users">查看全部</button>
+                <div class="dash-head-main">
+                  <b>访问趋势</b>
+                  <span class="dash-sub" id="dashChartSub">正在加载…</span>
+                </div>
+                <div class="dash-range" id="dashRange" role="group" aria-label="选择统计区间">
+                  <button type="button" data-days="7">7 天</button>
+                  <button type="button" data-days="14" class="active">14 天</button>
+                  <button type="button" data-days="30">30 天</button>
+                </div>
               </div>
-              <ul class="dash-recent" id="dashUsers"></ul>
+              <div class="dash-chart" id="dashChart">
+                <div class="dash-chart-empty">正在加载…</div>
+              </div>
+            </div>
+
+            <div class="dash-split">
+              <div class="dash-card">
+                <div class="dash-card-head">
+                  <b>每日明细</b>
+                  <span class="muted" id="dashTableHint"></span>
+                </div>
+                <div class="dash-table-wrap">
+                  <table class="dash-table" id="dashTable"></table>
+                </div>
+              </div>
+
+              <div class="dash-card">
+                <div class="dash-card-head">
+                  <b>最新注册的用户</b>
+                  <button class="link-btn" type="button" data-goto="users">查看全部</button>
+                </div>
+                <ul class="dash-recent" id="dashUsers"></ul>
+              </div>
             </div>
           </section>
 
@@ -719,11 +750,10 @@
             </div>
 
             <div class="cat-card">
-              <form class="cat-add" id="ndForm">
-                <input class="input" id="ndName" placeholder="新网盘名称，例如：迅雷云盘" maxlength="12" />
-                <input class="color-input" type="color" id="ndColor" value="#2b6cff" title="选一个网盘颜色" />
-                <button class="btn btn-primary" type="submit">添加网盘</button>
-              </form>
+              <div class="cat-toolbar">
+                <button class="btn btn-primary" type="button" id="addNetdiskBtn">添加网盘</button>
+                <span class="muted">名称最多 10 个字；颜色决定前台的网盘标记色</span>
+              </div>
 
               <ul class="cat-list" id="ndList"></ul>
             </div>
@@ -1212,6 +1242,41 @@ Premiere Pro 2024 | 软件工具 | 夸克网盘 | https://pan.quark.cn/s/yyyy | 
       <div class="form-foot">
         <button class="btn btn-ghost" type="button" data-close>取消</button>
         <button class="btn btn-primary" type="button" id="catModalOk">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 添加网盘：与「分组 / 分类」弹窗同一套结构（标题 + 字段 + 取消/保存） -->
+  <div class="modal" id="netdiskModal" role="dialog" aria-modal="true" tabindex="-1"
+       aria-labelledby="ndModalTitle">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel cat-modal-panel">
+      <button class="modal-close" type="button" data-close aria-label="关闭">✕</button>
+      <div class="form-head">
+        <h2 id="ndModalTitle">添加网盘</h2>
+        <p id="ndModalDesc">添加后，前台「网盘」筛选和资源编辑表单里就能选到它</p>
+      </div>
+      <div class="form-body">
+        <div class="field">
+          <div class="field-head">
+            <label for="ndName">网盘名称 <span style="color:var(--danger)">*</span></label>
+            <span class="field-count" id="ndNameCount">0/10</span>
+          </div>
+          <input class="input" id="ndName" maxlength="10" placeholder="例如：迅雷云盘" />
+          <p class="field-hint" id="ndNameHint">最多 10 个字，不能和已有网盘重名</p>
+          <p class="field-err" id="ndNameErr" role="alert" hidden></p>
+        </div>
+        <div class="field">
+          <label for="ndColor">颜色</label>
+          <div class="color-row">
+            <input class="color-input" type="color" id="ndColor" value="#2b6cff" title="选一个颜色" />
+            <span class="muted">用于前台卡片与筛选上的网盘标记</span>
+          </div>
+        </div>
+      </div>
+      <div class="form-foot">
+        <button class="btn btn-ghost" type="button" data-close>取消</button>
+        <button class="btn btn-primary" type="button" id="ndModalOk">添加</button>
       </div>
     </div>
   </div>

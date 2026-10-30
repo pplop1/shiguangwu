@@ -364,6 +364,11 @@ const API = {
     return this.request('/my/reports', { user: true });
   },
 
+  /** 数据看板：概览 + 环比 + 逐日趋势（days = 7 / 14 / 30） */
+  getMetrics(days = 14) {
+    return this.request('/metrics', { params: { days }, admin: true });
+  },
+
   /** 我的中心：我点赞过的资源 */
   getMyLikes(params) {
     return this.request('/me/likes', { params, user: true });

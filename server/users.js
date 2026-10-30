@@ -199,6 +199,7 @@ function register(input = {}) {
   };
   list.push(user);
   writeAll(list);
+  try { require('./metrics').hit('users'); } catch (e) { /* 指标失败不影响注册 */ }
   return publicUser(user);
 }
 

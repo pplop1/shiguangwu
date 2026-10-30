@@ -1211,3 +1211,192 @@ html[data-boot="panel"] #loginView { display: none !important; }
 /* 数据看板最近用户：图片头像 */
 .dash-avatar { overflow: hidden; }
 .dash-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+
+/* ============================================================
+   数据看板（2026-10-30 重做）
+   指标卡（数字 + 环比 + 迷你走势）→ 趋势折线 → 明细表 / 最新用户
+   ============================================================ */
+.kpi-grid {
+  display: grid;
+  /* 6 张卡在 1440 宽下要能排成一行：minmax 太大就会把第 6 张挤到第二行 */
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.7rem;
+  margin-bottom: 1.1rem;
+}
+.kpi-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0.95rem 1.05rem 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+/* 可点击的卡（如「待处理反馈」）给一点反馈，不做按钮外观 */
+.kpi-card.is-link { cursor: pointer; }
+.kpi-card.is-link:hover { border-color: var(--primary-border); }
+.kpi-card.is-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.kpi-top { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.kpi-icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 0.5rem;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.kpi-icon svg { width: 0.95rem; height: 0.95rem; }
+.kpi-label {
+  font-size: 0.8rem;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kpi-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.kpi-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 1.05rem;
+}
+.kpi-delta { font-size: 0.76rem; font-weight: 500; }
+.kpi-delta.is-up { color: #0f7a3d; }
+.kpi-delta.is-down { color: var(--danger); }
+.kpi-delta.is-flat { color: var(--text-3); }
+html[data-theme='dark'] .kpi-delta.is-up { color: #7ff0b0; }
+.kpi-note { font-size: 0.76rem; color: var(--text-3); }
+/* 迷你走势（近 7 天） */
+.kpi-spark { display: block; width: 100%; height: 1.5rem; margin-top: 0.1rem; }
+.kpi-spark polyline {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.8;
+}
+
+/* ---------------- 趋势卡 ---------------- */
+.dash-chart-card { margin-bottom: 1.1rem; }
+.dash-head-main { display: flex; align-items: baseline; gap: 0.6rem; min-width: 0; }
+.dash-sub { font-size: 0.78rem; color: var(--text-3); }
+.dash-range {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.dash-range button {
+  border: 0;
+  background: none;
+  padding: 0.24rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.dash-range button:hover { color: var(--text); }
+.dash-range button.active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: var(--shadow-sm);
+  font-weight: 500;
+}
+.dash-chart { width: 100%; }
+.dash-chart svg { display: block; width: 100%; height: auto; }
+.dash-chart-empty {
+  padding: 2.6rem 0;
+  text-align: center;
+  color: var(--text-3);
+  font-size: 0.84rem;
+}
+
+/* ---------------- 明细表 + 最新用户（两列） ---------------- */
+.dash-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 0.9rem;
+}
+.dash-split .dash-card { margin-bottom: 0; }
+.dash-table-wrap { max-height: 19rem; overflow: auto; }
+.dash-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.dash-table caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.dash-table th,
+.dash-table td { padding: 0.42rem 0.5rem; text-align: right; white-space: nowrap; }
+.dash-table th:first-child,
+.dash-table td:first-child { text-align: left; }
+.dash-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  font-weight: 500;
+  font-size: 0.76rem;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--border);
+}
+.dash-table tbody tr + tr td { border-top: 1px solid var(--border); }
+.dash-table tbody tr:hover td { background: var(--surface-2); }
+.dash-table .is-today td { color: var(--primary); font-weight: 600; }
+.dash-table .num { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+  .dash-split { grid-template-columns: minmax(0, 1fr); }
+  .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); }
+  .kpi-value { font-size: 1.32rem; }
+}
+@media (max-width: 560px) {
+  .dash-head-main { flex-direction: column; align-items: flex-start; gap: 0.15rem; }
+  .dash-card-head { flex-wrap: wrap; gap: 0.45rem; }
+  .dash-range button { padding: 0.3rem 0.5rem; }
+}
+
+/* ---------------- 网盘管理：工具条 + 弹窗字段头 ---------------- */
+.cat-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.0667rem;
+}
+.cat-toolbar .muted { font-size: 0.8rem; }
+
+/* 字段头：左标签 + 右计数（与前台「编辑资料」同一套观感） */
+.field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+.field-count {
+  font-size: 0.74rem;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}

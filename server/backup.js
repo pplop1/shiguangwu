@@ -90,6 +90,7 @@ const FILES = {
   announcements: { file: 'announcements.json', type: 'array',  label: '公告' },
   reports:       { file: 'reports.json',       type: 'array',  label: '失效反馈' },
   marks:         { file: 'marks.json',         type: 'object', label: '点赞收藏' },
+  metrics:       { file: 'metrics.json',       type: 'object', label: '每日指标' },
   settings:      { file: 'settings.json',      type: 'object', label: '站点设置' },
   audit:         { file: 'audit.json',         type: 'array',  label: '操作日志' }
 };

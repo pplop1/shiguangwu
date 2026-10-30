@@ -28,6 +28,7 @@ const admins = require('./admins');
 const audit = require('./audit');
 const sync = require('./sync');
 const reports = require('./reports');     // 失效链接反馈
+const metrics = require('./metrics');     // 每日指标（看板趋势图的数据源）
 const backup = require('./backup');       // 一键备份 / 恢复
 const ratelimit = require('./ratelimit'); // 登录与提交频率限制
 
@@ -893,6 +894,7 @@ async function handleApi(req, res, pathname, query) {
     if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
     // 计数器是延迟落盘的：导出前先写一次，免得备份漏掉最后几秒的浏览量
     db.flushCounters();
+    try { metrics.flush(); } catch (e) { /* 指标写盘失败不该挡住导出 */ }
     const bundle = backup.exportBundle();
     const d = new Date();
     const p = n => String(n).padStart(2, '0');
@@ -1153,6 +1155,30 @@ async function handleApi(req, res, pathname, query) {
   /* ---------- 统计 ---------- */
   if (pathname === '/api/stats' && method === 'GET') {
     return sendJson(res, 200, { ok: true, data: db.stats() });
+  }
+
+  /* ---------- 数据看板：概览 + 趋势 + 环比（只给有「资源」权限的管理员） ---------- */
+  if (pathname === '/api/metrics' && method === 'GET') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const days = Math.max(7, Math.min(30, Number(query.days) || 14));
+    const stats = db.stats();
+    return sendJson(res, 200, {
+      ok: true,
+      data: {
+        today: metrics.day(0),
+        yesterday: metrics.day(1),
+        week: metrics.totals(7, 0),        // 近 7 天（含今天）
+        prevWeek: metrics.totals(7, 7),    // 再往前 7 天，用于算环比
+        total: {
+          views: Number(stats.views || 0),
+          likes: Number(stats.likes || 0),
+          resources: Number(stats.total || 0),
+          users: users.list().length,
+          reportsPending: reports.pendingCount()
+        },
+        series: metrics.series(days)
+      }
+    });
   }
 
   /* ---------- 分组（分组 → 分类 的两级结构的上一层） ---------- */
@@ -1593,6 +1619,8 @@ async function handleApi(req, res, pathname, query) {
     }
     const item = db.increase(viewMatch[1], 'views');
     if (!item) return sendJson(res, 404, { ok: false, message: '资源不存在' });
+    // 记一笔「今日浏览」，看板画趋势要用（累计值仍在资源自己的 views 字段里）
+    try { metrics.hit('views'); } catch (e) { /* 指标失败不影响浏览 */ }
     return sendJson(res, 200, { ok: true, data: item });
   }
 
@@ -1612,6 +1640,7 @@ async function handleApi(req, res, pathname, query) {
     if (isLike) {
       const on = marks.toggleLike(me.id, id);              // true = 现在是「已赞」
       const item = db.increase(id, 'likes', on ? 1 : -1);  // 取消时把计数减回去（下限 0）
+      if (on) { try { metrics.hit('likes'); } catch (e) { /* ignore */ } }
       return sendJson(res, 200, {
         ok: true,
         data: { liked: on, likes: (item && item.likes) || 0 },
@@ -1948,6 +1977,7 @@ function shutdown(signal) {
   shuttingDown = true;
   console.log('\n  👋 收到 ' + signal + '，正在保存数据…');
   try { db.flushCounters(); } catch (err) { console.error('  ⚠️  退出前写盘失败：', err.message); }
+  try { metrics.flush(); } catch (err) { console.error('  ⚠️  指标写盘失败：', err.message); }
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();
 }

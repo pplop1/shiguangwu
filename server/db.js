@@ -354,6 +354,7 @@ function create(input) {
   sync.init(item);                     // 新记录：版本号从 1 开始
   list.unshift(item);
   writeAll(list);
+  try { require('./metrics').hit('resources'); } catch (e) { /* 指标失败不影响主流程 */ }
   return item;
 }
 
