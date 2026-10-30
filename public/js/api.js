@@ -349,6 +349,21 @@ const API = {
     });
   },
 
+  /** 保存个人资料（昵称 / 邮箱；只能改这两项） */
+  updateProfile(data) {
+    return this.request('/auth/profile', { method: 'PUT', body: data, user: true });
+  },
+
+  /** 退出所有设备：清掉这个账号的全部登录会话（含当前这条） */
+  logoutAll() {
+    return this.request('/auth/logout-all', { method: 'POST', user: true });
+  },
+
+  /** 我提交过的失效反馈（只返回自己的） */
+  getMyReports() {
+    return this.request('/my/reports', { user: true });
+  },
+
   /** 我的中心：我点赞过的资源 */
   getMyLikes(params) {
     return this.request('/me/likes', { params, user: true });

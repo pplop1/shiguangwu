@@ -43,6 +43,9 @@ const My = {
 
     this.renderAccount();
     await this.loadTab('likes');
+    // 两个侧边模块并行加载，不影响主列表
+    this.loadMyReports();
+    this.loadQuickNotices();
   },
 
   initTheme() {
@@ -74,6 +77,33 @@ const My = {
 
     // 修改密码
     document.getElementById('myPwToggle').addEventListener('click', () => this.showPwForm(true));
+
+    /* ---------- 新增：编辑资料 ---------- */
+    document.getElementById('myEditBtn').addEventListener('click', () => this.openProfile());
+    const profileModal = document.getElementById('profileModal');
+    if (profileModal) {
+      profileModal.addEventListener('click', e => {
+        if (e.target.closest('[data-close]')) this.closeProfile();
+      });
+    }
+    document.getElementById('profileForm').addEventListener('submit', e => {
+      e.preventDefault();
+      this.saveProfile();
+    });
+
+    /* ---------- 新增：复制用户 ID ---------- */
+    document.getElementById('myUidCopy').addEventListener('click', () => this.copyUid());
+
+    /* ---------- 新增：退出所有设备（两次点击确认，防误触） ---------- */
+    document.getElementById('myLogoutAll')
+      .addEventListener('click', e => this.confirmLogoutAll(e.currentTarget));
+
+    /* ---------- 新增：我的反馈 / 站点公告 ---------- */
+    document.getElementById('myReportRefresh')
+      .addEventListener('click', () => this.loadMyReports(true));
+    document.getElementById('myNoticeAll').addEventListener('click', () => {
+      if (window.User && User.open) User.open('noticeModal');
+    });
     document.getElementById('pwCancel').addEventListener('click', () => this.showPwForm(false));
     document.getElementById('passwordForm').addEventListener('submit', e => {
       e.preventDefault();
@@ -114,7 +144,7 @@ const My = {
     if (!this._docBound) {
       this._docBound = true;
       document.addEventListener('keydown', e => {
-        if (e.key === 'Escape') { Search.close(); this.closeModal(); this.closeAvatar(); }
+        if (e.key === 'Escape') { Search.close(); this.closeProfile(); this.closeModal(); this.closeAvatar(); }
       });
     }
   },
@@ -127,8 +157,176 @@ const My = {
     set('myName', u.username || '—');
     set('myMail', u.email || '未填写邮箱');
     set('myUid', u.uid || '—');
-    set('myCreated', u.createdAt ? UI.formatDate(u.createdAt) : '—');
-    set('myLastLogin', u.lastLoginAt ? UI.formatDate(u.lastLoginAt) : '—');
+    set('myStatus', u.active === false ? '已停用' : '正常');
+    // ⚠️ 注册时间 / 上次登录：用户要求删除（对用户没有决策价值），
+    //    后端字段仍保留 —— 后台用户列表和「新增用户」统计还在用。
+  },
+
+  /* ---------------- 编辑资料（昵称 / 邮箱） ---------------- */
+  openProfile() {
+    if (!this.me) return;
+    const modal = document.getElementById('profileModal');
+    if (!modal) return;
+    document.getElementById('pfName').value = this.me.username || '';
+    document.getElementById('pfMail').value = this.me.email || '';
+    const err = document.getElementById('pfErr');
+    if (err) { err.hidden = true; err.textContent = ''; }
+    modal.classList.add('open');
+    UI.lockScroll();
+    if (window.Layout && Layout.focusModal) Layout.focusModal('#profileModal .profile-panel');
+    setTimeout(() => {
+      const el = document.getElementById('pfName');
+      if (el) { el.focus(); el.select(); }
+    }, 60);
+  },
+
+  closeProfile() {
+    const modal = document.getElementById('profileModal');
+    if (!modal || !modal.classList.contains('open')) return;
+    modal.classList.remove('open');
+    // 详情弹窗还开着就别解锁滚动（两者可能叠在一起）
+    const detail = document.getElementById('modal');
+    if (!detail || !detail.classList.contains('open')) UI.unlockScroll();
+    if (window.Layout && Layout.restoreFocus) Layout.restoreFocus();
+  },
+
+  async saveProfile() {
+    const nameEl = document.getElementById('pfName');
+    const mailEl = document.getElementById('pfMail');
+    const err = document.getElementById('pfErr');
+    const btn = document.getElementById('pfSave');
+    const username = (nameEl.value || '').trim();
+    const email = (mailEl.value || '').trim();
+    const fail = msg => {
+      if (err) { err.hidden = false; err.textContent = msg; }
+      nameEl.setAttribute('aria-invalid', msg && !username ? 'true' : 'false');
+    };
+
+    if (!username) { fail('昵称不能为空'); nameEl.focus(); return; }
+    if (username.length > 12) { fail('昵称最多 12 个字符'); nameEl.focus(); return; }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { fail('邮箱格式不对'); mailEl.focus(); return; }
+    if (err) { err.hidden = true; err.textContent = ''; }
+
+    if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
+    try {
+      const data = await API.updateProfile({ username, email });
+      this.me = Object.assign({}, this.me, data || {});
+      this.renderAccount();
+      this.closeProfile();
+      UI.toast('资料已保存');
+    } catch (e) {
+      fail(e.message || '保存失败，请稍后再试');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '保存资料'; }
+    }
+  },
+
+  /* ---------------- 复制用户 ID ---------------- */
+  copyUid() {
+    const uid = (this.me && this.me.uid) || '';
+    if (!uid) return;
+    // 复用全站的复制实现（带非 https 环境下的兜底）
+    UI.copy(String(uid));
+  },
+
+  /**
+   * 退出所有设备：**两次点击**确认（第一次变成「确认退出？」，4 秒内不再点就复原）。
+   * 用二次点击而不是原生 confirm，保持和全站一致的交互观感。
+   */
+  async confirmLogoutAll(btn) {
+    if (!btn) return;
+    if (btn.dataset.armed !== '1') {
+      btn.dataset.armed = '1';
+      btn.textContent = '确认退出？';
+      btn.classList.add('is-danger');
+      clearTimeout(this._logoutTimer);
+      this._logoutTimer = setTimeout(() => {
+        btn.dataset.armed = '0';
+        btn.textContent = '退出所有设备';
+        btn.classList.remove('is-danger');
+      }, 4000);
+      return;
+    }
+    clearTimeout(this._logoutTimer);
+    btn.disabled = true;
+    btn.textContent = '正在退出…';
+    try {
+      await API.logoutAll();
+      UI.toast('已退出所有设备，即将回到登录页');
+      setTimeout(() => {
+        API.setUserToken('');
+        location.replace('/login');
+      }, 900);
+    } catch (e) {
+      UI.toast(e.message || '操作失败，请稍后再试');
+      btn.disabled = false;
+      btn.dataset.armed = '0';
+      btn.textContent = '退出所有设备';
+      btn.classList.remove('is-danger');
+    }
+  },
+
+  /* ---------------- 我的反馈（只显示自己提交的） ---------------- */
+  async loadMyReports(manual) {
+    const box = document.getElementById('myReportList');
+    if (!box) return;
+    if (manual) box.innerHTML = '<li class="my-empty">正在刷新…</li>';
+    try {
+      const data = await API.getMyReports();
+      this.renderMyReports((data && data.list) || []);
+    } catch (e) {
+      box.innerHTML = '<li class="my-empty">' + UI.esc(e.message || '加载失败') + '</li>';
+    }
+  },
+
+  renderMyReports(list) {
+    const box = document.getElementById('myReportList');
+    const count = document.getElementById('myReportCount');
+    if (!box) return;
+    if (count) {
+      count.textContent = list.length ? String(list.length) : '';
+      count.hidden = !list.length;
+    }
+    if (!list.length) {
+      box.innerHTML = '<li class="my-empty">你还没有反馈过问题。在资源详情里点「链接失效？」就能告诉站长。</li>';
+      return;
+    }
+    const statusText = { pending: '待处理', resolved: '已修复', ignored: '已忽略' };
+    box.innerHTML = list.map(r => {
+      const st = r.status || 'pending';
+      return `
+      <li class="my-report">
+        <span class="my-report-main">
+          <span class="my-report-title">${UI.esc(r.resourceTitle || '（资源已删除）')}</span>
+          <span class="my-report-meta">
+            ${r.netdisk ? `<b class="my-report-disk">${UI.esc(r.netdisk)}</b>` : ''}
+            <span>${UI.formatDate(r.createdAt)}</span>
+          </span>
+        </span>
+        <span class="my-report-status is-${UI.esc(st)}">${statusText[st] || '待处理'}</span>
+      </li>`;
+    }).join('');
+  },
+
+  /* ---------------- 站点公告（最新 3 条，点「查看全部」看完整弹窗） ---------------- */
+  async loadQuickNotices() {
+    const box = document.getElementById('myNoticeList');
+    if (!box) return;
+    try {
+      const list = await API.getNotices();
+      const items = (Array.isArray(list) ? list : []).slice(0, 3);
+      if (!items.length) {
+        box.innerHTML = '<li class="my-empty">暂时没有公告</li>';
+        return;
+      }
+      box.innerHTML = items.map(n => `
+        <li class="my-notice">
+          <span class="my-notice-title">${UI.esc(n.title || '站点公告')}</span>
+          <span class="my-notice-date">${UI.formatDate(n.updatedAt || n.createdAt)}</span>
+        </li>`).join('');
+    } catch (e) {
+      box.innerHTML = '<li class="my-empty">公告加载失败</li>';
+    }
   },
 
   /* ---------------- 更换头像 ---------------- */

@@ -97,6 +97,9 @@ function create(input = {}) {
     resourceTitle: String(input.resourceTitle || '').slice(0, 120),
     netdisk,                                   // 具体是哪个网盘坏了（空 = 老数据/未指定）
     linkTail,                                  // 链接尾部片段，方便管理员在资源里定位那一条
+    // 提交者（登录用户）：用于「我的中心 → 我的反馈」只看自己的记录。
+    // 老记录没有这个字段，所以那些记录不会出现在任何人的列表里。
+    userId: String(input.userId || ''),
     reason: String(input.reason || '链接打不开').slice(0, 200),
     ip,
     status: 'pending',
@@ -124,6 +127,20 @@ function list(status = 'pending') {
 /** 待处理数量（后台导航角标用） */
 function pendingCount() {
   return readAll().filter(r => r.status === 'pending').length;
+}
+
+/**
+ * 某个用户提交过的反馈（「我的中心 → 我的反馈」）。
+ * 只按 userId 精确匹配：老记录没有 userId 字段，不会出现在这里（不猜、不错配）。
+ * @returns {Array} 按时间倒序，最多 limit 条
+ */
+function byUser(userId, limit = 20) {
+  const uid = String(userId || '');
+  if (!uid) return [];
+  return readAll()
+    .filter(r => r.userId === uid)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, Math.max(1, Math.min(100, Number(limit) || 20)));
 }
 
 /**
@@ -160,4 +177,4 @@ function removeByResource(resourceId) {
   return removed;
 }
 
-module.exports = { FILE, create, list, pendingCount, resolve, removeByResource, STATUS };
+module.exports = { FILE, create, list, byUser, pendingCount, resolve, removeByResource, STATUS };

@@ -48,15 +48,22 @@
             <span class="my-mail" id="myMail">—</span>
           </div>
           <div class="my-account-actions">
+            <button class="btn btn-ghost btn-sm" type="button" id="myEditBtn">编辑资料</button>
             <button class="btn btn-ghost btn-sm" type="button" id="myAvatarBtn">更换头像</button>
             <button class="btn btn-ghost btn-sm" type="button" id="myPwToggle">修改密码</button>
           </div>
         </div>
 
+        <!-- 只保留对用户真有用的账号标识：注册时间、上次登录对用户没有决策价值，已移除 -->
         <dl class="my-facts">
-          <div><dt>用户 ID</dt><dd id="myUid">—</dd></div>
-          <div><dt>注册时间</dt><dd id="myCreated">—</dd></div>
-          <div><dt>上次登录</dt><dd id="myLastLogin">—</dd></div>
+          <div>
+            <dt>用户 ID</dt>
+            <dd class="my-uid">
+              <span id="myUid">—</span>
+              <button class="my-copy" type="button" id="myUidCopy" title="复制用户 ID">复制</button>
+            </dd>
+          </div>
+          <div><dt>账号状态</dt><dd id="myStatus">—</dd></div>
         </dl>
 
         <!-- 修改密码：默认收起，点「修改密码」才展开 -->
@@ -80,6 +87,38 @@
             </div>
           </form>
         </div>
+
+        <!-- 账号安全：一键让其他设备上的登录失效（公共电脑上登录过时最有用） -->
+        <div class="my-security">
+          <div class="my-security-text">
+            <b>退出所有设备</b>
+            <span>在别人电脑或公共设备上登录过？点这里可以让那些登录立即失效（当前这台也要重新登录）。</span>
+          </div>
+          <button class="btn btn-ghost btn-sm" type="button" id="myLogoutAll">退出所有设备</button>
+        </div>
+      </section>
+
+      <!-- ==================== 我的反馈 + 站点公告 ==================== -->
+      <section class="my-panels">
+        <div class="my-panel">
+          <div class="my-panel-head">
+            <h2>我的反馈 <b class="my-panel-count" id="myReportCount" hidden></b></h2>
+            <button class="link-btn" type="button" id="myReportRefresh">刷新</button>
+          </div>
+          <ul class="my-report-list" id="myReportList" aria-live="polite">
+            <li class="my-empty">正在加载…</li>
+          </ul>
+        </div>
+
+        <div class="my-panel">
+          <div class="my-panel-head">
+            <h2>站点公告</h2>
+            <button class="link-btn" type="button" id="myNoticeAll">查看全部</button>
+          </div>
+          <ul class="my-notice-list" id="myNoticeList">
+            <li class="my-empty">正在加载…</li>
+          </ul>
+        </div>
       </section>
 
       <!-- ==================== 我点赞的 / 我收藏的 ==================== -->
@@ -96,6 +135,39 @@
       </section>
 
     </main>
+  </div>
+
+  <!-- 编辑资料：昵称 + 邮箱（后端只接受这两项，改不了状态/编号/密码） -->
+  <div class="modal" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+    <div class="modal-mask" data-close></div>
+    <div class="modal-panel profile-panel">
+      <button class="modal-close" type="button" data-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+      <div class="profile-head">
+        <h2 id="profileTitle">编辑资料</h2>
+        <p>昵称显示在头像旁边；邮箱只用于找回账号，不公开。</p>
+      </div>
+      <form id="profileForm" novalidate>
+        <div class="field">
+          <label for="pfName">昵称</label>
+          <input class="input" id="pfName" type="text" maxlength="12" autocomplete="nickname"
+                 placeholder="1～12 个字符" />
+          <p class="field-hint">支持中文、字母、数字、下划线和短横线</p>
+        </div>
+        <div class="field">
+          <label for="pfMail">邮箱（选填）</label>
+          <input class="input" id="pfMail" type="email" autocomplete="email"
+                 placeholder="name@example.com" />
+        </div>
+        <p class="profile-err" id="pfErr" role="alert" hidden></p>
+        <div class="profile-actions">
+          <button class="btn btn-ghost" type="button" data-close>取消</button>
+          <button class="btn btn-primary" type="submit" id="pfSave">保存资料</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- 更换头像：内置头像网格 -->

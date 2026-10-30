@@ -320,7 +320,30 @@ function cleanPassword(password) {
 
 /** 踢掉某个用户的所有登录状态（改密码 / 禁用之后必须重新登录） */
 function kick(userId) {
-  for (const [token, rec] of sessions) if (rec.userId === userId) sessions.delete(token);
+  let n = 0;
+  for (const [token, rec] of sessions) if (rec.userId === userId) { sessions.delete(token); n += 1; }
+  return n;
+}
+
+/**
+ * 用户自助修改资料（「我的中心 → 编辑资料」用）。
+ * ⚠️ 故意和管理员的 update() 分开：这里只允许改用户名 / 邮箱，
+ *    碰不到 active（启用禁用）、uid（用户编号）、密码——避免越权面。
+ */
+function updateProfile(id, input = {}) {
+  const list = readAll();
+  const user = list.find(u => u.id === id);
+  if (!user) return null;
+
+  if (input.username !== undefined) {
+    user.username = cleanUsername(input.username, list, id);
+  }
+  if (input.email !== undefined) {
+    user.email = cleanEmail(input.email, list, id);
+  }
+  sync.bump(user);                 // 版本号 +1、刷新 updatedAt
+  writeAll(list);
+  return publicUser(user);
 }
 
 /**
@@ -398,4 +421,7 @@ function remove(id, rev) {
   return publicUser(target);
 }
 
-module.exports = { register, login, byToken, logout, list, update, changePassword, setAvatar, remove, publicUser, validateUid, adminCreate, hashPassword, verifyPassword };
+module.exports = {
+  register, login, byToken, logout, list, update, updateProfile, changePassword,
+  setAvatar, remove, kick, publicUser, validateUid, adminCreate, hashPassword, verifyPassword
+};

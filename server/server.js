@@ -1389,6 +1389,7 @@ async function handleApi(req, res, pathname, query) {
       // 存一段链接特征（域名 + 末两段路径），后台能据此在资源里找到那一条
       linkTail: linkSignature(picked.link),
       reason: body.reason,
+      userId: (currentUser(req) || {}).id || '',   // 归属到提交者，供「我的反馈」查询
       ip: ratelimit.clientIp(req)
     });
 
@@ -1722,6 +1723,46 @@ async function handleApi(req, res, pathname, query) {
     const body = await readBody(req);
     users.changePassword(me.id, body.oldPassword, body.newPassword);
     return sendJson(res, 200, { ok: true, message: '密码已修改' });
+  }
+
+  /* ---------- 用户自己修改资料（昵称 / 邮箱；碰不到状态、编号、密码） ---------- */
+  if (pathname === '/api/auth/profile' && method === 'PUT') {
+    const me = currentUser(req);
+    if (!me) return sendJson(res, 401, { ok: false, message: '请先登录' });
+    const body = await readBody(req);
+    const before = { username: me.username, email: me.email };
+    const data = users.updateProfile(me.id, body);
+    if (!data) return sendJson(res, 404, { ok: false, message: '账号不存在' });
+    // 只记录改了什么字段，不记录具体值之外的内容（audit 内部还会脱敏）
+    audit.add({
+      actor: data.username, role: 'user', action: '更新个人资料',
+      target: 'user:' + me.id,
+      before, after: { username: data.username, email: data.email }, req
+    });
+    return sendJson(res, 200, { ok: true, data, message: '资料已保存' });
+  }
+
+  /* ---------- 退出所有设备（清掉该用户的全部会话，含当前这条） ---------- */
+  if (pathname === '/api/auth/logout-all' && method === 'POST') {
+    const me = currentUser(req);
+    if (!me) return sendJson(res, 401, { ok: false, message: '请先登录' });
+    const kicked = users.kick(me.id);        // 踢掉该用户的全部会话（含当前这条）
+    audit.add({
+      actor: me.username, role: 'user', action: '退出所有设备',
+      target: 'user:' + me.id, before: { sessions: kicked }, req
+    });
+    return sendJson(res, 200, {
+      ok: true,
+      data: { kicked },
+      message: '已退出所有设备，请重新登录'
+    });
+  }
+
+  /* ---------- 我提交过的失效反馈（只返回自己的） ---------- */
+  if (pathname === '/api/my/reports' && method === 'GET') {
+    const me = currentUser(req);
+    if (!me) return sendJson(res, 401, { ok: false, message: '请先登录' });
+    return sendJson(res, 200, { ok: true, data: { list: reports.byUser(me.id, 20) } });
   }
 
   /* ---------- 用户自己更换头像（只允许内置头像或恢复文字头像） ---------- */
