@@ -134,7 +134,8 @@ dash = ev("""(() => {
     cards: cards.length,
     labels: cards.map(c => (c.querySelector('.kpi-label')||{}).textContent),
     hasSpark: !!document.querySelector('#dashStats .kpi-spark'),
-    dots: svg ? svg.querySelectorAll('circle').length : 0,
+    dots: (typeof Admin !== 'undefined' && Admin._trend) ? Admin._trend.n : 0,
+    svgH: svg ? Math.round(svg.getBoundingClientRect().height) : 0,
     rows: rows.length,
     firstRow: rows.length ? rows[0].textContent.replace(/\\s+/g, ' ').trim() : '',
     sub: (document.getElementById('dashChartSub')||{}).textContent,
@@ -142,31 +143,94 @@ dash = ev("""(() => {
   };
 })()""")
 log(dash["page"], "默认落在数据看板")
+sel = ev("""(() => { const s=document.getElementById('dashRangeSel');
+  return s ? { value: s.value, opts: [...s.options].map(o => o.value), tag: s.tagName } : null; })()""")
+log(bool(sel) and sel["tag"] == "SELECT" and len(sel["opts"]) >= 4,
+    "天数选择是下拉菜单且选项 >= 4 个", sel)
 log(dash["cards"] == 6, "6 张核心指标卡", dash["labels"])
 log(dash["hasSpark"], "指标卡带近 7 天迷你走势")
-log(dash["dots"] == 14 and dash["rows"] == 14, "折线点数 / 明细行数 = 14 天",
+log(dash["dots"] == 14 and dash["rows"] == 14, "折线天数 / 明细行数 = 14 天",
     {"points": dash["dots"], "rows": dash["rows"]})
+log(0 < dash["svgH"] < 230, "图表高度紧凑（桌面 < 230px）", "%spx" % dash["svgH"])
 log("合计" in (dash["sub"] or "") and "日均" in (dash["sub"] or ""), "趋势卡头部显示合计与日均", dash["sub"])
 shot("dash-pc.png", {"x": 0, "y": 0, "width": 1440, "height": 1000, "scale": 1})
 
 # 切 7 天
-ev("""(() => { const b=[...document.querySelectorAll('#dashRange button')]
-  .find(x=>x.dataset.days==='7'); b.click(); })()""")
+ev("""(() => { const s=document.getElementById('dashRangeSel');
+  s.value='7'; s.dispatchEvent(new Event('change',{bubbles:true})); })()""")
 time.sleep(1.8)
 sev = ev("""(() => ({
-  dots: document.querySelectorAll('#dashChart circle').length,
+  dots: (typeof Admin !== 'undefined' && Admin._trend) ? Admin._trend.n : 0,
   rows: document.querySelectorAll('#dashTable tbody tr').length,
-  active: document.querySelector('#dashRange button.active').dataset.days
+  active: (document.getElementById('dashRangeSel')||{}).value
 }))()""")
 log(sev["dots"] == 7 and sev["rows"] == 7 and sev["active"] == "7",
     "切到 7 天后图表与明细同步变 7 天", sev)
 
 # 切 30 天
-ev("""(() => { const b=[...document.querySelectorAll('#dashRange button')]
-  .find(x=>x.dataset.days==='30'); b.click(); })()""")
+ev("""(() => { const s=document.getElementById('dashRangeSel');
+  s.value='30'; s.dispatchEvent(new Event('change',{bubbles:true})); })()""")
 time.sleep(1.8)
-thi = ev("document.querySelectorAll('#dashChart circle').length")
+thi = ev("(typeof Admin !== 'undefined' && Admin._trend) ? Admin._trend.n : 0")
 log(thi == 30, "切到 30 天后 30 个数据点", thi)
+
+# 60 天（新增的更长区间）
+ev("""(() => { const s=document.getElementById('dashRangeSel');
+  s.value='60'; s.dispatchEvent(new Event('change',{bubbles:true})); })()""")
+time.sleep(1.8)
+six = ev("(typeof Admin !== 'undefined' && Admin._trend) ? Admin._trend.n : 0")
+log(six == 60, "下拉里可切到 60 天（后端上限同步放开）", six)
+
+
+
+# ---------- 交互：hover 浮层 / 游标 / 键盘 ----------
+geo = ev("""(() => { const s=document.querySelector('#dashChart svg');
+  if (!s) return null; const r=s.getBoundingClientRect();
+  return { x: r.left, y: r.top, w: r.width, h: r.height, vb: s.getAttribute('viewBox') }; })()""")
+log(bool(geo) and geo["vb"].startswith("0 0 900"), "桌面用 900×140 的紧凑 viewBox", geo and geo["vb"])
+
+send("Input.dispatchMouseEvent", {"type": "mouseMoved",
+     "x": geo["x"] + geo["w"] * 0.5, "y": geo["y"] + geo["h"] * 0.6})
+time.sleep(0.5)
+tip = ev("""(() => { const t=document.getElementById('dashTip');
+  const c=document.querySelector('.trend-cursor'); const d=document.querySelector('.trend-dot');
+  return { show: !!(t && t.classList.contains('show')), text: (t ? t.textContent : '').trim(),
+           cursor: c ? c.getAttribute('opacity') : null, dot: d ? d.getAttribute('opacity') : null }; })()""")
+log(tip["show"] and "次访问" in tip["text"], "鼠标悬停显示当天数值浮层", tip["text"])
+log(tip["cursor"] == "1" and tip["dot"] == "1", "同时出现游标线与高亮点", tip)
+
+shot("dash-hover.png", {"x": 180, "y": 260, "width": 900, "height": 220, "scale": 1})
+
+shot("dash-hover.png", {"x": 180, "y": 260, "width": 900, "height": 220, "scale": 1})
+
+# 移到最左侧 → 浮层改为左对齐，不被裁掉
+send("Input.dispatchMouseEvent", {"type": "mouseMoved",
+     "x": geo["x"] + 3, "y": geo["y"] + geo["h"] * 0.6})
+time.sleep(0.4)
+left = ev("""(() => { const t=document.getElementById('dashTip');
+  return { cls: t.className, left: Math.round(t.getBoundingClientRect().left),
+           boxLeft: Math.round(document.getElementById('dashChart').getBoundingClientRect().left) }; })()""")
+log("is-left" in left["cls"] and left["left"] >= left["boxLeft"] - 1,
+    "贴近左边缘时浮层自动左对齐、不溢出", left)
+
+# 移出图表 → 收起
+send("Input.dispatchMouseEvent", {"type": "mouseMoved",
+     "x": geo["x"] - 40, "y": geo["y"] - 40})
+time.sleep(0.4)
+hidden = ev("""(() => ({ show: document.getElementById('dashTip').classList.contains('show'),
+  cursor: document.querySelector('.trend-cursor').getAttribute('opacity') }))()""")
+log(not hidden["show"] and hidden["cursor"] == "0", "鼠标移出后浮层与游标收起", hidden)
+
+# 键盘：聚焦后按 →
+ev("document.getElementById('dashChart').focus()")
+send("Input.dispatchKeyEvent", {"type": "keyDown", "key": "ArrowRight", "code": "ArrowRight", "windowsVirtualKeyCode": 39})
+send("Input.dispatchKeyEvent", {"type": "keyUp", "key": "ArrowRight", "code": "ArrowRight", "windowsVirtualKeyCode": 39})
+time.sleep(0.5)
+kb = ev("""(() => { const t=document.getElementById('dashTip');
+  return { show: t.classList.contains('show'), text: t.textContent.trim(),
+           idx: (typeof Admin !== 'undefined' && Admin._trend) ? Admin._trend.active : -1 }; })()""")
+log(kb["show"] and kb["idx"] >= 0, "键盘 → 可逐天查看（不用鼠标）", kb["text"])
+ev("Admin.hideTrendTip()")
 
 # 深色截图
 ev("UI.applyTheme('dark')"); time.sleep(0.8)
@@ -234,7 +298,13 @@ log(cancel["closed"], "「取消」能关掉弹窗", cancel)
 send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True})
 time.sleep(0.8)
 ev("""(() => { const b=document.querySelector('[data-page="dashboard"]'); if(b) b.click(); })()""")
-time.sleep(2.2)
+time.sleep(2.4)
+mob = ev("""(() => { const s=document.querySelector('#dashChart svg');
+  if (!s) return null; const r=s.getBoundingClientRect();
+  const t=document.getElementById('dashTip');
+  return { vb: s.getAttribute('viewBox'), h: Math.round(r.height),
+           tipW: t ? Math.round(t.offsetWidth) : 0 }; })()""")
+log(bool(mob) and mob["vb"].startswith("0 0 420"), "窄屏换成 420×190 的更方比例（字号不缩水）", mob)
 shot("dash-mobile.png")
 send("Emulation.clearDeviceMetricsOverride")
 

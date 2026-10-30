@@ -1160,7 +1160,8 @@ async function handleApi(req, res, pathname, query) {
   /* ---------- 数据看板：概览 + 趋势 + 环比（只给有「资源」权限的管理员） ---------- */
   if (pathname === '/api/metrics' && method === 'GET') {
     if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
-    const days = Math.max(7, Math.min(30, Number(query.days) || 14));
+    // 可选 7 / 14 / 30 / 60 天（60 = metrics.json 的保留上限）
+    const days = Math.max(7, Math.min(60, Number(query.days) || 14));
     const stats = db.stats();
     return sendJson(res, 200, {
       ok: true,

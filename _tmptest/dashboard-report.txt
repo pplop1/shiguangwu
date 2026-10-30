@@ -1,14 +1,25 @@
 PASS | 接口返回 14 天逐日数据 | 14
-PASS | 累计指标有值（访问 / 资源） | {'views': 126, 'likes': 54, 'resources': 39, 'users': 1, 'reportsPending': 0}
+PASS | 累计指标有值（访问 / 资源） | {'views': 128, 'likes': 54, 'resources': 39, 'users': 1, 'reportsPending': 0}
 PASS | 今日访问取当天数据 | 180 vs 180
 PASS | 未登录不能看指标 | HTTP 401
 PASS | 默认落在数据看板
+PASS | 天数选择是下拉菜单且选项 >= 4 个 | {'value': '14', 'opts': ['7', '14', '30', '60'], 'tag': 'SELECT'}
 PASS | 6 张核心指标卡 | ['今日访问', '近 7 天访问', '累计访问', '注册用户', '资源总数', '待处理反馈']
 PASS | 指标卡带近 7 天迷你走势
-PASS | 折线点数 / 明细行数 = 14 天 | {'points': 14, 'rows': 14}
+PASS | 折线天数 / 明细行数 = 14 天 | {'points': 14, 'rows': 14}
+PASS | 图表高度紧凑（桌面 < 230px） | 170px
 PASS | 趋势卡头部显示合计与日均 | 合计 2208 次 · 日均 158 · 峰值 10-26（192）
 PASS | 切到 7 天后图表与明细同步变 7 天 | {'dots': 7, 'rows': 7, 'active': '7'}
 PASS | 切到 30 天后 30 个数据点 | 30
+PASS | 下拉里可切到 60 天（后端上限同步放开） | 60
+PASS | 桌面用 900×140 的紧凑 viewBox | 0 0 900 140
+PASS | 鼠标悬停显示当天数值浮层 | 09-30 周三
+      0 次访问
+PASS | 同时出现游标线与高亮点 | {'show': True, 'text': '09-30 周三\n      0 次访问', 'cursor': '1', 'dot': '1'}
+PASS | 贴近左边缘时浮层自动左对齐、不溢出 | {'cls': 'trend-tip show is-left', 'left': 320, 'boxLeft': 273}
+PASS | 鼠标移出后浮层与游标收起 | {'show': False, 'cursor': '0'}
+PASS | 键盘 → 可逐天查看（不用鼠标） | 09-01 周二
+      0 次访问
 PASS | 点「添加网盘」打开弹窗（dialog 语义） | {'open': True, 'role': 'dialog', 'label': '添加网盘', 'cnt': '0/10'}
 PASS | 名称为空时内联报错 | {'hidden': False, 'text': '请填写网盘名称', 'stillOpen': True}
 PASS | 重名时内联报错 | {'hidden': False, 'text': '「夸克网盘」已经存在了'}
@@ -16,3 +27,4 @@ PASS | 添加成功后弹窗自动关闭 | {'closed': True, 'toast': '已添加�
 PASS | toast 说明添加了哪个网盘 | 已添加「验证网盘」
 PASS | 新网盘出现在列表里
 PASS | 「取消」能关掉弹窗 | {'closed': True, 'value': ''}
+PASS | 窄屏换成 420×190 的更方比例（字号不缩水） | {'vb': '0 0 420 190', 'h': 147, 'tipW': 91}

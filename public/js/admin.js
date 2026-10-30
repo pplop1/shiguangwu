@@ -1171,6 +1171,7 @@ const Admin = {
     });
 
     this.bindNdForm();
+    this.bindTrendChart();          // 趋势图的 hover / 键盘 / resize 交互（只绑一次）
     this.bindNdList();
 
     /* ---------- 分类管理 ---------- */
@@ -1220,17 +1221,14 @@ const Admin = {
       e.preventDefault();
       card.click();
     });
-    // 趋势图区间：7 / 14 / 30 天
-    const dashRange = document.getElementById('dashRange');
-    if (dashRange) {
-      dashRange.addEventListener('click', e => {
-        const btn = e.target.closest('[data-days]');
-        if (!btn) return;
-        const days = Number(btn.dataset.days) || 14;
+    // 趋势图区间：下拉选择（7 / 14 / 30 / 60 天）
+    const rangeSel = document.getElementById('dashRangeSel');
+    if (rangeSel) {
+      rangeSel.value = String(this.dashDays || 14);
+      rangeSel.addEventListener('change', () => {
+        const days = Number(rangeSel.value) || 14;
         if (days === (this.dashDays || 14)) return;
         this.dashDays = days;
-        [...dashRange.querySelectorAll('button')]
-          .forEach(b => b.classList.toggle('active', b === btn));
         this.renderDashboard();
       });
     }
@@ -2612,10 +2610,154 @@ const Admin = {
           + (peak.views ? ` · 峰值 ${peak.date.slice(5)}（${UI.formatNum(peak.views)}）` : '')
         : '';
     }
+    this._trend = null;              // 重绘后旧的坐标作废
     box.innerHTML = this.buildTrendSvg(s);
+    // 自定义浮层：跟着鼠标走，比浏览器原生 title 快得多、也能放多行信息
+    if (box.querySelector('svg')) {
+      const tip = document.createElement('div');
+      tip.className = 'trend-tip';
+      tip.id = 'dashTip';
+      tip.setAttribute('aria-hidden', 'true');
+      box.appendChild(tip);
+    }
   },
 
-  /** 纯 SVG 折线（零依赖）：网格 + 面积渐变 + 数据点（悬停显示当天数值） */
+  /**
+   * 趋势图交互：
+   *  · 鼠标移动 → 吸附到最近的一天，显示游标线 + 高亮点 + 浮层
+   *  · 触摸滑动 → 同样跟随（手机上也能看某天的数据）
+   *  · 键盘 ← → → 逐天查看（图表可获得焦点），Esc 收起
+   *  · 窗口尺寸变化 → 重画（宽窄两套比例，坐标要重算）
+   */
+  bindTrendChart() {
+    const box = document.getElementById('dashChart');
+    if (!box || box.dataset.bound) return;
+    box.dataset.bound = '1';
+
+    let raf = 0;
+    const follow = e => {
+      const point = e.touches ? e.touches[0] : e;
+      if (!point) return;
+      if (raf) return;                       // 一帧最多算一次，移动再快也不卡
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        this.showTrendTip(point.clientX);
+      });
+    };
+    box.addEventListener('mousemove', follow);
+    box.addEventListener('touchstart', follow, { passive: true });
+    box.addEventListener('touchmove', follow, { passive: true });
+    box.addEventListener('mouseleave', () => this.hideTrendTip());
+    box.addEventListener('touchend', () => this.hideTrendTip());
+    box.addEventListener('touchcancel', () => this.hideTrendTip());
+    box.addEventListener('keydown', e => {
+      const st = this._trend;
+      if (!st) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        const from = st.active < 0 ? (dir > 0 ? -1 : st.n) : st.active;
+        this.showTrendTipAt(Math.max(0, Math.min(st.n - 1, from + dir)));
+      } else if (e.key === 'Escape') {
+        this.hideTrendTip();
+      }
+    });
+
+    let rt = 0;
+    window.addEventListener('resize', () => {
+      clearTimeout(rt);
+      rt = setTimeout(() => {
+        if (this.page === 'dashboard' && this.metrics) this.renderTrend(this.metrics);
+      }, 220);
+    });
+  },
+
+  /** 按鼠标横坐标吸附到最近的一天 */
+  showTrendTip(clientX) {
+    const st = this._trend;
+    const box = document.getElementById('dashChart');
+    const svg = box && box.querySelector('svg');
+    if (!st || !svg) return;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const ux = ((clientX - rect.left) / rect.width) * st.W;   // 像素 → SVG 用户单位
+    let best = 0;
+    let dist = Infinity;
+    st.pts.forEach((p, i) => {
+      const d = Math.abs(p[0] - ux);
+      if (d < dist) { dist = d; best = i; }
+    });
+    this.showTrendTipAt(best);
+  },
+
+  /** 显示第 i 天的浮层（同时移动游标线与高亮点） */
+  showTrendTipAt(i) {
+    const st = this._trend;
+    const box = document.getElementById('dashChart');
+    const tip = document.getElementById('dashTip');
+    const svg = box && box.querySelector('svg');
+    if (!st || !tip || !svg) return;
+    const row = st.series[i];
+    const p = st.pts[i];
+    if (!row || !p) return;
+    st.active = i;
+
+    const cursor = svg.querySelector('.trend-cursor');
+    const dot = svg.querySelector('.trend-dot');
+    if (cursor) {
+      cursor.setAttribute('x1', p[0].toFixed(1));
+      cursor.setAttribute('x2', p[0].toFixed(1));
+      cursor.setAttribute('opacity', '1');
+    }
+    if (dot) {
+      dot.setAttribute('cx', p[0].toFixed(1));
+      dot.setAttribute('cy', p[1].toFixed(1));
+      dot.setAttribute('opacity', '1');
+    }
+
+    // 浮层内容：日期 + 访问量 + 当天新增（没有就不占地方）
+    const wd = '日一二三四五六'[new Date(row.date + 'T00:00:00').getDay()];
+    const extras = [];
+    if (row.users) extras.push('新用户 +' + row.users);
+    if (row.resources) extras.push('新资源 +' + row.resources);
+    if (row.reports) extras.push('反馈 ' + row.reports);
+    tip.innerHTML = `<b>${row.date.slice(5)} 周${wd}</b>
+      <span class="trend-tip-main">${UI.formatNum(row.views)}<i> 次访问</i></span>
+      ${extras.length ? `<span class="trend-tip-sub">${extras.join(' · ')}</span>` : ''}`;
+
+    // 定位：贴在数据点上方，靠近左右边缘时改为左/右对齐，避免被裁掉
+    const rect = svg.getBoundingClientRect();
+    const px = (p[0] / st.W) * rect.width;
+    tip.classList.add('show');
+    tip.classList.remove('is-left', 'is-right');
+    const tw = tip.offsetWidth;
+    let left = px;
+    if (px - tw / 2 < 2) { tip.classList.add('is-left'); left = Math.max(2, px); }
+    else if (px + tw / 2 > rect.width - 2) { tip.classList.add('is-right'); left = Math.min(rect.width - 2, px); }
+    tip.style.left = left + 'px';
+    // 上移一点，别把数据点和高亮点盖住（留出浮层自身高度 + 12px）
+    tip.style.top = Math.max(0, (p[1] / st.H) * rect.height - tip.offsetHeight - 12) + 'px';
+  },
+
+  hideTrendTip() {
+    const tip = document.getElementById('dashTip');
+    const box = document.getElementById('dashChart');
+    const svg = box && box.querySelector('svg');
+    if (tip) tip.classList.remove('show');
+    if (svg) {
+      const c = svg.querySelector('.trend-cursor');
+      const d = svg.querySelector('.trend-dot');
+      if (c) c.setAttribute('opacity', '0');
+      if (d) d.setAttribute('opacity', '0');
+    }
+    if (this._trend) this._trend.active = -1;
+  },
+
+  /**
+   * 紧凑版趋势折线（零依赖 SVG）
+   * · 桌面 900×140、窄屏 420×190 —— 窄屏用更方的比例，字号不会被缩到看不见
+   * · 默认不画数据点（减少噪声），hover 时才出现游标线 + 高亮点 + 自定义浮层
+   */
   buildTrendSvg(series) {
     const n = series.length;
     // 全为 0（刚部署、还没人浏览）时给一句提示，比画一条贴底的直线更好懂
@@ -2624,24 +2766,33 @@ const Admin = {
       return '<div class="dash-chart-empty">还没有数据 —— 等有人浏览资源、注册或提交反馈后，这里就会出现趋势</div>';
     }
 
-    const W = 720, H = 220, PL = 44, PR = 14, PT = 14, PB = 26;
+    const host = document.getElementById('dashChart');
+    const hostW = (host && host.clientWidth) || 900;
+    const compact = hostW < 560;
+    const W = compact ? 420 : 900;
+    const H = compact ? 190 : 140;
+    const PL = compact ? 32 : 38;
+    const PR = compact ? 10 : 12;
+    const PT = compact ? 12 : 10;
+    const PB = compact ? 24 : 22;
     const iw = W - PL - PR;
     const ih = H - PT - PB;
     const base = PT + ih;
+
     const max = Math.max(1, ...series.map(d => d.views));
     const top = this.niceMax(max);
     const x = i => PL + (n === 1 ? iw / 2 : (i * iw) / (n - 1));
     const y = v => PT + ih - (v / top) * ih;
 
+    // 网格：3 条横线（0 基线 + 2 条虚线），紧凑图不需要更多
     let grid = '';
-    // 4 段网格：刻度值 = top/4 的整数倍，不会出现 67 / 133 这种怪数字
-    for (let i = 0; i <= 4; i += 1) {
-      const val = Math.round((top / 4) * i);
+    for (let i = 0; i <= 2; i += 1) {
+      const val = Math.round((top / 2) * i);
       const yy = y(val);
       grid += `<line x1="${PL}" y1="${yy.toFixed(1)}" x2="${W - PR}" y2="${yy.toFixed(1)}"
         stroke="var(--border)" stroke-width="1"${i === 0 ? '' : ' stroke-dasharray="3 4"'} />`;
-      grid += `<text x="${PL - 8}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end"
-        font-size="10" fill="var(--text-3)">${this.fmtShort(val)}</text>`;
+      grid += `<text x="${PL - 6}" y="${(yy + 3.4).toFixed(1)}" text-anchor="end"
+        font-size="${compact ? 9 : 10}" fill="var(--text-3)">${this.fmtShort(val)}</text>`;
     }
 
     const pts = series.map((d, i) => [x(i), y(d.views)]);
@@ -2650,30 +2801,36 @@ const Admin = {
       + ' L' + lineD.replace(/ /g, ' L')
       + ' L' + pts[n - 1][0].toFixed(1) + ',' + base + ' Z';
 
-    const stepX = Math.max(1, Math.ceil(n / 7));
+    // X 轴标签：桌面最多 6 个、窄屏 3 个；首尾改成靠边对齐，避免被图边裁掉
+    const maxTicks = compact ? 3 : 6;
+    const stepX = Math.max(1, Math.ceil(n / maxTicks));
     let labels = '';
     series.forEach((d, i) => {
       if (i % stepX !== 0 && i !== n - 1) return;
-      labels += `<text x="${x(i).toFixed(1)}" y="${H - 7}" text-anchor="middle"
-        font-size="10" fill="var(--text-3)">${d.date.slice(5)}</text>`;
+      const anchor = i === 0 ? 'start' : (i === n - 1 ? 'end' : 'middle');
+      labels += `<text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="${anchor}"
+        font-size="${compact ? 9 : 10}" fill="var(--text-3)">${d.date.slice(5)}</text>`;
     });
 
-    const dots = series.map((d, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(d.views).toFixed(1)}"
-      r="2.6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.6"
-      ><title>${d.date} · ${d.views} 次访问</title></circle>`).join('');
+    // 记住坐标，供 hover 换算（用户单位 → 索引）
+    this._trend = { series, W, H, PL, PR, PT, base, n, pts, active: -1 };
 
-    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="最近 ${n} 天访问趋势">
+    return `<svg viewBox="0 0 ${W} ${H}" role="img"
+        aria-label="最近 ${n} 天访问趋势，可用左右方向键查看每天的数据" tabindex="-1">
       <defs>
         <linearGradient id="dashAreaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.22" />
+          <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.20" />
           <stop offset="100%" stop-color="var(--primary)" stop-opacity="0" />
         </linearGradient>
       </defs>
       ${grid}
       <path d="${areaD}" fill="url(#dashAreaGrad)" />
-      <polyline points="${lineD}" fill="none" stroke="var(--primary)" stroke-width="2"
+      <polyline points="${lineD}" fill="none" stroke="var(--primary)" stroke-width="1.8"
         stroke-linecap="round" stroke-linejoin="round" />
-      ${dots}
+      <line class="trend-cursor" x1="0" y1="${PT}" x2="0" y2="${base}"
+        stroke="var(--primary)" stroke-width="1" stroke-dasharray="3 3" opacity="0" />
+      <circle class="trend-dot" cx="0" cy="0" r="${compact ? 3.4 : 3.8}"
+        fill="var(--primary)" stroke="var(--surface)" stroke-width="2" opacity="0" />
       ${labels}
     </svg>`;
   },

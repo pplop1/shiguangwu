@@ -277,13 +277,21 @@
                   <b>访问趋势</b>
                   <span class="dash-sub" id="dashChartSub">正在加载…</span>
                 </div>
-                <div class="dash-range" id="dashRange" role="group" aria-label="选择统计区间">
-                  <button type="button" data-days="7">7 天</button>
-                  <button type="button" data-days="14" class="active">14 天</button>
-                  <button type="button" data-days="30">30 天</button>
-                </div>
+                <label class="dash-select">
+                  <select id="dashRangeSel" aria-label="选择统计区间">
+                    <option value="7">近 7 天</option>
+                    <option value="14" selected>近 14 天</option>
+                    <option value="30">近 30 天</option>
+                    <option value="60">近 60 天</option>
+                  </select>
+                  <svg class="dash-select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9.5l6 6 6-6" />
+                  </svg>
+                </label>
               </div>
-              <div class="dash-chart" id="dashChart">
+              <div class="dash-chart" id="dashChart" tabindex="0"
+                   aria-label="访问趋势图，可用左右方向键查看每天的数据">
                 <div class="dash-chart-empty">正在加载…</div>
               </div>
             </div>
