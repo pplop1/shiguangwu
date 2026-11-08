@@ -150,7 +150,10 @@ ev("""(() => { const b=[...document.querySelectorAll('#noticeModal button')]
 time.sleep(0.4)
 m = ev(GEO)
 inline = ev("""(() => {
-  const links = [...document.querySelectorAll('.side-nav .nav-link')];
+  // 只比对可见项：手机端底部 Tab 栏里，分组项是被刻意隐藏的（改走筛选下拉），
+  // 它们的 rect 全是 0，混进来会把「同一行」误判成 false
+  const links = [...document.querySelectorAll('.side-nav .nav-link')]
+    .filter(a => a.getBoundingClientRect().width > 0);
   const tops = links.map(a => Math.round(a.getBoundingClientRect().top));
   return { sameRow: new Set(tops).size === 1, tops, dir: getComputedStyle(document.querySelector('.side-nav')).flexDirection };
 })()""")

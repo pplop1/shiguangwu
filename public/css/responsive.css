@@ -177,3 +177,142 @@
   .select-wrap::after { right: 0.6rem; }
   .toolbar-right .view-toggle { grid-column: 1 / -1; justify-self: end; }
 }
+
+/* ============================================================
+   手机端独立布局（≤640px）  2026-11-09
+   与电脑端的差异是**结构性的**，不只是等比缩小：
+   · 左侧栏      → 底部固定 Tab 栏（分组入口收进列表页的「分组」下拉）
+   · 资源卡片    → 2 列紧凑（隐藏简介，标签最多 2 个）
+   · 筛选工具条  → 单行横向滑动，不再铺成 2×2 网格
+   · 回到顶部    → 上移，避开底部 Tab 栏
+   ⚠️ 本段放在文件最后：同特异性下覆盖前面的窄屏规则（尤其 ≤479 的单列）
+   ============================================================ */
+@media (max-width: 640px) {
+  /* ---------- 1. 顶栏再紧一点（原 104px，手机上略占地方） ---------- */
+  .topbar-inner {
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
+    row-gap: 0.45rem;
+  }
+
+  /* ---------- 2. 主体：单栏，并为底部 Tab 栏留出空间 ---------- */
+  .site-body {
+    display: block;
+    padding-top: 0.9rem;
+    padding-bottom: calc(4.3rem + env(safe-area-inset-bottom, 0px));
+    padding-left: var(--pad-x);
+    padding-right: var(--pad-x);
+  }
+  /* 首页没有侧栏，不需要那段底部留白 */
+  body:not(.has-side-nav) .site-body {
+    padding-bottom: 2.4rem;
+  }
+
+  /* ---------- 3. 左侧栏 → 底部固定 Tab 栏 ---------- */
+  .site-side {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    background: var(--surface);
+    box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.07);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  html[data-theme='dark'] .site-side {
+    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.35);
+  }
+  .side-nav {
+    display: flex;
+    align-items: stretch;
+    gap: 0.1rem;
+    padding: 0.32rem 0.4rem;
+    overflow: visible;
+    background: none;
+    border: 0;
+  }
+  /* 段标题与分组项在底部栏里没有位置：分组筛选走列表页的「全部分组」下拉 */
+  .side-nav-head,
+  .side-nav-head-sub,
+  .side-nav [data-group] { display: none; }
+
+  .side-nav .nav-link {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.14rem;
+    padding: 0.4rem 0.25rem;
+    min-height: 2.85rem;       /* 触摸目标 ≥ 43px */
+    border-radius: var(--radius-sm);
+    white-space: normal;
+    text-align: center;
+  }
+  .side-nav .nav-icon svg { width: 1.15rem; height: 1.15rem; }
+  .side-nav .nav-label { font-size: 0.72rem; line-height: 1.2; }
+  /* 选中态改成「浅底 + 主色」，底部栏不适合用左侧竖条 */
+  .side-nav .nav-link.active {
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+  .side-nav .nav-link.active::before { display: none; }
+  .nav-bottom { display: contents; }
+
+  /* ---------- 4. 资源卡片：2 列紧凑（覆盖 ≤479 的单列） ---------- */
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .card-cover { aspect-ratio: 16 / 10; }
+  .card-body { padding: 0.6rem 0.62rem 0.62rem; gap: 0.3rem; }
+  .card-cat { font-size: 0.66rem; padding: 0.06rem 0.32rem; }
+  .card-title { font-size: 0.86rem; -webkit-line-clamp: 2; line-clamp: 2; }
+  /* 简介在手机上最占地方，且详情里能看到 → 直接不显示 */
+  .card-desc { display: none; }
+  .card-tags { gap: 0.22rem; margin-top: 0.1rem; }
+  .card-tags span { font-size: 0.66rem; padding: 0.05rem 0.28rem; }
+  .card-tags span:nth-child(n + 3) { display: none; }   /* 标签最多 2 个 */
+  .card-foot { padding-top: 0.32rem; font-size: 0.76rem; }
+
+  /* ---------- 5. 筛选工具条：按宽度分配列数，所有控件完整可见 ----------
+     ⚠️ 不用横向滚动：视图切换是固定控件，放进滚动容器会被推到可视区外
+        （390px 实测它整个消失），用户以为功能没了。 */
+  .toolbar { gap: 0.45rem; }
+  .toolbar-left { flex: 1 1 100%; min-width: 0; }
+  .toolbar-right {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+    width: 100%;
+    min-width: 0;
+  }
+  .toolbar-right .select-wrap { width: auto; min-width: 0; }
+  .toolbar-right .select-wrap select {
+    width: 100%;
+    min-width: 0;
+    font-size: 0.78rem;
+    padding-left: 0.6rem;
+    padding-right: 1.5rem;
+  }
+  .toolbar-right .select-wrap::after { right: 0.55rem; }
+  /* 视图切换单独占一行、靠右 */
+  .toolbar-right .view-toggle {
+    grid-column: 1 / -1;
+    justify-self: end;
+    margin-left: 0;
+  }
+
+  /* ---------- 6. 回到顶部：让开底部 Tab 栏 ---------- */
+  .back-top { bottom: calc(4.3rem + env(safe-area-inset-bottom, 0px) + 0.4rem); }
+}
+
+/* 420px 以上（大多数手机横屏 / 大屏手机）：4 个下拉并成一行，更省高度 */
+@media (min-width: 420px) and (max-width: 640px) {
+  .toolbar-right { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .toolbar-right .select-wrap select { padding-left: 0.5rem; padding-right: 1.3rem; }
+  .toolbar-right .select-wrap::after { right: 0.45rem; }
+}
