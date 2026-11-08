@@ -1061,7 +1061,6 @@ main.page { position: relative; z-index: 1; }
 
 /* ===============================================================
    深色主题：夜空场景（纯代码绘制，不用任何图片）
-   · 月亮在右上，带两圈柔光
    · 三层星点：亮的近星 / 中距星 / 远处的暗星（用不同尺寸与亮度拉开层次）
    · 一条斜向银河带，把画面从左上拉到右下
    · 底部残留一点"城市地平线"的蓝紫微光，避免下半屏死黑
@@ -1070,10 +1069,6 @@ main.page { position: relative; z-index: 1; }
    =============================================================== */
 html[data-theme='dark'] body.sky-bg::before {
   background-image:
-    /* 月亮本体 + 内圈光晕 + 外圈柔光 */
-    radial-gradient(circle at 83% 15%, var(--moon-core) 0 1.35%, var(--moon-glow) 1.6%, transparent 2.4%),
-    radial-gradient(circle at 83% 15%, var(--moon-glow) 0 4.5%, transparent 11%),
-    radial-gradient(circle at 83% 15%, rgba(255, 246, 214, 0.07) 0 12%, transparent 26%),
     /* 近星（大而亮） */
     radial-gradient(2px 2px at 9% 11%, var(--star), transparent),
     radial-gradient(1.9px 1.9px at 27% 7%, var(--star), transparent),
