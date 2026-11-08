@@ -87,10 +87,12 @@
     if (userBtn) userBtn.setAttribute('aria-expanded', 'false');
   }
 
-  /** 保留常驻 DOM：顶栏/页脚/弹窗/提示，只换页面主体 */
+  /** 保留常驻 DOM：顶栏/侧栏/页脚/弹窗/提示，只换页面主体 */
   function chromeNodes() {
     return {
       topbar: document.querySelector('.topbar'),
+      // 侧栏也搬回去：它在每页都存在，让 body.innerHTML 重建一遍纯粹是白闪
+      side: document.getElementById('sideNavHost'),
       footer: document.querySelector('.site-footer'),
       backTop: document.getElementById('backTop'),
       modal: document.getElementById('modal'),
@@ -152,9 +154,17 @@
       doc.body.querySelectorAll('script').forEach(s => s.remove());
       document.body.className = doc.body.className || 'sky-bg';
       document.body.dataset.page = page.key;
+      // ⚠️ 首屏不播「淡入上浮」：整页重排后 15 张卡片同时 faded in，
+      //    视觉上就是"整屏闪一下"。等 init 渲染完再移除这个标记（见文件末尾）。
+      document.body.dataset.softNav = '1';
       document.body.innerHTML = doc.body.innerHTML;
 
       putBack('topbarHost', chrome.topbar);
+      // 侧栏：只有目标页也有侧栏时才搬回（首页没有侧栏，旧节点直接丢弃）
+      if (chrome.side) {
+        const sideHost = document.getElementById('sideNavHost');
+        if (sideHost) sideHost.replaceWith(chrome.side);
+      }
       putBack('footerHost', chrome.footer);
       putBack('modalHost', chrome.modal);
       putBack('toastHost', chrome.toast);
@@ -180,6 +190,11 @@
       await window.Pages[page.key].init();
       if (mySeq !== seq) return;
       window.scrollTo(0, 0);
+      // 首屏已经渲染完 → 恢复正常入场动画（之后再翻页/筛选新增的卡片照常淡入）。
+      // 用两帧确保这一批卡片已经完成首次绘制，不会被意外地"补播"动画。
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => { delete document.body.dataset.softNav; });
+      });
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       // 软导航失败就退回普通跳转，保证功能不丢

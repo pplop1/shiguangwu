@@ -84,6 +84,17 @@
 /* 列表/网格里的卡片第一次出现时淡入上移（同一时长、不错峰，见 base.css 的说明） */
 .grid .card { animation: fadeUp var(--dur-slow) var(--ease-out) backwards; }
 
+/* ⚠️ 软导航刚切完页时，首屏不播入场动画：
+   router 会先整块换掉 body，再渲染这一页的首屏内容 —— 此时 15 张卡片一起
+   播 fadeUp，看起来就是"整屏闪一下"。router 打上 data-soft-nav，等首屏
+   渲染完再移除，之后翻页 / 筛选新增的卡片照常淡入。
+   选择器特异性高于上面的 .grid .card，不需要 !important。 */
+body[data-soft-nav] .grid .card,
+body[data-soft-nav] .cat-tile,
+body[data-soft-nav] .home-hero-cta,
+body[data-soft-nav] .home-intro,
+body[data-soft-nav] .home-about { animation: none; }
+
 /* 封面上的小标签：白底深字 + 轻微模糊，保证在任何封面上都看得清 */
 .badge {
   display: inline-flex;
