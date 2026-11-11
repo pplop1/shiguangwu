@@ -163,4 +163,15 @@ function day(offset = 0) {
   };
 }
 
-module.exports = { FILE, dayKey, hit, flush, series, totals, day };
+/**
+ * 丢掉内存里的指标缓存。
+ * 恢复备份后必须调用 —— 否则看板会一直显示恢复前的旧数据，
+ * 而且下次 hit() 写盘时还会把旧的天数写回文件（等于把恢复结果覆盖掉）。
+ */
+function invalidateCache() {
+  cache = null;
+  dirty = false;
+  if (timer) { clearTimeout(timer); timer = null; }
+}
+
+module.exports = { FILE, dayKey, hit, flush, invalidateCache, series, totals, day };

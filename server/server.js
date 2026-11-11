@@ -924,16 +924,23 @@ async function handleApi(req, res, pathname, query) {
       恢复项: result.restored.join('、'),
       资源: result.counts.resources || 0,
       用户: result.counts.users || 0,
-      恢复前留档: result.backupDir
+      恢复前留档: result.backupDir,
+      引用提示: (result.warnings || []).length
     });
     console.log('♻️  已从备份恢复数据（恢复前留档：data/' + result.backupDir + '）');
+    if ((result.warnings || []).length) {
+      result.warnings.forEach(w => console.log('   ⚠️  ' + w));
+    }
+    const warnNote = (result.warnings || []).length
+      ? '；⚠️ 有 ' + result.warnings.length + ' 处引用提示（个别资源可能显示为未分类）'
+      : '';
     return sendJson(res, 200, {
       ok: true,
       data: result,
       message: '数据已恢复（共 ' + (result.counts.resources || 0) + ' 条资源），恢复前的数据已留档' +
         (result.keyMismatch
           ? '；⚠️ 这份备份来自另一台机器（密钥不同），管理员「查看密码」需要重新设置一次'
-          : '')
+          : '') + warnNote
     });
   }
 

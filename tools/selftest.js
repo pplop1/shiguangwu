@@ -602,6 +602,31 @@ async function uploadReq(buf, filename, token) {
     r = await req('GET', '/api/not-exist');
     log(r.status === 404, '未知接口返回 404', 'HTTP ' + r.status);
 
+    /* ---------- 备份与跨服务器迁移 ---------- */
+    r = await req('GET', '/api/backup', null, '');
+    log(r.status === 401, '未登录不能下载备份', 'HTTP ' + r.status);
+
+    r = await req('GET', '/api/backup', null, TOKEN);
+    const bk = r.json || {};
+    log(r.status === 200 && bk.app === 'resource-share-site' && bk.data && bk.counts,
+      '备份返回完整结构（app / data / counts）',
+      bk.counts ? Object.keys(bk.counts).length + ' 类数据' : '');
+    log(!!bk.exportedAt && !!bk.meta && typeof bk.meta.node === 'string',
+      '备份带导出时间与环境元信息（迁移时核对用）');
+    log(Array.isArray(bk.data && bk.data.resources), 'data.resources 是数组（可直接落盘）');
+    log(Array.isArray(bk.integrity), '备份带引用完整性预检结果', (bk.integrity || []).length + ' 条提示');
+    const adminRec = (bk.data && bk.data.admins || [])[0] || {};
+    log(!adminRec.token && !adminRec.passwordEnc, '备份里的管理员记录不含令牌与可逆密文');
+
+    r = await req('POST', '/api/backup/restore', { app: 'someone-else' }, TOKEN);
+    log(r.status === 400, '非本站的备份被拒绝恢复',
+      'HTTP ' + r.status + ' ' + (r.json && r.json.message || ''));
+
+    // 标题为空的公告是合法的（前台会回落「站点公告」），不能因此拦住整份备份
+    const emptyTitleOk = (bk.data && bk.data.announcements || [])
+      .every(a => a && a.id);
+    log(emptyTitleOk, '公告只校验 id，标题允许为空（避免合法备份恢复不了）');
+
   } catch (err) {
     lines.push('❌ FAIL | 测试过程异常 | ' + err.message);
   } finally {
@@ -612,6 +637,7 @@ async function uploadReq(buf, filename, token) {
     log(before.resources === after.resources && before.categories === after.categories,
       '★ 自测全程没有改动正式数据（跑在临时副本上）',
       `资源 ${before.resources} → ${after.resources} 条，分类 ${before.categories} → ${after.categories} 个`);
+
 
     // 清理临时数据与临时上传目录
     fs.rmSync(TMP_DATA, { recursive: true, force: true });

@@ -151,10 +151,73 @@ function exportBundle() {
     // 密钥指纹：换机器恢复时用来提示「这份备份的密钥和本机不是同一把」
     keyFingerprint: require('./crypto').keyFingerprint(),
     counts,
+    // 迁移到新服务器时用来核对环境：记录导出方的运行环境与数据规模
+    meta: {
+      node: process.version,
+      platform: process.platform,
+      arch: process.arch,
+      resourceCount: counts.resources || 0,
+      userCount: counts.users || 0,
+      uploadCount: counts.uploads || 0
+    },
+    // 导出时就做一次引用完整性预检：源数据本身就带孤儿引用的话，提前告诉用户，
+    // 免得迁到新环境才发现"资源指向不存在的分类"。
+    integrity: checkIntegrity(data),
     // ⚠️ 含后台密码明文，只给站长下载，不要外传
     warning: '备份包含后台密码哈希与用户密码哈希，请妥善保管',
     data
   };
+}
+
+/**
+ * 引用完整性预检（返回警告，不阻止备份 / 恢复）
+ *
+ * 为什么只警告不拦截：孤儿引用不影响整站可用（前台会兜底显示"未分类"），
+ * 强行拦截反而会让用户拿着一份"能救回 99% 数据"的备份却恢复不了。
+ * 迁移前看到这些提示，就知道哪些字段在新环境里需要手动补。
+ */
+function checkIntegrity(data) {
+  const d = data || {};
+  const arr = k => (Array.isArray(d[k]) ? d[k] : []);
+  const out = [];
+
+  const catIds = new Set(arr('categories').map(c => c.id));
+  const groupIds = new Set(arr('groups').map(g => g.id));
+  const diskNames = new Set(arr('netdisks').map(n => n.name));
+  const resIds = new Set(arr('resources').map(r => r.id));
+
+  // 分类 → 分组
+  const orphanCats = arr('categories').filter(c => c.groupId && !groupIds.has(c.groupId));
+  if (orphanCats.length) {
+    out.push(orphanCats.length + ' 个分类指向不存在的分组（恢复后会自动归到「通用分组」）');
+  }
+
+  // 资源 → 分类
+  const orphanResCat = arr('resources').filter(r => r.category && !catIds.has(r.category));
+  if (orphanResCat.length) {
+    out.push(orphanResCat.length + ' 条资源的分类不存在（前台会显示为未分类）');
+  }
+
+  // 资源 → 网盘类型
+  const orphanDisk = arr('resources').filter(r =>
+    (Array.isArray(r.links) ? r.links : []).some(l => l && l.netdisk && !diskNames.has(l.netdisk)));
+  if (orphanDisk.length) {
+    out.push(orphanDisk.length + ' 条资源用了备份里没有的网盘类型');
+  }
+
+  // 点赞收藏 → 资源
+  const marks = d.marks && typeof d.marks === 'object' ? d.marks : {};
+  ['likes', 'favs'].forEach(k => {
+    const map = marks[k];
+    if (!map || typeof map !== 'object') return;
+    const missing = Object.keys(map).filter(id => !resIds.has(id));
+    if (missing.length) {
+      out.push('「' + (k === 'likes' ? '点赞' : '收藏') + '」里有 ' + missing.length +
+        ' 条记录指向不存在的资源（恢复后不会显示）');
+    }
+  });
+
+  return out;
 }
 
 /**
@@ -208,7 +271,9 @@ function validate(bundle) {
   checkList('groups', ['id', 'name']);
   checkList('categories', ['id', 'name']);
   checkList('netdisks', ['name']);
-  checkList('announcements', ['id', 'title']);
+  // ⚠️ 公告只校验 id：标题在业务上是**选填**的（前台空标题回落「站点公告」），
+  //    以前这里要求 title 非空，导致"标题为空"的合法公告会让整份备份恢复不了。
+  checkList('announcements', ['id']);
 
   // uploads：只允许相对路径 + base64，防止拿备份写文件写到目录外
   if (bundle.data.uploads !== undefined) {
@@ -279,22 +344,42 @@ function stamp() {
 
 /**
  * 从备份包恢复
- * @returns {{ restored: string[], backupDir: string, counts: Object }}
+ * @param {Object} bundle 备份包
+ * @param {Object} [options]
+ *   - dryRun: true 时只做校验与预检，不写任何文件（迁移前先验一份备份能不能用）
+ * @returns {{ restored: string[], backupDir: string, counts: Object, warnings: string[],
+ *             keyMismatch: boolean, dryRun?: boolean }}
  */
-function restoreBundle(bundle) {
+function restoreBundle(bundle, options = {}) {
   const keys = validate(bundle);
+  // 引用完整性只给警告：孤儿引用不影响整站可用，拦下来反而让人恢复不了
+  const warnings = checkIntegrity(bundle.data || {});
   // 备份里记的是「导出那台机器」的密钥指纹。和本机对不上，说明两边的 .secret.key 不同，
   // 恢复回来的管理员密码密文是解不开的 —— 这里只做提示，不阻止恢复（数据本身没坏）。
   const currentKey = require('./crypto').keyFingerprint();
   const keyMismatch = !!(bundle.keyFingerprint && currentKey && bundle.keyFingerprint !== currentKey);
+
   const ts = stamp();
   const dirName = '_restore-backup-' + ts;
   const backupDir = path.join(DATA_DIR, dirName);
   const stagingDir = path.join(DATA_DIR, '_restore-staging-' + ts);
 
+  // 只校验不落盘：给「迁移前先验一份备份」用
+  if (options.dryRun) {
+    const dryCounts = {};
+    keys.forEach(key => {
+      const v = bundle.data[key];
+      dryCounts[key] = Array.isArray(v) ? v.length : Object.keys(v).length;
+    });
+    if (bundle.data.uploads) dryCounts.uploads = Object.keys(bundle.data.uploads).length;
+    return { restored: [], backupDir: '', counts: dryCounts, warnings, keyMismatch, dryRun: true };
+  }
+
   // 0) 把还没落盘的计数先写盘，再留档 —— 保证留档的是「最新完整数据」，
   //    也保证不会有定时器在恢复之后把旧数据写回来（见下面第 4 步）
   try { require('./db').flushCounters(); } catch (e) { /* 计数写盘失败不该挡住恢复 */ }
+  // 指标同样是延迟落盘的：先落盘，留档里才有最新的看板数据
+  try { require('./metrics').flush(); } catch (e) { /* 同上 */ }
 
   // 1) 先给当前数据整份留档（恢复错了还能找回来）
   fs.mkdirSync(backupDir, { recursive: true });
@@ -378,8 +463,13 @@ function restoreBundle(bundle) {
   //    不做这一步，10 秒后的计数 flush 会把「恢复前的旧数据」整份写回磁盘，
   //    恢复等于白做（而且现象是「过一会儿自己变回去了」，极难排查）。
   try { require('./db').invalidateCache(); } catch (e) { console.error('⚠️  清缓存失败：', e.message); }
+  // 指标缓存同理：不清的话看板还是旧数字，而且下一次写盘会把旧指标覆盖回去
+  try { require('./metrics').invalidateCache(); } catch (e) { console.error('⚠️  清指标缓存失败：', e.message); }
 
-  return { restored: keys, backupDir: dirName, counts, keyMismatch };
+  return { restored: keys, backupDir: dirName, counts, warnings, keyMismatch };
 }
 
-module.exports = { APP, VERSION, FILES, exportBundle, validate, restoreBundle, sanitizeAdmins };
+module.exports = {
+  APP, VERSION, FILES, exportBundle, validate, checkIntegrity,
+  restoreBundle, sanitizeAdmins
+};
