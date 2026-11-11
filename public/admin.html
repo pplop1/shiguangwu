@@ -925,6 +925,17 @@
           <div class="field">
             <label class="check-row"><input type="checkbox" id="n-pinned" /> 置顶（排在其它公告前面）</label>
           </div>
+          <div class="field">
+            <label for="n-publishAt">定时发布 <span class="muted">选填，留空 = 立即生效</span></label>
+            <input class="input" id="n-publishAt" type="datetime-local" />
+            <p class="field-hint">到点之前前台完全不显示；到点后访客打开或切回页面就会看到弹窗</p>
+          </div>
+          <div class="field">
+            <label for="n-repeatDays">循环弹出间隔 <span class="muted">单位：天</span></label>
+            <input class="input" id="n-repeatDays" type="number" min="0" max="365" step="1" value="0"
+                   placeholder="0" />
+            <p class="field-hint">0 = 只弹一次；填 N（1～365）= 每隔 N 天再弹一次，适合长期有效的重要通知</p>
+          </div>
         </form>
       </div>
 

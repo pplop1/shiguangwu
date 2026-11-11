@@ -15,6 +15,22 @@ const User = {
     // 顶栏按钮 / 弹窗由 Layout 生成，这里只负责行为
     await this.refreshMe();
     this.loadNotices();     // 顺便看看要不要弹公告
+    this.watchNoticePublish();   // 定时发布的公告到点后自动弹
+  },
+
+  /**
+   * 定时发布的公告：进站时已经会检查一次，这里补上「人一直待在页面上」的情况 ——
+   * 每分钟看一次（只在页面可见时发请求），切回标签页时也补一次。
+   * 请求很小（公告列表），且已读判断在 loadNotices 里，不会重复弹。
+   */
+  watchNoticePublish() {
+    if (this._noticeTimer) return;
+    this._noticeTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') this.loadNotices();
+    }, 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.loadNotices();
+    });
   },
 
   /* ---------------- 事件绑定 ---------------- */
@@ -301,14 +317,32 @@ const User = {
     }
     if (!this.notices.length) return;
 
+    // 弹窗已经开着就别重复渲染（每分钟的定时检查会走到这里）
+    const modal = document.getElementById('noticeModal');
+    if (modal && modal.classList.contains('open')) return;
+
+    const DAY = 24 * 60 * 60 * 1000;
+    const now = Date.now();
     // 同一条公告看过就不再反复弹：签名 = 最新公告的 id + 更新时间
     const signature = this.notices.map(n => n.id + '@' + (n.updatedAt || '')).join('|');
-    if (localStorage.getItem('noticeSeen') === signature) return;
+
+    // 每条公告上次弹出的时间（「每隔 N 天弹一次」按这个算）
+    let lastShown = {};
+    try { lastShown = JSON.parse(localStorage.getItem('noticeLastShown') || '{}') || {}; } catch (e) { lastShown = {}; }
+
+    // 有公告设了循环间隔，且距上次弹出已经够久 → 即使整体签名读过也要再弹一次
+    const repeatDue = this.notices.some(n => {
+      const days = Number(n.repeatDays) || 0;
+      if (days <= 0) return false;
+      const at = Number(lastShown[n.id] || 0);
+      return !at || now - at >= days * DAY;
+    });
+    if (localStorage.getItem('noticeSeen') === signature && !repeatDue) return;
 
     // 「今日不再提示」：当天有效，第二天还会再弹
     let snooze = null;
     try { snooze = JSON.parse(localStorage.getItem('noticeSnooze') || 'null'); } catch (e) { snooze = null; }
-    if (snooze && snooze.signature === signature && Number(snooze.until) > Date.now()) return;
+    if (snooze && snooze.signature === signature && Number(snooze.until) > now) return;
 
     const body = document.getElementById('noticeBody');
     if (!body) return;
@@ -338,6 +372,17 @@ const User = {
 
     this.showNotice(0);
     this.open('noticeModal');
+    this.rememberShown();      // 记下这次弹出的时间，「每隔 N 天弹一次」从这里开始算
+  },
+
+  /** 记录每条公告最近一次弹出的时间（只保留当前这批公告，旧的自动清掉） */
+  rememberShown() {
+    const map = {};
+    const now = Date.now();
+    (this.notices || []).forEach(n => { if (n && n.id) map[n.id] = now; });
+    try {
+      localStorage.setItem('noticeLastShown', JSON.stringify(map));
+    } catch (e) { /* 隐私模式写不进去就算了，退化成"每次进站都可能弹" */ }
   },
 
   /** 标签栏只绑一次（内容会被整体重绘） */

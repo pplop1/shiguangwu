@@ -78,9 +78,43 @@ function all() {
   return sortList(readAll());
 }
 
-/** 取给前台看的公告：只保留「启用」的 */
+/**
+ * 定时发布时间：空字符串 = 立即生效；否则必须是合法时间（统一存 ISO）
+ * @returns {string} ISO 字符串或 ''
+ */
+function normalizePublishAt(value) {
+  if (value === undefined) return '';
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const t = new Date(raw).getTime();
+  if (!Number.isFinite(t)) throw badRequest('发布时间格式不对');
+  return new Date(t).toISOString();
+}
+
+/**
+ * 循环弹出间隔：0 = 只弹一次（默认）；1~365 = 每隔 N 天再弹一次
+ */
+function normalizeRepeatDays(value) {
+  if (value === undefined || value === null || value === '') return 0;
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n) || n < 0 || n > 365) {
+    throw badRequest('弹出间隔请填 0～365 天（0 = 只弹一次）');
+  }
+  return n;
+}
+
+/** 是否已到发布时间（没设时间 = 一直可发布） */
+function isPublished(item, now = Date.now()) {
+  if (!item) return false;
+  if (!item.publishAt) return true;
+  const at = new Date(item.publishAt).getTime();
+  return !Number.isFinite(at) || at <= now;   // 时间解析不出来就别卡住公告
+}
+
+/** 取给前台看的公告：只保留「启用」且「已到发布时间」的 */
 function published() {
-  return all().filter(item => item.active);
+  const now = Date.now();
+  return all().filter(item => item.active && isPublished(item, now));
 }
 
 function get(id) {
@@ -104,6 +138,10 @@ function create(input = {}) {
     content,
     active: input.active === undefined ? true : Boolean(input.active),
     pinned: Boolean(input.pinned),
+    // 定时发布：到点之前前台完全看不到（后台列表照常显示）
+    publishAt: normalizePublishAt(input.publishAt),
+    // 循环弹出：0 = 只弹一次；N = 每隔 N 天再弹一次
+    repeatDays: normalizeRepeatDays(input.repeatDays),
     createdAt: now,
     updatedAt: now
   };
@@ -132,6 +170,8 @@ function update(id, input = {}) {
   }
   if (input.active !== undefined) list[index].active = Boolean(input.active);
   if (input.pinned !== undefined) list[index].pinned = Boolean(input.pinned);
+  if (input.publishAt !== undefined) list[index].publishAt = normalizePublishAt(input.publishAt);
+  if (input.repeatDays !== undefined) list[index].repeatDays = normalizeRepeatDays(input.repeatDays);
 
   list[index].updatedAt = new Date().toISOString();
   writeAll(list);
@@ -148,4 +188,7 @@ function remove(id) {
   return target;
 }
 
-module.exports = { readAll, all, published, get, create, update, remove };
+module.exports = {
+  readAll, all, published, get, create, update, remove,
+  isPublished, normalizePublishAt, normalizeRepeatDays
+};

@@ -1505,12 +1505,21 @@ const Admin = {
       box.innerHTML = '<li class="notice-empty muted">还没有公告，点右上角「发布公告」写一条吧</li>';
       return;
     }
-    box.innerHTML = list.map(n => `
+    box.innerHTML = list.map(n => {
+      // 定时 / 循环弹出的状态标记，一眼能看出这条公告什么时候生效、多久弹一次
+      const pending = n.publishAt && new Date(n.publishAt).getTime() > Date.now();
+      const repeat = Number(n.repeatDays) || 0;
+      const flags = [];
+      if (pending) flags.push('<span class="pill pill-more">定时 ' +
+        UI.esc(this.toLocalInput(n.publishAt).replace('T', ' ')) + '</span>');
+      if (repeat > 0) flags.push('<span class="pill pill-more">每 ' + repeat + ' 天弹一次</span>');
+      return `
       <li class="notice-item ${n.active ? '' : 'is-off'} ${n.pinned ? 'is-pinned' : ''}" data-id="${UI.esc(n.id)}">
         <div class="notice-main">
           <div class="notice-title">
             ${n.pinned ? '<span class="pill" style="background:var(--primary)">置顶</span>' : ''}
             ${n.active ? '' : '<span class="pill pill-more">已停用</span>'}
+            ${flags.join('')}
             ${String(n.title || '').trim() ? UI.esc(n.title) : '<span class="muted">（未填标题）</span>'}
           </div>
           <div class="notice-text">${String(n.content || '').trim()
@@ -1523,7 +1532,18 @@ const Admin = {
           <button class="btn btn-ghost btn-sm" type="button" data-edit>编辑</button>
           <button class="btn btn-danger btn-sm" type="button" data-del>删除</button>
         </div>
-      </li>`).join('');
+      </li>`;
+    }).join('');
+  },
+
+  /** ISO 时间 → datetime-local 需要的本地格式（YYYY-MM-DDTHH:mm） */
+  toLocalInput(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const p = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+      'T' + p(d.getHours()) + ':' + p(d.getMinutes());
   },
 
   openNoticeForm(id) {
@@ -1534,20 +1554,30 @@ const Admin = {
     document.getElementById('n-content').value = n ? n.content : '';
     document.getElementById('n-active').checked = n ? n.active !== false : true;
     document.getElementById('n-pinned').checked = n ? !!n.pinned : false;
+    document.getElementById('n-publishAt').value = n ? this.toLocalInput(n.publishAt) : '';
+    document.getElementById('n-repeatDays').value = String(n ? (Number(n.repeatDays) || 0) : 0);
     this.openModal('noticeModal');
     setTimeout(() => document.getElementById('n-title').focus(), 80);
   },
 
   async saveNotice() {
     const id = document.getElementById('n-id').value;
+    const publishRaw = document.getElementById('n-publishAt').value;
+    const repeatRaw = document.getElementById('n-repeatDays').value;
     const payload = {
       title: document.getElementById('n-title').value.trim(),
       content: document.getElementById('n-content').value.trim(),
       active: document.getElementById('n-active').checked,
-      pinned: document.getElementById('n-pinned').checked
+      pinned: document.getElementById('n-pinned').checked,
+      // datetime-local 是本地时间，转成 ISO 存；留空 = 立即生效
+      publishAt: publishRaw ? new Date(publishRaw).toISOString() : '',
+      repeatDays: Math.max(0, Math.min(365, Math.floor(Number(repeatRaw) || 0)))
     };
     // 标题选填；正文必须非空（前后端双重校验）
     if (!payload.content) return UI.toast('公告内容不能为空');
+    if (publishRaw && Number.isNaN(new Date(publishRaw).getTime())) {
+      return UI.toast('发布时间格式不对');
+    }
 
     const btn = document.getElementById('saveNoticeBtn');
     btn.disabled = true;

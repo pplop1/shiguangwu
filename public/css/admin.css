@@ -1467,3 +1467,12 @@ html[data-theme='dark'] .kpi-delta.is-up { color: #7ff0b0; }
 /* 游标线 / 高亮点由 JS 切 opacity（只动 opacity，不碰几何属性） */
 .trend-cursor,
 .trend-dot { transition: opacity var(--dur-fast) var(--ease); pointer-events: none; }
+
+/* ---------------- 表单字段说明 / 行内提示（公告的定时发布、循环弹出等） ---------------- */
+.field-hint {
+  margin: 0.3rem 0 0;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+.field .muted { font-size: 0.78rem; color: var(--text-3); }
