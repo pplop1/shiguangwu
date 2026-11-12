@@ -1607,17 +1607,41 @@ const Admin = {
   },
 
   renderUsers() {
-    const kw = (this.userKeyword || '').toLowerCase();
+    const raw = (this.userKeyword || '').trim();
+    const kw = raw.toLowerCase();
     const all = this.users || [];
-    const list = all.filter(u =>
-      !kw || u.username.toLowerCase().includes(kw) || (u.email || '').toLowerCase().includes(kw));
+    // 纯数字关键词优先当「用户 ID」查：输入 1000 就能找到 1000001
+    const isNumeric = /^\d+$/.test(raw);
+    const list = all.filter(u => {
+      if (!kw) return true;
+      const uid = String(u.uid || '');
+      const id = String(u.id || '');
+      if (isNumeric) {
+        return uid.startsWith(raw) || id.toLowerCase().startsWith(kw);
+      }
+      return String(u.username || '').toLowerCase().includes(kw)
+        || String(u.email || '').toLowerCase().includes(kw)
+        || uid === raw
+        || id === raw;
+    });
 
     const tbody = document.getElementById('userTableBody');
-    document.getElementById('userCount').textContent = `共 ${list.length} 个用户`;
+    // 搜过之后同时给出「命中数 / 总数」，免得以为用户被删了
+    document.getElementById('userCount').textContent = kw
+      ? `找到 ${list.length} 个（共 ${all.length}）`
+      : `共 ${all.length} 个用户`;
 
     if (!list.length) {
+      let msg;
+      if (!all.length) {
+        msg = '还没有用户注册，前台右上角「登录 / 注册」可以注册';
+      } else if (isNumeric) {
+        msg = '没有 UID 以「' + UI.esc(raw) + '」开头的用户，检查一下数字是否正确（UID 是注册时分配的一串数字）';
+      } else {
+        msg = '没有匹配「' + UI.esc(raw) + '」的用户，可以试试用户名 / 邮箱 / 用户 ID';
+      }
       tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:44px" class="muted">
-        ${all.length ? '没有匹配的用户' : '还没有用户注册，前台右上角「登录 / 注册」可以注册'}</td></tr>`;
+        ${msg}</td></tr>`;
       return;
     }
     tbody.innerHTML = list.map(u => `
