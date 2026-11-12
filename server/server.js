@@ -541,8 +541,13 @@ function sendAdminEntry(req, res, filePath, isStaff) {
     //    —— 否则：站长令牌（adminToken）存在时打开管理员入口会被错误藏掉登录框，导致管理员进不去。
     const flag = '<script>window.__ADMIN_ENTRY__ = ' + (isStaff ? "'staff'" : "'owner'") + ';</script>';
     let html = data.toString('utf8').replace('<head>', '<head>\n' + flag);
-    // 后台标签页与前台使用同一个站点标题/图标（默认都为空，只显示图标）
+    // 图标、分享卡片与前台一致，但**浏览器标签标题要带「后台管理」前缀**：
+    // 站长常同时开着前台和后台两个标签，标题一样就分不清哪个是哪个。
+    // 前台标题保持站点标题不变（这里只改后台入口返回的 HTML）。
     html = injectSiteMeta(html, requestOrigin(req));
+    const baseTitle = siteMeta().siteTitle || siteMeta().siteName || '站点';
+    html = html.replace(/<title>[\s\S]*?<\/title>/i,
+      '<title>后台管理 · ' + escHtml(baseTitle) + '</title>');
     sendCompressed(req, res, Buffer.from(html, 'utf8'), {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-cache, must-revalidate'
