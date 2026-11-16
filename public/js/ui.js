@@ -611,7 +611,7 @@ const UI = {
       </li>`).join('');
 
     return `
-      <button class="modal-close" type="button" data-close aria-label="关闭">${this.icons.close}</button>
+      <button class="modal-close" type="button" data-close aria-label="Close">${this.icons.close}</button>
 
       <div class="rdm">
         <!-- ===== 固定区 ①：封面 + 标签/标题/速览（标题最多两行，超出省略） ===== -->

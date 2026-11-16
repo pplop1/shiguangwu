@@ -256,12 +256,12 @@ const Admin = {
 
     return `
       <div class="link-edit">
-        <select class="select link-edit-disk" title="网盘类型">${options}</select>
+        <select class="select link-edit-disk" title="Netdisk">${options}</select>
         <input class="input link-edit-link" maxlength="2000" placeholder="https://pan.baidu.com/s/xxxxxx"
                value="${UI.esc(link.link || '')}" />
-        <input class="input link-edit-code" maxlength="20" placeholder="提取码" value="${UI.esc(link.code || '')}" />
-        <input class="input link-edit-size" maxlength="20" placeholder="如 3.24 GB" value="${UI.esc(link.size || '')}" />
-        <button class="icon-op danger" type="button" data-remove title="删除这行">${ICONS.trash}</button>
+        <input class="input link-edit-code" maxlength="20" placeholder="Access code" value="${UI.esc(link.code || '')}" />
+        <input class="input link-edit-size" maxlength="20" placeholder="e.g. 3.24 GB" value="${UI.esc(link.size || '')}" />
+        <button class="icon-op danger" type="button" data-remove title="Remove this row">${ICONS.trash}</button>
       </div>`;
   },
 
@@ -428,7 +428,7 @@ const Admin = {
         return `
           <tr data-id="${UI.esc(item.id)}">
             <td class="cell-check">
-              <input type="checkbox" data-check value="${UI.esc(item.id)}" title="选中这条资源" />
+              <input type="checkbox" data-check value="${UI.esc(item.id)}" title="Select this resource" />
             </td>
             <td>
               <div class="cell-res">

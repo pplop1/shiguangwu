@@ -30,6 +30,7 @@ const sync = require('./sync');
 const reports = require('./reports');     // 失效链接反馈
 const metrics = require('./metrics');     // 每日指标（看板趋势图的数据源）
 const minify = require('./minify');       // 前端 JS/CSS 去注释压缩（降低源码可读性）
+const assets = require('./assets');       // 资源令牌路由（/a/3f9a2b1c，不暴露目录与后缀）
 const logger = require('./logger');       // 运行日志（data/logs/，按天分文件）
 const gate = require('./gate');           // 访问密码闸门（站点级口令）
 const backup = require('./backup');       // 一键备份 / 恢复
@@ -533,6 +534,16 @@ function requestOrigin(req) {
 }
 
 function serveStatic(req, res, pathname, search) {
+  // 资源令牌：/a/<8位> → 真实文件。对外不出现 /js/xxx.js 这类路径与后缀。
+  if (pathname.indexOf(assets.URL_PREFIX) === 0) {
+    const rel = assets.resolve(pathname.slice(assets.URL_PREFIX.length));
+    if (!rel) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('404');
+    }
+    return sendFile(req, res, path.join(PUBLIC_DIR, rel), false);
+  }
+
   // 资源独立页面：/r/<id>（动态路由，没有实体文件）
   // ⚠️ 放在最前面：不能让下面的静态查找把 /r/xxx 当成目录找不到就 404
   if (pathname.startsWith('/r/')) return redirectResourcePage(res, pathname);
@@ -632,6 +643,7 @@ function sendAdminEntry(req, res, filePath, isStaff) {
     // 后台页面同样要去掉 HTML 注释：DevTools 里注释是绿色明文，
     // 会直接把「哪个脚本管哪块、入口怎么隔离」这些实现细节交出去。
     html = html.replace(/<!--[\s\S]*?-->/g, '');
+    html = assets.rewriteUrls(html);
     sendCompressed(req, res, Buffer.from(html, 'utf8'), {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-cache, must-revalidate'
@@ -862,8 +874,11 @@ function sendFile(req, res, filePath, allowFallback) {  fs.stat(filePath, (statE
     //    后台改完站名浏览器还在用旧页面；改了 server/ 也会拿到旧 HTML（版本自查就失效了）。
     //    所以把「站点设置版本号 + 磁盘代码版本」都算进 ETag。
     const settingsRev = isHtml ? (settings.publicRead().rev || 0) : '';
+    // ⚠️ 服务端会对 HTML 做"删注释"这类加工：源文件没变，但发给浏览器的内容变了。
+    //    ETag 必须把这个加工版本算进去，否则浏览器拿旧 ETag 命中 304，永远看不到新页面。
+    const HTML_PIPELINE = 'c1';   // 每次改 HTML 加工逻辑就 +1
     const etag = '"' + st.mtimeMs.toString(36) + '-' + st.size.toString(36) +
-      (isHtml ? '-v' + settingsRev + '-b' + diskBuild() : '') + '"';
+      (isHtml ? '-v' + settingsRev + '-b' + diskBuild() + '-p' + HTML_PIPELINE : '') + '"';
     // 带 ?v=<file mtime> 的 css/js：URL 本身随内容变化，可以放心长缓存 + immutable，
     // 浏览器连 304 都不用发（今天日志里有 585 次 304 协商，全是这些资源）。
     const versioned = (ext === '.css' || ext === '.js') && /[?&]v=/.test(String(req.url || ''));
@@ -894,9 +909,16 @@ function sendFile(req, res, filePath, allowFallback) {  fs.stat(filePath, (statE
         // 等于把实现说明（谁生成顶栏、哪个文件管哪块）白送给访客。
         // 源码里保留注释便于维护，只在发给浏览器时去掉。
         html = html.replace(/<!--[\s\S]*?-->/g, '');
+        // 资源地址改成 /a/<token>：F12 里看不到 /js/、/css/ 目录与 .js/.css 后缀
+        html = assets.rewriteUrls(html);
         data = Buffer.from(html, 'utf8');
       }
-      else data = maybeMinify(filePath, ext, data, st);
+      else {
+        // JS 里可能有动态加载的路径（router.js 的 loadScript('/js/home.js')），
+        // 不跟着改写就会去拉不存在的 /js/home.js（已被 /a/ 取代）
+        if (ext === '.js') data = Buffer.from(assets.rewriteUrls(data.toString('utf8')), 'utf8');
+        data = maybeMinify(filePath, ext, data, st);
+      }
       sendCompressed(req, res, data, headers);
     });
   });

@@ -180,7 +180,7 @@ const Layout = {
               <path d="M20 20l-3.7-3.7" />
             </svg>
           </span>
-          <input id="searchInput" type="search" placeholder="搜索资源名称、标签…"
+          <input id="searchInput" type="search" placeholder="Search resources or tags"
                  aria-label="搜索资源" />
           <button class="search-clear" id="searchClear" type="button" aria-label="清空搜索" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -221,7 +221,7 @@ const Layout = {
 
   <div class="user-menu" id="authModal">
     <div class="auth-panel">
-      <button class="modal-close is-plain" type="button" data-close aria-label="关闭">
+      <button class="modal-close is-plain" type="button" data-close aria-label="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
         </svg>
@@ -287,7 +287,7 @@ const Layout = {
               </div>
               <div class="field">
                 <label for="authPassword">密码</label>
-                <input class="input" id="authPassword" type="password" autocomplete="current-password" placeholder="至少 6 位" />
+                <input class="input" id="authPassword" type="password" autocomplete="current-password" placeholder="At least 6 chars" />
               </div>
               <button class="btn btn-primary btn-block" type="submit" id="authSubmit">登录</button>
               <p class="auth-tip">登录后可以点赞、收藏；账号只保存在本站</p>
@@ -325,7 +325,7 @@ const Layout = {
              图标由 CSS 按 html[data-theme] 交叉淡入+旋转，无需 JS 换 DOM。
              role=switch + aria-checked 让读屏能播报「深色模式 开/关」。 -->
         <button class="theme-switch" id="themeBtn" type="button" role="switch"
-                aria-checked="false" aria-label="深色模式" title="切换到深色模式">
+                aria-checked="false" aria-label="Dark mode" title="Switch to dark mode">
           <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4.1" />
@@ -376,7 +376,7 @@ const Layout = {
     </div>
   </footer>
 
-  <button class="back-top" id="backTop" type="button" title="回到顶部" aria-label="回到顶部">
+  <button class="back-top" id="backTop" type="button" title="Back to top" aria-label="Back to top">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
          stroke-linecap="round" stroke-linejoin="round">
       <path d="M12 19.5V5M5.2 11.8 12 5l6.8 6.8" />
@@ -389,7 +389,7 @@ const Layout = {
     const host = document.getElementById('modalHost');
     if (!host) return;
     host.outerHTML = `
-  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="资源详情">
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="Resource details">
     <div class="modal-mask" id="modalMask"></div>
     <div class="modal-panel" id="modalPanel"><!-- 内容由 js 填充 --></div>
   </div>`;
@@ -402,10 +402,10 @@ const Layout = {
     document.body.insertAdjacentHTML('beforeend', `
   <!-- 登录 / 注册 / 我的账号 -->
   <!-- 站点公告（访客首次进入时弹出，看过后不再弹） -->
-  <div class="modal" id="noticeModal" role="dialog" aria-modal="true" aria-label="站点公告">
+  <div class="modal" id="noticeModal" role="dialog" aria-modal="true" aria-label="Site announcement">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel notice-panel-pop">
-      <button class="modal-close is-plain" type="button" data-close aria-label="关闭">
+      <button class="modal-close is-plain" type="button" data-close aria-label="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
         </svg>
