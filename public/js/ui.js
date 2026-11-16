@@ -68,7 +68,7 @@ const UI = {
       '<b>服务端代码已更新，但当前进程还是旧版本</b>' +
       '<span>请重启服务：关掉启动窗口，重新双击 <code>restart.bat</code>（或 start.bat），再刷新本页；' +
       '否则新功能会报「接口不存在」。</span>' +
-      '<button type="button" class="build-warn-close" aria-label="关闭提示">×</button>';
+      '<button type="button" class="build-warn-close" aria-label="Close tip">×</button>';
     bar.querySelector('.build-warn-close').addEventListener('click', () => bar.remove());
     document.body.insertBefore(bar, document.body.firstChild);
   },
@@ -366,7 +366,7 @@ const UI = {
     //    做成可聚焦 + role=button 之后，列表页再补 Enter/Space 的键盘处理。
     return `
       <article class="card" data-id="${this.esc(item.id)}" role="button" tabindex="0"
-               aria-label="查看资源详情：${this.esc(item.title)}">
+               aria-label="View resource details: ${this.esc(item.title)}">
         <div class="card-cover">
           <img src="${this.esc(this.coverOf(item))}" alt="${this.esc(item.title)}" loading="lazy"
                onerror="this.onerror=null;this.src='${this.defaultCover}'" />
@@ -598,7 +598,7 @@ const UI = {
         <span class="rdm-disk"><i class="rdm-dot" style="background:${this.netdiskColor(l.netdisk)}"></i><b>${this.esc(l.netdisk)}</b></span>
         ${l.size ? `<span class="rdm-size">${this.esc(l.size)}</span>` : ''}
         ${l.code ? `<button class="rdm-code" type="button" data-copy="${this.esc(l.code)}"
-          title="点击复制提取码" aria-label="复制提取码 ${this.esc(l.code)}">
+          title="点击复制提取码" aria-label="Copy access code ${this.esc(l.code)}">
           <span>提取码</span><b>${this.esc(l.code)}</b>
         </button>` : ''}
         <span class="rdm-link-actions">
@@ -631,7 +631,7 @@ const UI = {
 
         <!-- ===== 可滚动区：下载地址 + 资源介绍（内容再多也只在这里滚） =====
              两个 section 恒定渲染，保证每条资源的弹窗结构完全一致 -->
-        <div class="rdm-body" tabindex="0" role="region" aria-label="资源详情内容">
+        <div class="rdm-body" tabindex="0" role="region" aria-label="Resource details">
           <div class="rdm-sec">
             <div class="rdm-sec-head">
               <h3>打开 / 下载</h3>
@@ -771,7 +771,7 @@ const UI = {
       : '只有 1 个网盘，确认后提交即可。';
 
     return `<p class="report-tip">${tip}</p>
-      <div class="report-opts" role="radiogroup" aria-label="选择失效的网盘">${rows}</div>
+      <div class="report-opts" role="radiogroup" aria-label="Select the broken netdisk">${rows}</div>
       <p class="report-err" id="reportErr" role="alert" hidden></p>`;
   },
 

@@ -115,7 +115,7 @@ const Layout = {
     // 每个分组都是独立页面：链接固定指向 /group/<id>，在哪一页点都一样
 
     host.innerHTML = `
-    <nav class="side-nav" aria-label="中心" data-groups="${groupsKey}">
+    <nav class="side-nav" aria-label="Center" data-groups="${groupsKey}">
       <span class="side-nav-head">中心</span>
       ${sub.map(item => link(item)).join('')}
       ${groups.length ? `
@@ -180,14 +180,14 @@ const Layout = {
               <path d="M20 20l-3.7-3.7" />
             </svg>
           </span>
-          <input id="searchInput" type="search" placeholder="Search resources or tags"
-                 aria-label="搜索资源" />
-          <button class="search-clear" id="searchClear" type="button" aria-label="清空搜索" hidden>
+          <input id="searchInput" type="search" placeholder="搜索资源名称、标签…"
+                 aria-label="Search resources" />
+          <button class="search-clear" id="searchClear" type="button" aria-label="Clear search" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
             </svg>
           </button>
-          <button class="search-submit" id="searchSubmit" type="submit" aria-label="搜索">
+          <button class="search-submit" id="searchSubmit" type="submit" aria-label="Search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="6.8" />
@@ -202,7 +202,7 @@ const Layout = {
 
       <div class="topbar-actions">
         <div class="user-wrap" id="userWrap">
-          <button class="user-btn" id="userBtn" type="button" title="登录" aria-label="登录">
+          <button class="user-btn" id="userBtn" type="button" title="登录" aria-label="Log in">
             <span class="user-avatar" id="userAvatar" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                    stroke-linecap="round" stroke-linejoin="round">
@@ -287,7 +287,7 @@ const Layout = {
               </div>
               <div class="field">
                 <label for="authPassword">密码</label>
-                <input class="input" id="authPassword" type="password" autocomplete="current-password" placeholder="At least 6 chars" />
+                <input class="input" id="authPassword" type="password" autocomplete="current-password" placeholder="至少 6 位" />
               </div>
               <button class="btn btn-primary btn-block" type="submit" id="authSubmit">登录</button>
               <p class="auth-tip">登录后可以点赞、收藏；账号只保存在本站</p>
@@ -325,7 +325,7 @@ const Layout = {
              图标由 CSS 按 html[data-theme] 交叉淡入+旋转，无需 JS 换 DOM。
              role=switch + aria-checked 让读屏能播报「深色模式 开/关」。 -->
         <button class="theme-switch" id="themeBtn" type="button" role="switch"
-                aria-checked="false" aria-label="Dark mode" title="Switch to dark mode">
+                aria-checked="false" aria-label="Dark mode" title="切换到深色模式">
           <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4.1" />
@@ -376,7 +376,7 @@ const Layout = {
     </div>
   </footer>
 
-  <button class="back-top" id="backTop" type="button" title="Back to top" aria-label="Back to top">
+  <button class="back-top" id="backTop" type="button" title="回到顶部" aria-label="Back to top">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
          stroke-linecap="round" stroke-linejoin="round">
       <path d="M12 19.5V5M5.2 11.8 12 5l6.8 6.8" />

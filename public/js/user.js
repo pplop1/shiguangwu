@@ -168,7 +168,7 @@ const User = {
 
       btn.classList.add('is-in');
       btn.title = name + '（点击查看账号）';
-      btn.setAttribute('aria-label', name + '，打开账号菜单');
+      btn.setAttribute('aria-label', name + ', open account menu');
       btn.setAttribute('aria-haspopup', 'true');
       if (!btn.hasAttribute('aria-expanded')) btn.setAttribute('aria-expanded', 'false');
 
@@ -181,7 +181,7 @@ const User = {
     } else {
       btn.classList.remove('is-in');
       btn.title = '登录';
-      btn.setAttribute('aria-label', '登录');
+      btn.setAttribute('aria-label', 'Log in');
       btn.removeAttribute('aria-haspopup');
       btn.removeAttribute('aria-expanded');
 

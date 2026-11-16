@@ -256,12 +256,12 @@ const Admin = {
 
     return `
       <div class="link-edit">
-        <select class="select link-edit-disk" title="Netdisk">${options}</select>
+        <select class="select link-edit-disk" title="网盘类型">${options}</select>
         <input class="input link-edit-link" maxlength="2000" placeholder="https://pan.baidu.com/s/xxxxxx"
                value="${UI.esc(link.link || '')}" />
-        <input class="input link-edit-code" maxlength="20" placeholder="Access code" value="${UI.esc(link.code || '')}" />
-        <input class="input link-edit-size" maxlength="20" placeholder="e.g. 3.24 GB" value="${UI.esc(link.size || '')}" />
-        <button class="icon-op danger" type="button" data-remove title="Remove this row">${ICONS.trash}</button>
+        <input class="input link-edit-code" maxlength="20" placeholder="提取码" value="${UI.esc(link.code || '')}" />
+        <input class="input link-edit-size" maxlength="20" placeholder="如 3.24 GB" value="${UI.esc(link.size || '')}" />
+        <button class="icon-op danger" type="button" data-remove title="删除这行">${ICONS.trash}</button>
       </div>`;
   },
 
@@ -428,7 +428,7 @@ const Admin = {
         return `
           <tr data-id="${UI.esc(item.id)}">
             <td class="cell-check">
-              <input type="checkbox" data-check value="${UI.esc(item.id)}" title="Select this resource" />
+              <input type="checkbox" data-check value="${UI.esc(item.id)}" title="选中这条资源" />
             </td>
             <td>
               <div class="cell-res">
@@ -2932,7 +2932,7 @@ const Admin = {
     this._trend = { series, W, H, PL, PR, PT, base, n, pts, active: -1 };
 
     return `<svg viewBox="0 0 ${W} ${H}" role="img"
-        aria-label="最近 ${n} 天访问趋势，可用左右方向键查看每天的数据" tabindex="-1">
+        aria-label="Traffic trend for the last ${n} days. Use left/right arrow keys to inspect each day" tabindex="-1">
       <defs>
         <linearGradient id="dashAreaGrad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.20" />

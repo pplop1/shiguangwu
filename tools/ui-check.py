@@ -630,7 +630,7 @@ nav = ev("""(() => ({
   avatar: !!document.querySelector('#userBtn .user-avatar')
 }))()""")
 log(bool(nav) and nav["nameHidden"] and nav["caretHidden"] and nav["name"] == ''
-    and nav["aria"] == '登录' and nav["avatar"],
+    and nav["aria"] == 'Log in' and nav["avatar"],
     "★ 未登录时右上角只显示头像（名字/箭头隐藏，可读名称为「登录」）",
     "名字隐藏=%s · 箭头隐藏=%s · aria=%s" % ((nav or {}).get("nameHidden"), (nav or {}).get("caretHidden"), (nav or {}).get("aria")))
 shot("shot-24-auth.png")
