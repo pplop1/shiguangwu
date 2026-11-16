@@ -33,6 +33,7 @@ const minify = require('./minify');       // 前端 JS/CSS 去注释压缩（降
 const logger = require('./logger');       // 运行日志（data/logs/，按天分文件）
 const gate = require('./gate');           // 访问密码闸门（站点级口令）
 const obfuscate = require('./obfuscate'); // 类名指纹化（让 F12 里看到的是 card-K3f9aQ）
+const assets = require('./assets');       // 资源令牌路由（/a/3f9a2b1c，不暴露路径与后缀）
 const backup = require('./backup');       // 一键备份 / 恢复
 const ratelimit = require('./ratelimit'); // 登录与提交频率限制
 
@@ -534,6 +535,16 @@ function requestOrigin(req) {
 }
 
 function serveStatic(req, res, pathname, search) {
+  // 资源令牌：/a/<8位> → 真实文件。对外不出现 /js/xxx.js 这类路径与后缀。
+  if (pathname.indexOf(assets.URL_PREFIX) === 0) {
+    const rel = assets.resolve(pathname.slice(assets.URL_PREFIX.length));
+    if (!rel) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('404');
+    }
+    return sendFile(req, res, path.join(PUBLIC_DIR, rel), false);
+  }
+
   // 资源独立页面：/r/<id>（动态路由，没有实体文件）
   // ⚠️ 放在最前面：不能让下面的静态查找把 /r/xxx 当成目录找不到就 404
   if (pathname.startsWith('/r/')) return redirectResourcePage(res, pathname);
@@ -842,8 +853,16 @@ function sendFile(req, res, filePath, allowFallback) {  fs.stat(filePath, (statE
     //    后台改完站名浏览器还在用旧页面；改了 server/ 也会拿到旧 HTML（版本自查就失效了）。
     //    所以把「站点设置版本号 + 磁盘代码版本」都算进 ETag。
     const settingsRev = isHtml ? (settings.publicRead().rev || 0) : '';
+    // ⚠️ 变换后的内容不能只靠源文件的 mtime/size 来表达：
+    //    类名指纹化 / 压缩开关一改，源文件没动但下发内容全变了。
+    //    不把"管线版本"算进 ETag，浏览器就会拿旧 ETag 命中 304，继续用旧样式 → 页面裸奔。
+    const isAsset = ext === '.js' || ext === '.css' || isHtml;
+    const pipelineTag = isAsset
+      ? '-p' + (process.env.OBFUSCATE === '0' ? 'raw' : obfuscate.version()) +
+        (process.env.DISABLE_MINIFY === '1' ? 'm0' : 'm1')
+      : '';
     const etag = '"' + st.mtimeMs.toString(36) + '-' + st.size.toString(36) +
-      (isHtml ? '-v' + settingsRev + '-b' + diskBuild() : '') + '"';
+      (isHtml ? '-v' + settingsRev + '-b' + diskBuild() : '') + pipelineTag + '"';
     const headers = {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
       'Cache-Control': (cacheable.includes(ext) && !isAvatarFile) ? 'public, max-age=86400' : 'no-cache, must-revalidate',

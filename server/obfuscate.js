@@ -223,6 +223,9 @@ function transform(filePath, ext, buf) {
   if (!Object.keys(map).length) return buf;
   let text = buf.toString('utf8');
   try {
+    // 顺序很重要：先把 /js/x.js 换成 /a/xxxx，再做类名替换
+    // （类名替换会扫描字符串字面量，路径先变短更不容易误判）
+    if (ext === '.html' || ext === '.js') text = require('./assets').rewriteUrls(text);
     if (ext === '.css') text = transformCss(text, map);
     else if (ext === '.html') text = transformHtml(text, map);
     else text = transformJs(text, map);
@@ -233,4 +236,21 @@ function transform(filePath, ext, buf) {
   return Buffer.from(text, 'utf8');
 }
 
-module.exports = { buildMap, transform, transformCss, transformHtml, transformJs, KEEP };
+/**
+ * 当前映射表的版本号（映射一变，这个值就变）。
+ * 用途：CSS/JS 的 ETag 必须把它算进去 ——
+ * 否则"源文件没变、但下发内容变了"时，浏览器会拿旧 ETag 命中 304，
+ * 继续用指纹化之前的旧样式，页面直接失去全部样式（实测踩过）。
+ */
+function version() {
+  const map = buildMap();
+  const keys = Object.keys(map).sort();
+  let h = 0;
+  const s = keys.map(k => k + '=' + map[k]).join(',');
+  for (let i = 0; i < s.length; i += 1) {
+    h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  }
+  return h.toString(36);
+}
+
+module.exports = { buildMap, transform, transformCss, transformHtml, transformJs, version, KEEP };
