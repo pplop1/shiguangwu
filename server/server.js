@@ -32,6 +32,7 @@ const metrics = require('./metrics');     // 每日指标（看板趋势图的�
 const minify = require('./minify');       // 前端 JS/CSS 去注释压缩（降低源码可读性）
 const logger = require('./logger');       // 运行日志（data/logs/，按天分文件）
 const gate = require('./gate');           // 访问密码闸门（站点级口令）
+const obfuscate = require('./obfuscate'); // 类名指纹化（让 F12 里看到的是 card-K3f9aQ）
 const backup = require('./backup');       // 一键备份 / 恢复
 const ratelimit = require('./ratelimit'); // 登录与提交频率限制
 
@@ -861,8 +862,16 @@ function sendFile(req, res, filePath, allowFallback) {  fs.stat(filePath, (statE
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         return res.end('404');
       }
-      if (isHtml) data = Buffer.from(injectSiteMeta(data.toString('utf8'), requestOrigin(req)), 'utf8');
-      else data = maybeMinify(filePath, ext, data, st);
+      if (isHtml) {
+        // 页面：注入站点信息 → 类名指纹化（HTML 注释也在这一步去掉）
+        let html = injectSiteMeta(data.toString('utf8'), requestOrigin(req));
+        html = obfuscate.transform(filePath, '.html', Buffer.from(html, 'utf8')).toString('utf8');
+        data = Buffer.from(html, 'utf8');
+      } else {
+        // 样式 / 脚本：先指纹化类名，再压缩（去注释与缩进）
+        data = obfuscate.transform(filePath, ext, data);
+        data = maybeMinify(filePath, ext, data, st);
+      }
       sendCompressed(req, res, data, headers);
     });
   });

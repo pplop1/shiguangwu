@@ -44,7 +44,7 @@ def make_data(dirname):
 def start(data_dir):
     port = free_port()
     p = subprocess.Popen([NODE, os.path.join(PROJECT, "server", "server.js")], cwd=PROJECT,
-                         env=dict(os.environ, PORT=str(port), DATA_DIR=data_dir),
+                         env=dict(os.environ, OBFUSCATE="0", PORT=str(port), DATA_DIR=data_dir),
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     base = "http://127.0.0.1:%d" % port
     s = requests.Session(); s.trust_env = False

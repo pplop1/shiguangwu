@@ -46,7 +46,7 @@ json.dump([], open(os.path.join(TMP, "announcements.json"), "w", encoding="utf-8
 APP, CDP = free_port(), free_port()
 BASE = "http://127.0.0.1:%d" % APP
 srv = subprocess.Popen([NODE, os.path.join(PROJECT, "server", "server.js")], cwd=PROJECT,
-                       env=dict(os.environ, PORT=str(APP), DATA_DIR=TMP),
+                       env=dict(os.environ, OBFUSCATE="0", PORT=str(APP), DATA_DIR=TMP),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 s = requests.Session(); s.trust_env = False
 for _ in range(80):

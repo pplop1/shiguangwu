@@ -31,7 +31,7 @@ for n in os.listdir(os.path.join(PROJECT, "data")):
     if os.path.isfile(src): shutil.copy2(src, os.path.join(TMP_DATA, n))
 
 srv = subprocess.Popen([NODE, os.path.join(PROJECT, "server", "server.js")], cwd=PROJECT,
-                       env=dict(os.environ, PORT=str(APP_PORT), DATA_DIR=TMP_DATA),
+                       env=dict(os.environ, OBFUSCATE="0", PORT=str(APP_PORT), DATA_DIR=TMP_DATA),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 s = requests.Session(); s.trust_env = False
 for _ in range(80):

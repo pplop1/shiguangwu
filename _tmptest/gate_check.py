@@ -39,7 +39,7 @@ json.dump(st, open(sp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 APP = free_port(); BASE = "http://127.0.0.1:%d" % APP
 srv = subprocess.Popen([NODE, os.path.join(PROJECT, "server", "server.js")], cwd=PROJECT,
-                       env=dict(os.environ, PORT=str(APP), DATA_DIR=TMP),
+                       env=dict(os.environ, OBFUSCATE="0", PORT=str(APP), DATA_DIR=TMP),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 for _ in range(80):
     try:

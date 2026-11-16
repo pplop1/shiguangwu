@@ -34,7 +34,7 @@ shutil.rmtree(TMP_DATA, ignore_errors=True)
 shutil.copytree(REAL_DATA, TMP_DATA)
 
 srv = subprocess.Popen([NODE, os.path.join(PROJECT, "server", "server.js")], cwd=PROJECT,
-                       env=dict(os.environ, PORT=str(APP_PORT), DATA_DIR=TMP_DATA),
+                       env=dict(os.environ, OBFUSCATE="0", PORT=str(APP_PORT), DATA_DIR=TMP_DATA),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 for _ in range(40):
     try:

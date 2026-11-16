@@ -59,11 +59,11 @@ json.dump({"days": days}, open(os.path.join(TMP_DATA, "metrics.json"), "w", enco
 # 副本里设已知后台密码
 subprocess.run([NODE, "-e", "require('%s/server/settings.js').setAdminPassword(%s);"
                 % (PROJECT.replace("\\", "/"), json.dumps(TEMP_PWD))],
-               cwd=PROJECT, env=dict(os.environ, DATA_DIR=TMP_DATA), check=True,
+               cwd=PROJECT, env=dict(os.environ, OBFUSCATE="0", DATA_DIR=TMP_DATA), check=True,
                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 srv = subprocess.Popen([NODE, os.path.join(PROJECT, "server", "server.js")], cwd=PROJECT,
-                       env=dict(os.environ, PORT=str(APP_PORT), DATA_DIR=TMP_DATA),
+                       env=dict(os.environ, OBFUSCATE="0", PORT=str(APP_PORT), DATA_DIR=TMP_DATA),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 s = requests.Session(); s.trust_env = False
 for _ in range(80):

@@ -18,7 +18,7 @@ PORT = free_port(); TMP = tempfile.mkdtemp(prefix="adm_pw_")
 shutil.copytree(os.path.join(ROOT, "data"), os.path.join(TMP, "data"))
 BASE0 = len(json.load(open(os.path.join(ROOT, "data", "resources.json"), encoding="utf-8")))
 srv = subprocess.Popen([NODE, "server/server.js"], cwd=ROOT,
-    env=dict(os.environ, DATA_DIR=os.path.join(TMP, "data"), PORT=str(PORT),
+    env=dict(os.environ, OBFUSCATE="0", DATA_DIR=os.path.join(TMP, "data"), PORT=str(PORT),
              UPLOAD_DIR=os.path.join(TMP, "uploads"), UPLOAD_URL_PREFIX="/uploads"),
     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 def cleanup():

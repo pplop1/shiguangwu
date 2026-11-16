@@ -71,7 +71,7 @@ log(same, "恢复后的条数与备份 counts 完全一致", {"备份": {k: src.
 port = free_port()
 BASE = "http://127.0.0.1:%d" % port
 proc = subprocess.Popen([NODE, os.path.join(PROJECT, "server", "server.js")], cwd=PROJECT,
-                        env=dict(os.environ, PORT=str(port), DATA_DIR=DATA, UPLOAD_DIR=UPLOADS),
+                        env=dict(os.environ, OBFUSCATE="0", PORT=str(port), DATA_DIR=DATA, UPLOAD_DIR=UPLOADS),
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 s = requests.Session(); s.trust_env = False
 ok = False

@@ -42,7 +42,7 @@ if os.path.exists(_sp):
     json.dump(_st, open(_sp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 srv = subprocess.Popen([NODE, os.path.join(PROJECT, "server", "server.js")], cwd=PROJECT,
-                       env=dict(os.environ, PORT=str(PORT), DATA_DIR=TMP),
+                       env=dict(os.environ, OBFUSCATE="0", PORT=str(PORT), DATA_DIR=TMP),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 s = requests.Session(); s.trust_env = False
 for _ in range(80):

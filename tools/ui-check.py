@@ -103,7 +103,7 @@ srv = subprocess.Popen(
     # UPLOAD_DIR 指到临时目录（测试上传的图片不会污染 public/uploads），
     # UPLOAD_URL_PREFIX 告诉服务端「这个临时目录对应的网址」是什么 ——
     # 两者必须写成一致的前缀，否则上传后返回的网址取不到图片（会出现破图）
-    env=dict(os.environ, PORT=str(APP_PORT), DATA_DIR=TMP_DATA, UPLOAD_DIR=TMP_UPLOAD,
+    env=dict(os.environ, OBFUSCATE="0", PORT=str(APP_PORT), DATA_DIR=TMP_DATA, UPLOAD_DIR=TMP_UPLOAD,
              UPLOAD_URL_PREFIX="/uploads/_uicheck"),
     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

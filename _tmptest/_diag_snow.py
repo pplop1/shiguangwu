@@ -9,7 +9,7 @@ def fp():
 PORT = fp(); TMP = tempfile.mkdtemp(prefix="ds_")
 shutil.copytree(os.path.join(ROOT, "data"), os.path.join(TMP, "data"))
 srv = subprocess.Popen([NODE, "server/server.js"], cwd=ROOT,
-    env=dict(os.environ, DATA_DIR=os.path.join(TMP, "data"), PORT=str(PORT),
+    env=dict(os.environ, OBFUSCATE="0", DATA_DIR=os.path.join(TMP, "data"), PORT=str(PORT),
              UPLOAD_DIR=os.path.join(TMP, "uploads"), UPLOAD_URL_PREFIX="/uploads"),
     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 atexit.register(lambda: (srv.kill(), shutil.rmtree(TMP, ignore_errors=True)))

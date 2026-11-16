@@ -60,7 +60,7 @@ anns.insert(0, {"id": "myshot-ann", "title": "站点速度优化完成，欢迎�
 json.dump(anns, open(ANN, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 srv = subprocess.Popen([NODE, os.path.join(PROJECT, "server", "server.js")], cwd=PROJECT,
-                       env=dict(os.environ, PORT=str(APP_PORT), DATA_DIR=TMP_DATA),
+                       env=dict(os.environ, OBFUSCATE="0", PORT=str(APP_PORT), DATA_DIR=TMP_DATA),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 s = requests.Session(); s.trust_env = False
 for _ in range(80):
