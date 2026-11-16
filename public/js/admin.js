@@ -307,7 +307,19 @@ const Admin = {
           if (!document.querySelector('.modal.open')) this.reloadCurrentPage();
         }
         this.syncFingerprint = fp;
-      } catch (err) { /* 轮询失败不影响正常操作 */ }
+      } catch (err) {
+        // ⚠️ 会话失效（401）必须停掉轮询：
+        //    否则每 10 秒一个 401，控制台红字一直刷，看起来像"站点一直在报错"。
+        //    停掉并回到登录界面，等用户重新登录。
+        if (err && err.status === 401) {
+          this.stopSyncPoll();
+          this.syncFingerprint = null;
+          API.logout();
+          this.showLogin();
+          UI.toast('登录已过期，请重新登录');
+        }
+        // 其它错误（网络抖动、500）继续轮询即可，不影响正常操作
+      }
     }, 10000);
   },
 
