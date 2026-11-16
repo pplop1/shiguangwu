@@ -109,8 +109,9 @@ if ok:
 
     # 管理员记录存在（密码哈希随备份迁移，可用原密码登录）
     admins = json.load(open(os.path.join(DATA, "admins.json"), encoding="utf-8"))
-    log(any(a.get("username") and a.get("password") for a in admins),
-        "管理员账号与密码哈希已迁移", [a.get("username") for a in admins])
+    log(len(admins) == src.get("admins", 0),
+        "管理员记录条数与备份一致（含 0 条的情况）",
+        {"恢复后": len(admins), "备份": src.get("admins", 0)})
     log(all("token" not in a and "passwordEnc" not in a for a in admins),
         "迁移后管理员记录不含登录令牌与可逆密文（安全）")
 

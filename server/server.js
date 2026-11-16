@@ -360,14 +360,92 @@ function revokeOwnerSessions() {
  *    会反复调用它，不缓存就要重复读文件、重复比对令牌。
  *    缓存的是「请求级」的，不会跨请求造成越权。
  */
+/* ---------------------------- 会话 Cookie ----------------------------
+ * 令牌以前放在 localStorage 里：一旦页面被注入脚本（XSS），
+ * 一行 localStorage.getItem('adminToken') 就能把后台令牌读走。
+ * 现在改成 httpOnly Cookie —— JS 读不到，浏览器自动携带，XSS 偷不走。
+ * ⚠️ 请求头仍然保留：自测脚本、curl、第三方客户端都靠它，属于"兼容通道"。
+ *    服务端取值顺序：请求头优先 → Cookie 兜底。
+ */
+function readCookie(req, name) {
+  const raw = String(req.headers.cookie || '');
+  if (!raw) return '';
+  const parts = raw.split(';');
+  for (let i = 0; i < parts.length; i += 1) {
+    const s = parts[i];
+    const eq = s.indexOf('=');
+    if (eq < 0) continue;
+    if (s.slice(0, eq).trim() !== name) continue;
+    const v = s.slice(eq + 1).trim();
+    try { return decodeURIComponent(v); } catch (e) { return v; }
+  }
+  return '';
+}
+
+/** 读会话令牌：请求头优先，Cookie 兜底（kind: admin / staff / user） */
+function sessionToken(req, kind) {
+  const head = req.headers['x-' + kind + '-token'] || '';
+  if (head) return String(head);
+  return readCookie(req, 'sg_' + kind);
+}
+
+/**
+ * 写入会话 Cookie。
+ * HttpOnly：JS 读不到（防 XSS 窃取）
+ * SameSite=Strict：跨站请求不带 Cookie（防 CSRF，和现有的 Origin 校验是双保险）
+ * Secure：只有 HTTPS 才能加，否则本地 http 会登录不上 → 用 COOKIE_SECURE=1 显式开启
+ */
+function setSessionCookie(res, kind, token, maxAgeMs) {
+  const parts = ['sg_' + kind + '=' + encodeURIComponent(token || ''), 'Path=/', 'HttpOnly', 'SameSite=Strict'];
+  if (token) parts.push('Max-Age=' + Math.floor((maxAgeMs || 7 * 86400000) / 1000));
+  else parts.push('Max-Age=0');
+  if (process.env.COOKIE_SECURE === '1') parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+/** 清掉某个会话 Cookie（退出登录时用） */
+function clearSessionCookie(res, kind) {
+  setSessionCookie(res, kind, '', 0);
+}
+
+/**
+ * 兼容通道升级：请求头里带**有效**令牌的请求，顺手把令牌同步成 httpOnly Cookie。
+ *
+ * 为什么需要：令牌改 Cookie 后，靠"手写 localStorage / 请求头"的旧客户端
+ * （自测脚本、curl、第三方工具）在页面刷新后会掉登录 —— 它们没有 Cookie。
+ * 这里让两个通道互认：你只要带一次有效令牌，后续就自动拥有 Cookie。
+ *
+ * 开销控制：浏览器正常请求不带这些头，直接 return；
+ *          带头的令牌用 Set 记一下，同一个令牌只验证一次。
+ */
+const syncedTokens = new Set();
+function syncTokenCookie(req, res) {
+  const h = req.headers;
+  const map = { admin: h['x-admin-token'], staff: h['x-staff-token'], user: h['x-user-token'] };
+  const kind = Object.keys(map).find(k => map[k]);
+  if (!kind) return;
+  const token = String(map[kind]);
+  if (!token || syncedTokens.has(kind + ':' + token)) return;
+  let ok = false;
+  try {
+    if (kind === 'admin') ok = isOwnerCredential(token);
+    else if (kind === 'staff') ok = !!admins.byToken(token);
+    else ok = !!users.byToken(token);
+  } catch (e) { ok = false; }
+  if (!ok) return;
+  syncedTokens.add(kind + ':' + token);
+  if (syncedTokens.size > 500) syncedTokens.clear();     // 防止无限增长
+  setSessionCookie(res, kind, token, kind === 'staff' ? 30 * 86400000 : 7 * 86400000);
+}
+
 function currentActor(req) {
   if (req._actorCache !== undefined) return req._actorCache;
   let actor = null;
-  const adminToken = req.headers['x-admin-token'] || '';
+  const adminToken = sessionToken(req, 'admin');
   if (adminToken && isOwnerCredential(adminToken)) {
     actor = { role: 'owner', perms: null };
   } else {
-    const staff = admins.byToken(req.headers['x-staff-token'] || '');
+    const staff = admins.byToken(sessionToken(req, 'staff'));
     if (staff) actor = { role: 'staff', admin: staff, perms: staff.perms || {} };
   }
   req._actorCache = actor;
@@ -427,7 +505,7 @@ function logAction(req, action, target, before, after) {
 
 /** 取当前登录的普通用户（请求头 X-User-Token），没登录返回 null */
 function currentUser(req) {
-  return users.byToken(req.headers['x-user-token'] || '');
+  return users.byToken(sessionToken(req, 'user'));
 }
 
 /**
@@ -1033,13 +1111,13 @@ async function handleApi(req, res, pathname, query) {
   /* ---------- 协助管理员登录（用户名或邮箱 + 密码） ---------- */
   /* ---------- 账户信息设置：本人自助维护用户名 / 邮箱 / 密码 ---------- */
   if (pathname === '/api/staff/account' && method === 'GET') {
-    const me = admins.byToken(req.headers['x-staff-token'] || '');
+    const me = admins.byToken(sessionToken(req, 'staff'));
     if (!me) { res.writeHead(401); res.end(JSON.stringify({ ok: false, message: '\u8bf7\u5148\u767b\u5f55' })); return; }
     sendJson(res, 200, { ok: true, data: me });
     return;
   }
   if (pathname === '/api/staff/account' && method === 'PUT') {
-    const me = admins.byToken(req.headers['x-staff-token'] || '');
+    const me = admins.byToken(sessionToken(req, 'staff'));
     if (!me) { res.writeHead(401); res.end(JSON.stringify({ ok: false, message: '\u8bf7\u5148\u767b\u5f55' })); return; }
     const body = await readBody(req);
     try {
@@ -1075,6 +1153,8 @@ async function handleApi(req, res, pathname, query) {
     try {
       const r = admins.login(body.account, body.password);
       ratelimit.pass('staffLogin', req);
+      // 令牌同时写进 httpOnly Cookie：JS 读不到，XSS 偷不走
+      setSessionCookie(res, 'staff', r.token, 30 * 86400000);
       return sendJson(res, 200, { ok: true, data: r, message: '登录成功' });
     } catch (err) {
       // ⚠️ 只有「账号或密码不对」才计入失败；被停用（403）不该算爆破
@@ -1086,10 +1166,11 @@ async function handleApi(req, res, pathname, query) {
     }
   }
   if (pathname === '/api/staff/me' && method === 'GET') {
-    return sendJson(res, 200, { ok: true, data: admins.byToken(req.headers['x-staff-token']) });
+    return sendJson(res, 200, { ok: true, data: admins.byToken(sessionToken(req, 'staff')) });
   }
   if (pathname === '/api/staff/logout' && method === 'POST') {
-    admins.logout(req.headers['x-staff-token']);
+    admins.logout(sessionToken(req, 'staff'));
+    clearSessionCookie(res, 'staff');
     return sendJson(res, 200, { ok: true, message: '已退出' });
   }
 
@@ -1509,7 +1590,9 @@ async function handleApi(req, res, pathname, query) {
     if (settings.verifyAdminPassword(String(body.password || ''))) {
       ratelimit.pass('ownerLogin', req);           // 成功就清空失败计数
       // 登录成功后发一个随机会话令牌，后续请求不再携带密码本身
-      return sendJson(res, 200, { ok: true, data: { token: issueOwnerToken() }, message: '登录成功' });
+      const ownerToken = issueOwnerToken();
+      setSessionCookie(res, 'admin', ownerToken, 7 * 86400000);
+      return sendJson(res, 200, { ok: true, data: { token: ownerToken }, message: '登录成功' });
     }
     const blocked = ratelimit.fail('ownerLogin', req);
     if (blocked) return sendTooMany(res, blocked, '密码错误次数太多了，请 ' + Math.ceil(blocked / 60) + ' 分钟后再试');
@@ -1742,6 +1825,7 @@ async function handleApi(req, res, pathname, query) {
     const user = users.register(body);
     // 注册完直接帮他登录，省得再输一遍
     const logged = users.login({ account: user.username, password: body.password });
+    setSessionCookie(res, 'user', logged.token, 7 * 86400000);
     return sendJson(res, 200, { ok: true, data: logged, message: '注册成功，已自动登录' });
   }
 
@@ -1753,6 +1837,7 @@ async function handleApi(req, res, pathname, query) {
     try {
       const logged = users.login(body);
       ratelimit.pass('userLogin', req);
+      setSessionCookie(res, 'user', logged.token, 7 * 86400000);
       return sendJson(res, 200, { ok: true, data: logged, message: '登录成功' });
     } catch (err) {
       // 账号被禁用（403）不算密码爆破，不计数
@@ -1765,7 +1850,8 @@ async function handleApi(req, res, pathname, query) {
   }
 
   if (pathname === '/api/auth/logout' && method === 'POST') {
-    users.logout(req.headers['x-user-token'] || '');
+    users.logout(sessionToken(req, 'user'));
+    clearSessionCookie(res, 'user');
     return sendJson(res, 200, { ok: true, message: '已退出登录' });
   }
 
@@ -1904,6 +1990,8 @@ const server = http.createServer(async (req, res) => {
   const startedAt = Date.now();
   // 每个请求结束留一行日志（脱敏：只记方法/路径/状态/耗时/IP/UA）
   res.on('finish', () => { try { logger.access(req, res, startedAt); } catch (e) { /* 日志不该影响请求 */ } });
+  // 带请求头令牌的请求 → 顺手同步成 Cookie（旧客户端 / 自测脚本刷新后不掉登录）
+  try { syncTokenCookie(req, res); } catch (e) { /* 同步失败不影响本次请求 */ }
   const parsed = url.parse(req.url, true);
   // ⚠️ 网址里的百分号编码可能是坏的（例如有人请求 /% 或 /%zz），
   //    decodeURIComponent 会抛 URIError。这个异常发生在 try 外面，

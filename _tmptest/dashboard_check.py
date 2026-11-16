@@ -80,7 +80,9 @@ log(m["total"]["views"] > 0 and m["total"]["resources"] > 0,
     "累计指标有值（访问 / 资源）", m["total"])
 log(m["today"]["views"] == days[today.isoformat()]["views"], "今日访问取当天数据",
     "%s vs %s" % (m["today"]["views"], days[today.isoformat()]["views"]))
-unauth = s.get(BASE + "/api/metrics", timeout=5)
+# 「未登录」必须用一个全新的、不带任何 Cookie 的会话
+_anon = requests.Session(); _anon.trust_env = False
+unauth = _anon.get(BASE + "/api/metrics", timeout=5)
 log(unauth.status_code == 401, "未登录不能看指标", "HTTP %s" % unauth.status_code)
 
 # ---------- 前端 ----------

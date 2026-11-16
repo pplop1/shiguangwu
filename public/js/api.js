@@ -7,25 +7,42 @@ const API = {
   // 后端接口前缀
   base: '/api',
 
-  // 管理员密码（登录后台后存在浏览器里，关闭页面也不会丢）
-  token: localStorage.getItem('adminToken') || '',
+  /**
+   * ⚠️ 会话令牌**只放内存，不放 localStorage**。
+   *
+   * 以前 adminToken 就明文躺在 localStorage 里：页面只要被注入一段脚本，
+   * 一行 localStorage.getItem('adminToken') 就能把后台令牌读走。
+   * 现在令牌由服务端下发 **httpOnly Cookie**（JS 读不到），刷新后靠它恢复身份；
+   * 内存里这份只在"本次页面会话"内用于请求头，随页面关闭消失。
+   */
+  _tok: { admin: '', staff: '', user: '' },
 
-  // 普通用户登录后拿到的 token（前台「登录 / 注册」用）
-  userToken: localStorage.getItem('userToken') || '',
-  staffToken: localStorage.getItem('staffToken') || '',
+  /** 会话标记（不含令牌，可以读）：只用来判断"看起来登录了没"，用于页面初始跳转 */
+  _flag(kind) {
+    try { return localStorage.getItem('sg_' + kind + '_on') ? '1' : ''; } catch (e) { return ''; }
+  },
+  _setFlag(kind, on) {
+    try {
+      if (on) localStorage.setItem('sg_' + kind + '_on', '1');
+      else localStorage.removeItem('sg_' + kind + '_on');
+    } catch (e) { /* 隐私模式写不进去就算了 */ }
+  },
 
-  /** 保存 / 清除登录状态 */
+  // 这三个 getter 保持原有语义：有会话返回真值、没有返回空串（调用方全是 if 判断）
+  get token() { return this._tok.admin || this._flag('admin'); },
+  get userToken() { return this._tok.user || this._flag('user'); },
+  get staffToken() { return this._tok.staff || this._flag('staff'); },
+
+  /** 保存 / 清除登录状态（令牌只进内存，localStorage 只留一个不含令牌的标记） */
   setToken(token) {
-    this.token = token || '';
-    if (token) localStorage.setItem('adminToken', token);
-    else localStorage.removeItem('adminToken');
+    this._tok.admin = token || '';
+    this._setFlag('admin', !!token);
   },
 
   /** 保存 / 清除普通用户的登录状态 */
   setUserToken(token) {
-    this.userToken = token || '';
-    if (token) localStorage.setItem('userToken', token);
-    else localStorage.removeItem('userToken');
+    this._tok.user = token || '';
+    this._setFlag('user', !!token);
   },
 
   /**
@@ -57,14 +74,13 @@ const API = {
       headers['Content-Type'] = 'application/json';
       payload = JSON.stringify(body);
     }
-    if (admin) headers['X-Admin-Token'] = this.token;
-    if (user) headers['X-User-Token'] = this.userToken;
-    // 协助管理员的令牌：⚠️ 每次都现读 localStorage，不要用页面加载时缓存的旧值
-    const staffTok = localStorage.getItem('staffToken') || '';
-    if (staffTok) headers['X-Staff-Token'] = staffTok;
+    // 请求头只在内存里有令牌时才带（刷新后为空，靠 httpOnly Cookie 认证）
+    if (admin && this._tok.admin) headers['X-Admin-Token'] = this._tok.admin;
+    if (user && this._tok.user) headers['X-User-Token'] = this._tok.user;
+    if (this._tok.staff) headers['X-Staff-Token'] = this._tok.staff;
 
-    // 3) 发请求
-    const res = await fetch(url, { method, headers, body: payload });
+    // 3) 发请求（same-origin 默认携带 Cookie）
+    const res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin' });
 
     let json = null;
     try { json = await res.json(); } catch (e) { /* 极少数情况没有返回体 */ }
@@ -72,6 +88,13 @@ const API = {
     if (!res.ok || (json && json.ok === false)) {
       const err = new Error((json && json.message) || ('请求失败（' + res.status + '）'));
       err.status = res.status;                    // 方便调用方区分错误类型（如 409 冲突）
+      // 401 = 会话真的没了（Cookie 过期 / 在别处退出）：把内存标记一起清掉，
+      // 否则页面会一直以为自己还登录着，点了才发现要重新登录
+      if (res.status === 401) {
+        if (admin) this.setToken('');
+        if (user) this.setUserToken('');
+        if (this._tok.staff) this.setStaffToken('');
+      }
       // ⚠️ 并发冲突（409）：不弹提示，广播一个事件让后台页面静默拉回最新数据
       //    （用户要求：冲突提示条完全不显示；这里只负责通知，提示在 ui.js 的 toast 里被拦下）
       if (res.status === 409 && typeof window !== 'undefined') {
@@ -439,9 +462,8 @@ const API = {
       .then(() => { this.setStaffToken(''); });
   },
   setStaffToken(t) {
-    this.staffToken = t || '';
-    if (t) localStorage.setItem('staffToken', t);
-    else localStorage.removeItem('staffToken');
+    this._tok.staff = t || '';
+    this._setFlag('staff', !!t);
   },
 
   /** 管理员列表 + 可勾选的权限项 */
@@ -476,3 +498,23 @@ const API = {
     return this.request('/users/' + id, { method: 'DELETE', params: rev ? { rev } : undefined, admin: true });
   }
 };
+
+/* ---------------------------------------------------------------------------
+   一次性迁移：把老版本残留在 localStorage 里的**真实令牌**搬进内存并删掉磁盘副本。
+   为什么要搬：直接删会让当前登录瞬间失效；搬进内存后当前页面还能用一次，
+   刷新时靠服务端下发的 httpOnly Cookie 恢复（旧会话没有 Cookie，会要求重新登录一次）。
+   之后 localStorage 里只剩 "sg_<kind>_on" 这种**不含令牌**的标记。
+   --------------------------------------------------------------------------- */
+(function migrateLegacyTokens() {
+  try {
+    const legacy = { adminToken: 'admin', staffToken: 'staff', userToken: 'user' };
+    Object.keys(legacy).forEach(key => {
+      const val = localStorage.getItem(key);
+      if (!val) return;
+      const kind = legacy[key];
+      API._tok[kind] = val;
+      API._setFlag(kind, true);
+      localStorage.removeItem(key);      // 立刻从磁盘删除
+    });
+  } catch (e) { /* 隐私模式 / localStorage 被禁用：忽略 */ }
+})();

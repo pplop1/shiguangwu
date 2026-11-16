@@ -168,7 +168,13 @@ ev("""(() => {
 send("Page.reload"); time.sleep(3.0)
 repeat = ev("""(() => {
   const m = document.getElementById('noticeModal');
-  return { open: !!(m && m.classList.contains('open')) };
+  return { open: !!(m && m.classList.contains('open')),
+           url: location.pathname,
+           notices: (typeof User !== 'undefined' && User.notices)
+             ? User.notices.map(n => ({ t: n.title, r: n.repeatDays })) : [],
+           last: localStorage.getItem('noticeLastShown'),
+           seen: !!localStorage.getItem('noticeSeen'),
+           hasToken: typeof API !== 'undefined' ? !!API.userToken : null };
 })()""")
 log(repeat["open"], "距上次弹出超过 N 天后，循环公告会再次弹出", repeat)
 

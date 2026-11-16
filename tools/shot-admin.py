@@ -28,7 +28,7 @@ BASE = "http://127.0.0.1:%d" % PORT
 WIDTH, HEIGHT = 1600, 1000
 
 CFG = open(os.path.join(PROJECT, "server", "config.js"), encoding="utf-8").read()
-ADMIN_PATH = re.search(r"adminPath:\s*'([^']+)'", CFG).group(1)
+ADMIN_PATH = subprocess.check_output([NODE, "-e", "process.stdout.write(require('./server/config').adminPath)"], cwd=PROJECT).decode().strip()
 ADMIN_PWD = re.search(r"adminPassword:\s*'([^']*)'", CFG).group(1)
 
 

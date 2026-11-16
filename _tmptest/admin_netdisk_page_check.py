@@ -12,7 +12,7 @@ OUT = os.path.join(ROOT, "tools")
 NODE = r"C:/Users/32161/.workbuddy/binaries/node/versions/22.22.2-3/node.exe"
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 _cfg = open(os.path.join(ROOT, "server", "config.js"), encoding="utf-8").read()
-ADMIN_PATH = re.search(r"adminPath:\s*'([^']+)'", _cfg).group(1)
+ADMIN_PATH = subprocess.check_output([NODE, "-e", "process.stdout.write(require('./server/config').adminPath)"], cwd=PROJECT).decode().strip()
 
 def free_port():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close(); return port

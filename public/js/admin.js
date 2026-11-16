@@ -2472,7 +2472,8 @@ const Admin = {
     const btn = document.getElementById('backupDownloadBtn');
     btn.disabled = true;
     try {
-      const res = await fetch(API.base + '/backup', { headers: { 'X-Admin-Token': API.token } });
+      // 会话在 httpOnly Cookie 里，同源请求会自动带上（不再手动拼令牌头）
+      const res = await fetch(API.base + '/backup', { credentials: 'same-origin' });
       if (!res.ok) {
         let msg = '下载失败（' + res.status + '）';
         try { const j = await res.json(); if (j && j.message) msg = j.message; } catch (e) { /* ignore */ }

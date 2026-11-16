@@ -39,7 +39,7 @@ BASE = "http://127.0.0.1:%d" % APP_PORT
 # 后台地址不写死：从 server/config.js 里读 adminPath
 # （这样以后在 config.js 里换后台网址，测试脚本不用跟着改）
 _CFG = open(os.path.join(PROJECT, "server", "config.js"), encoding="utf-8").read()
-ADMIN_PATH = re.search(r"adminPath:\s*'([^']+)'", _CFG).group(1)
+ADMIN_PATH = subprocess.check_output([NODE, "-e", "process.stdout.write(require('./server/config').adminPath)"], cwd=PROJECT).decode().strip()
 
 report = []
 uploaded_files = []
@@ -617,6 +617,9 @@ log(bool(nameTest) and nameTest["changed"] and nameTest["restored"],
 
 # 未登录时：点右上角头像 → 直接跳到登录页（右上角不再弹登录窗）
 ev("localStorage.removeItem('userToken')")
+# 会话令牌现在在 httpOnly Cookie 里：只清 localStorage 已经不等于"退出登录"了
+send("Network.clearBrowserCookies")
+time.sleep(0.3)
 goto("/")
 wait_until("!!document.getElementById('userBtn')", timeout=8)
 nav = ev("""(() => ({

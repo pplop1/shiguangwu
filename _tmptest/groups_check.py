@@ -14,7 +14,7 @@ TMP_DATA = os.path.join(PROJECT, "_tmptest", ".grp-data")
 SHOTS = os.path.join(PROJECT, "tools")
 NODE = shutil.which("node")
 CFG = open(os.path.join(PROJECT, "server", "config.js"), encoding="utf-8").read()
-ADMIN_PATH = re.search(r"adminPath:\s*'([^']+)'", CFG).group(1)
+ADMIN_PATH = subprocess.check_output([NODE, "-e", "process.stdout.write(require('./server/config').adminPath)"], cwd=PROJECT).decode().strip()
 _m = re.search(r"adminPassword:[^\n]*\|\|\s*'([^']+)'", CFG)
 ADMIN_PWD = _m.group(1) if _m else ""
 
@@ -53,6 +53,14 @@ os.makedirs(TMP_DATA, exist_ok=True)
 for n in os.listdir(os.path.join(PROJECT, "data")):
     src = os.path.join(PROJECT, "data", n)
     if os.path.isfile(src): shutil.copy2(src, os.path.join(TMP_DATA, n))
+
+# 隔离副本里清掉后台密码哈希：否则登录只认线上真实密码，测试的固定密码进不去
+_sp = os.path.join(TMP_DATA, "settings.json")
+if os.path.exists(_sp):
+    _st = json.load(open(_sp, encoding="utf-8"))
+    _st.pop("adminPasswordHash", None)
+    _st.pop("adminPasswordEnc", None)
+    json.dump(_st, open(_sp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 srv = subprocess.Popen([NODE, os.path.join(PROJECT, "server", "server.js")], cwd=PROJECT,
                        env=dict(os.environ, PORT=str(APP_PORT), DATA_DIR=TMP_DATA),
