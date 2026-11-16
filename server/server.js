@@ -629,6 +629,9 @@ function sendAdminEntry(req, res, filePath, isStaff) {
     const baseTitle = siteMeta().siteTitle || siteMeta().siteName || '站点';
     html = html.replace(/<title>[\s\S]*?<\/title>/i,
       '<title>后台管理 · ' + escHtml(baseTitle) + '</title>');
+    // 后台页面同样要去掉 HTML 注释：DevTools 里注释是绿色明文，
+    // 会直接把「哪个脚本管哪块、入口怎么隔离」这些实现细节交出去。
+    html = html.replace(/<!--[\s\S]*?-->/g, '');
     sendCompressed(req, res, Buffer.from(html, 'utf8'), {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-cache, must-revalidate'
@@ -885,7 +888,14 @@ function sendFile(req, res, filePath, allowFallback) {  fs.stat(filePath, (statE
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         return res.end('404');
       }
-      if (isHtml) data = Buffer.from(injectSiteMeta(data.toString('utf8'), requestOrigin(req)), 'utf8');
+      if (isHtml) {
+        let html = injectSiteMeta(data.toString('utf8'), requestOrigin(req));
+        // 删掉 HTML 注释：DevTools 里注释是绿色的、内容一目了然，
+        // 等于把实现说明（谁生成顶栏、哪个文件管哪块）白送给访客。
+        // 源码里保留注释便于维护，只在发给浏览器时去掉。
+        html = html.replace(/<!--[\s\S]*?-->/g, '');
+        data = Buffer.from(html, 'utf8');
+      }
       else data = maybeMinify(filePath, ext, data, st);
       sendCompressed(req, res, data, headers);
     });
