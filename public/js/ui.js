@@ -357,7 +357,6 @@ const UI = {
         </div>
 
         <div class="card-foot">
-          <!-- ⚠️ 前台不再展示浏览次数（后端照旧记录，后台管理页仍能看到） -->
           <span class="foot-meta ${item.liked ? 'is-on' : ''}" data-like-meta="${this.esc(item.id)}"
                 title="${item.liked ? '你已点赞' : '点赞数'}">${this.icons.heart}${this.formatNum(item.likes)}</span>
           <span class="spacer"></span>
@@ -564,7 +563,6 @@ const UI = {
       <button class="modal-close" type="button" data-close aria-label="Close">${this.icons.close}</button>
 
       <div class="rdm">
-        <!-- ===== 固定区 ①：封面 + 标签/标题/速览（标题最多两行，超出省略） ===== -->
         <div class="rdm-top">
           <div class="rdm-cover">
             <img src="${this.esc(this.coverOf(item))}" alt="${this.esc(item.title)}"
@@ -579,8 +577,6 @@ const UI = {
           </div>
         </div>
 
-        <!-- ===== 可滚动区：下载地址 + 资源介绍（内容再多也只在这里滚） =====
-             两个 section 恒定渲染，保证每条资源的弹窗结构完全一致 -->
         <div class="rdm-body" tabindex="0" role="region" aria-label="Resource details">
           <div class="rdm-sec">
             <div class="rdm-sec-head">
@@ -599,7 +595,6 @@ const UI = {
           </div>
         </div>
 
-        <!-- ===== 固定区 ②：互动 + 反馈（不随内容滚动） ===== -->
         <div class="rdm-foot">
           <div class="rdm-social">
             <button class="btn btn-ghost btn-sm act-like ${item.liked ? 'is-on' : ''}" type="button"

@@ -146,13 +146,11 @@ const Layout = {
         <span class="brand-name" id="siteName" data-site-name>拾光坞</span>
       </a>
 
-      <!-- 一级导航：首页 + 中心 -->
       <nav class="top-nav">
         <a class="top-link ${current === 'home' ? 'active' : ''}" href="/">首页</a>
         <a class="top-link ${current === 'list' || current === 'my' || current === 'featured' || current === 'group' ? 'active' : ''}" href="/list" id="navCenter">中心</a>
       </nav>
 
-      <!-- 搜索框：顶栏右侧「输入框 + 搜索按钮」一体式 -->
       <div class="search-wrap" id="searchWrap">
         <form class="search-box" id="searchForm" autocomplete="off" role="search">
           <span class="search-icon" aria-hidden="true">
@@ -178,7 +176,6 @@ const Layout = {
             <span class="search-submit-text">搜索</span>
           </button>
         </form>
-        <!-- 搜索联想 / 最近搜索 -->
         <div class="suggest" id="suggestBox" hidden></div>
       </div>
 
@@ -210,7 +207,6 @@ const Layout = {
       </button>
 
       <div class="auth-split">
-        <!-- ===== 左：品牌区（主色底） ===== -->
         <aside class="auth-brand">
           <span class="auth-brand-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -241,9 +237,7 @@ const Layout = {
           </ul>
         </aside>
 
-        <!-- ===== 右：登录 / 注册 / 我的账号 ===== -->
         <div class="auth-main">
-          <!-- 未登录 -->
           <div id="authFormView">
             <h2 id="authTitle">登录</h2>
             <p class="auth-sub" id="authSub">输入用户名、邮箱或用户 ID，以及密码</p>
@@ -276,7 +270,6 @@ const Layout = {
             </form>
           </div>
 
-          <!-- 已登录：我的账号 -->
           <div id="accountView" hidden>
             <h2>我的账号</h2>
             <p class="auth-sub">已登录，点赞等操作会记在你名下</p>
@@ -289,8 +282,6 @@ const Layout = {
               </span>
             </div>
 
-
-            <!-- ⚠️ 这里刻意不再放「修改密码」：改密码统一到「我的中心」里做（用户要求） -->
             <p class="account-uid">用户 ID：<b id="accountUid">—</b></p>
 
             <div class="account-foot" id="accountFoot">
@@ -303,9 +294,6 @@ const Layout = {
     </div>
   </div>
         </div>
-        <!-- 主题切换：单按钮。点一下在浅色 / 深色之间来回切，
-             图标由 CSS 按 html[data-theme] 交叉淡入+旋转，无需 JS 换 DOM。
-             role=switch + aria-checked 让读屏能播报「深色模式 开/关」。 -->
         <button class="theme-switch" id="themeBtn" type="button" role="switch"
                 aria-checked="false" aria-label="Dark mode" title="切换到深色模式">
           <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -373,7 +361,7 @@ const Layout = {
     host.outerHTML = `
   <div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="Resource details">
     <div class="modal-mask" id="modalMask"></div>
-    <div class="modal-panel" id="modalPanel"><!-- 内容由 js 填充 --></div>
+    <div class="modal-panel" id="modalPanel"></div>
   </div>`;
   },
 
@@ -382,8 +370,6 @@ const Layout = {
     
     if (document.getElementById('noticeModal')) return;
     document.body.insertAdjacentHTML('beforeend', `
-  <!-- 登录 / 注册 / 我的账号 -->
-  <!-- 站点公告（访客首次进入时弹出，看过后不再弹） -->
   <div class="modal" id="noticeModal" role="dialog" aria-modal="true" aria-label="Site announcement">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel notice-panel-pop">
@@ -398,10 +384,8 @@ const Layout = {
         <p>了解站点最新动态与资源更新，重要变更都会在这里说明。</p>
       </header>
 
-      <!-- 多条公告时出现：居中的分段标签，切换要看的公告 -->
       <div class="notice-tabs" id="noticeTabs" hidden></div>
 
-      <!-- 只让这一块滚动，标题、标签、底部按钮都固定 -->
       <div class="notice-body" id="noticeBody"></div>
 
       <footer class="notice-foot">
