@@ -24,22 +24,19 @@
   <link rel="stylesheet" href="/css/responsive.css" />
 </head>
 <body class="sky-bg" data-page="list">
-  <a class="skip-link" href="#main">跳到主要内容</a>
+  <a class="skip-link" href="#main">Skip to main content</a>
   <div id="topbarHost"></div>
 
-  <!-- 主体：左侧站内导航 + 右侧内容 -->
   <div class="container site-body">
     <aside class="site-side" id="sideNavHost"></aside>
 
     <main class="page" id="main" tabindex="-1">
 
-    <!-- ==================== 页面标题 ==================== -->
     <div class="page-head">
       <h1 class="page-title">全部资源</h1>
       <p class="page-desc">搜索、按分类或网盘筛选，也可以用下面的排序换个角度看</p>
     </div>
 
-    <!-- ==================== 工具条 ==================== -->
     <div class="toolbar">
       <div class="toolbar-left">
         <span class="result-count" id="resultCount" role="status" aria-live="polite" aria-atomic="true">正在加载…</span>
@@ -86,10 +83,8 @@
       </div>
     </div>
 
-    <!-- 资源卡片渲染到这里 -->
     <div class="grid" id="resourceGrid" aria-busy="false"></div>
 
-    <!-- 分页渲染到这里 -->
     <div class="pagination" id="pagination"></div>
 
     </main>

@@ -16,12 +16,6 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>拾光坞</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261023" />
-  <!-- ⚠️ 这段必须放在最前面：刷新时如果本地已经有「对应入口」的凭证，
-       就在首屏渲染前把「检查中占位 / 登录卡片」都藏掉，
-       否则会先闪一下登录界面再跳进面板（用户报过这个 bug）。
-       ⚠️ 关键：要根据「当前入口」判断 —— 站长入口看 adminToken，
-       管理员入口看 staffToken。否则在站长浏览器里打开管理员入口，
-       会被错误地藏掉登录框、导致管理员进不去（曾经出过的真实 bug）。 -->
   <script>
     (function () {
       var el = document.documentElement;
@@ -39,7 +33,6 @@
 </head>
 <body>
 
-  <!-- ==================== 顶部 ==================== -->
   <header class="topbar">
     <div class="container topbar-inner">
       <a class="brand" href="/">
@@ -72,7 +65,6 @@
 
   <main class="container admin-wrap">
 
-    <!-- ==================== 一、登录界面 ==================== -->
     <section class="login-card" id="loginView" hidden>
       <div class="login-mark">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -85,13 +77,11 @@
       <h1 id="loginTitle">后台管理</h1>
       <p id="loginDesc">请输入管理密码后进入后台<br />（密码在 server/config.js 里修改）</p>
 
-      <!-- 两种身份分开登录：站长用「后台密码」，协助管理员用「用户名或邮箱 + 密码」 -->
       <div class="auth-tabs" id="loginTabs">
         <button class="auth-tab active" type="button" data-login="owner">站长登录</button>
         <button class="auth-tab" type="button" data-login="staff">管理员登录</button>
       </div>
 
-      <!-- 站长：只要一个后台密码 -->
       <form id="loginForm">
         <div class="field">
           <input class="input" type="password" id="passwordInput" placeholder="请输入后台密码" autocomplete="current-password" />
@@ -99,7 +89,6 @@
         <button class="btn btn-primary btn-block" type="submit" id="loginBtn">进入后台</button>
       </form>
 
-      <!-- 协助管理员：独立的一套，多了用户名/邮箱 -->
       <form id="staffForm" hidden>
         <div class="field">
           <label>用户名或邮箱</label>
@@ -114,13 +103,10 @@
       </form>
     </section>
 
-    <!-- 校验登录凭证期间的占位（避免刷新时闪一下登录界面） -->
     <div class="admin-boot" id="bootView">正在检查登录状态…</div>
 
-    <!-- ==================== 二、管理面板 ==================== -->
     <section id="panelView" hidden>
       <div class="admin-layout">
-        <!-- 左侧导航栏：保持原样（公告 / 资源管理 / 用户） -->
         <nav class="admin-rail" id="adminPages">
               <span class="rail-head">管理菜单</span>
               <button class="page-tab active" type="button" data-page="dashboard">
@@ -133,7 +119,6 @@
                 <span class="tab-label">数据看板</span>
               </button>
 
-              <!-- 资源管理：二级菜单（资源列表 / 管理分类） -->
               <div class="rail-block">
                 <span class="rail-group">资源管理</span>
                 <button class="page-tab rail-sub" type="button" data-page="resources">
@@ -208,12 +193,9 @@
                 </button>
               </div>
 
-
-
               
 
               <div class="rail-block">
-              <!-- 系统设置：二级菜单（公告 / 页脚） -->
                 <span class="rail-group">系统设置</span>
                 <button class="page-tab rail-sub" type="button" data-page="notice">
                   <span class="tab-icon" aria-hidden="true">
@@ -260,17 +242,14 @@
 
         <div class="admin-work" id="adminWork">
                     <div class="admin-main">
-          <!-- ===== 页面零：数据看板（访问 / 用户 / 内容 的总览与趋势） ===== -->
           <section class="admin-page" id="pageDashboard">
             <div class="admin-head">
               <h2 class="admin-title">数据看板</h2>
               <p class="admin-desc">访问、用户与内容的一览；趋势按天统计（本机时区，每天 0 点归零）</p>
             </div>
 
-            <!-- 核心指标卡：数字 + 环比 + 近 7 天迷你走势 -->
             <div class="kpi-grid" id="dashStats"></div>
 
-            <!-- 访问趋势：折线 + 面积，可切 7 / 14 / 30 天 -->
             <div class="dash-card dash-chart-card">
               <div class="dash-card-head">
                 <div class="dash-head-main">
@@ -317,14 +296,12 @@
             </div>
           </section>
 
-          <!-- ===== 页面一：资源管理 ===== -->
           <section class="admin-page" id="pageResources" hidden>
             <div class="admin-head">
               <h2 class="admin-title">资源管理</h2>
               <p class="admin-desc">所有资源都在这里新增、修改、删除；勾选多行可以批量删除</p>
             </div>
 
-            <!-- 数据总览 -->
             <div class="stat-row" id="statRow"></div>
 
             <aside class="admin-side" id="catSideBox">
@@ -358,7 +335,6 @@
               <button class="btn btn-ghost btn-sm" id="reloadBtn" type="button">刷新</button>
             </div>
 
-            <!-- 勾选资源后出现的批量操作条 -->
             <div class="batch-bar" id="batchBar" hidden>
               <span>已选 <b id="batchCount">0</b> 项</span>
               <button class="link-btn" id="batchClear" type="button">取消选择</button>
@@ -388,7 +364,6 @@
             <div class="pagination" id="adminPagination"></div>
           </section>
 
-          <!-- ===== 分页：失效反馈（用户报「链接打不开」） ===== -->
           <section class="admin-page" id="pageReports" hidden>
             <div class="admin-head">
               <h2 class="admin-title">失效反馈</h2>
@@ -412,7 +387,6 @@
             <ul class="report-list" id="reportList"></ul>
           </section>
 
-          <!-- ===== 页面二：公告 ===== -->
           <section class="admin-page" id="pageNotice" hidden>
             <div class="admin-head">
               <h2 class="admin-title">公告</h2>
@@ -429,7 +403,6 @@
 
           </section>
 
-          <!-- ===== 页面三：用户 ===== -->
           <section class="admin-page" id="pageUsers" hidden>
             <div class="admin-head">
               <h2 class="admin-title">用户</h2>
@@ -467,15 +440,12 @@
             </p>
           </section>
 
-
-          <!-- ===== 分页：页脚（在「系统设置」分组下） ===== -->
           <section class="admin-page" id="pageFooter" hidden>
             <div class="admin-head">
               <h2 class="admin-title">站点设置</h2>
               <p class="admin-desc">站点名称、浏览器标签页标题与图标，以及底部页脚</p>
             </div>
 
-            <!-- 站点信息：显示在顶栏、浏览器标签页与页脚 -->
             <div class="admin-card" style="margin-top:0">
               <div class="admin-card-head">
                 <b>站点信息</b>
@@ -514,7 +484,6 @@
               </div>
             </div>
 
-            <!-- 访问密码：整站闸门 -->
             <div class="admin-card">
               <div class="admin-card-head">
                 <b>访问密码</b>
@@ -541,7 +510,6 @@
               </div>
             </div>
 
-            <!-- 页脚设置：不填就显示默认页脚 -->
             <div class="admin-card">
               <div class="admin-card-head">
                 <b>页脚设置</b>
@@ -567,8 +535,6 @@
             </div>
           </section>
 
-
-          <!-- ===== 分页：备份与恢复（只有站长能看） ===== -->
           <section class="admin-page" id="pageBackup" hidden>
             <div class="admin-head">
               <h2 class="admin-title">备份与恢复</h2>
@@ -608,7 +574,6 @@
             </div>
           </section>
 
-          <!-- ===== 分页：操作日志（只有站长能看，记录管理员的操作行为） ===== -->
           <section class="admin-page" id="pageAudit" hidden>
             <div class="admin-head">
               <h2 class="admin-title">操作日志</h2>
@@ -652,8 +617,6 @@
             <div class="pagination" id="auditPagination"></div>
           </section>
 
-
-          <!-- ===== 分页：管理员（用户分组下，用于招募协助人员） ===== -->
           <section class="admin-page" id="pageAdmins" hidden>
             <div class="admin-head">
               <h2 class="admin-title">管理员</h2>
@@ -688,8 +651,6 @@
             </div>
           </section>
 
-
-          <!-- ===== 分页：账户信息设置（当前登录的管理员自助维护） ===== -->
           <section class="admin-page" id="pageAccount" hidden>
             <div class="admin-head">
               <h2 class="admin-title">账户信息设置</h2>
@@ -741,7 +702,6 @@
             </div>
           </section>
 
-          <!-- ===== 页面四：分组管理（左右两栏：左边选分组，右边管分类） ===== -->
           <section class="admin-page" id="pageCategories" hidden>
             <div class="admin-head">
               <h2 class="admin-title">分组管理</h2>
@@ -749,7 +709,6 @@
             </div>
 
             <div class="cat-split">
-              <!-- 左栏：分组列表 -->
               <aside class="group-pane">
                 <div class="pane-head">
                   <span class="pane-title">分组</span>
@@ -758,7 +717,6 @@
                 <ul class="group-list" id="groupList"></ul>
               </aside>
 
-              <!-- 右栏：当前分组的分类 -->
               <div class="cat-pane">
                 <div class="pane-head">
                   <span class="pane-title" id="groupPaneTitle">分类</span>
@@ -800,13 +758,9 @@
               改名是安全的 —— 系统会把引用它的资源一起改过来。
             </p>
           </section>
-          </div><!-- /admin-main -->
-        </div><!-- /admin-work -->
-      </div><!-- /admin-layout -->
-    </section>
+          </div>        </div>      </div>    </section>
   </main>
 
-  <!-- ==================== 四、新增 / 编辑资源弹窗 ==================== -->
   <div class="modal" id="formModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel">
@@ -847,7 +801,6 @@
               <input class="input" id="f-version" maxlength="40" placeholder="例如 v25.0 中文版" />
             </div>
 
-            <!-- 网盘链接：一条资源可以挂多个网盘 -->
             <div class="field full">
               <label>网盘链接 <span style="color:var(--danger)">*</span></label>
               <div class="link-rows-head">
@@ -867,7 +820,6 @@
               <input class="input" id="f-tags" placeholder="用逗号分隔：PS,修图,设计" />
             </div>
 
-            <!-- 封面图：直接上传 -->
             <div class="field full">
               <label>资源封面图</label>
               <div class="upload-box" id="uploadBox">
@@ -890,7 +842,6 @@
                 </div>
               </div>
 
-              <!-- 图库：内置封面 / 已上传 -->
               <details class="gallery-wrap">
                 <summary>或者从图库里挑一张</summary>
                 <div class="gallery-tabs">
@@ -916,7 +867,6 @@
         </form>
       </div>
 
-      <!-- 操作栏：固定在弹窗底部，表单再长也能随手点到保存 -->
       <div class="form-foot">
         <button class="btn btn-ghost" type="button" data-close>取消</button>
         <button class="btn btn-ghost" type="button" id="saveNextBtn">保存并继续添加</button>
@@ -925,7 +875,6 @@
     </div>
   </div>
 
-  <!-- ==================== 四、公告 新增 / 编辑弹窗 ==================== -->
   <div class="modal" id="noticeModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel notice-panel">
@@ -975,7 +924,6 @@
     </div>
   </div>
 
-  <!-- ==================== 五、用户 编辑弹窗 ==================== -->
   <div class="modal" id="userModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel user-panel">
@@ -1052,8 +1000,6 @@
     </div>
   </div>
 
-
-  <!-- ==================== 添加用户弹窗 ==================== -->
   <div class="modal" id="addUserModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel user-panel">
@@ -1098,7 +1044,6 @@
     </div>
   </div>
 
-  <!-- ==================== 修改后台密码弹窗 ==================== -->
   <div class="modal" id="adminPwModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel user-panel">
@@ -1122,7 +1067,6 @@
     </div>
   </div>
 
-  <!-- 为某个招募管理员重置登录密码（站长专用；分页本身对协助管理员隐藏） -->
   <div class="modal" id="adminResetPwModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel user-panel">
@@ -1168,7 +1112,6 @@
           </p>
         </form>
       </div>
-      <!-- 重置成功后的结果视图：把新密码明文亮出来（关掉窗口就不再显示），当场复制发给对方 -->
       <div class="form-body" id="arp-done-area" hidden>
         <p class="arp-done-tip">已重置「<b id="arp-done-name">—</b>」的登录密码</p>
         <div class="arp-done-box">
@@ -1188,7 +1131,6 @@
     </div>
   </div>
 
-  <!-- 查看某个管理员的登录密码（⚠️ 仅站长可用；每次查看都会记进操作日志） -->
   <div class="modal" id="adminViewPwModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel form-panel user-panel">
@@ -1214,8 +1156,6 @@
     </div>
   </div>
 
-  <!-- ==================== 六、通用确认窗口（代替浏览器自带的 confirm） ==================== -->
-  <!-- 批量导入：粘贴多行，一次建多条资源 -->
   <div class="modal" id="importModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel import-panel">
@@ -1265,7 +1205,6 @@ Premiere Pro 2024 | 软件工具 | 夸克网盘 | https://pan.quark.cn/s/yyyy | 
     </div>
   </div>
 
-  <!-- 分组 / 分类 统一用这个弹窗新增或改名 -->
   <div class="modal" id="catModal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-mask" data-close></div>
     <div class="modal-panel cat-modal-panel">
@@ -1294,7 +1233,6 @@ Premiere Pro 2024 | 软件工具 | 夸克网盘 | https://pan.quark.cn/s/yyyy | 
     </div>
   </div>
 
-  <!-- 添加网盘：与「分组 / 分类」弹窗同一套结构（标题 + 字段 + 取消/保存） -->
   <div class="modal" id="netdiskModal" role="dialog" aria-modal="true" tabindex="-1"
        aria-labelledby="ndModalTitle">
     <div class="modal-mask" data-close></div>

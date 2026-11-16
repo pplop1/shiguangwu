@@ -24,24 +24,19 @@
   <link rel="stylesheet" href="/css/responsive.css" />
 </head>
 <body class="sky-bg" data-page="group">
-  <a class="skip-link" href="#main">跳到主要内容</a>
+  <a class="skip-link" href="#main">Skip to main content</a>
   <div id="topbarHost"></div>
 
-  <!-- 主体：左侧站内导航 + 右侧内容 -->
   <div class="container site-body">
     <aside class="site-side" id="sideNavHost"></aside>
 
     <main class="page" id="main" tabindex="-1">
 
-    <!-- ==================== 页面标题（分组名由 group.js 按网址填入） ==================== -->
     <div class="page-head">
       <h1 class="page-title" id="pageTitle">分组</h1>
       <p class="page-desc" id="pageDesc">正在加载分组…</p>
     </div>
 
-    <!-- ==================== 工具条（分组页专用，独立于全部资源/精选的筛选器） ====================
-         ⚠️ 刻意不出现「分组」选项：已经在某个分组页面里了，再选分组就乱套。
-         控件 id 全部带 g- 前缀，与 list.html 的筛选器完全分开，互不干扰。 -->
     <div class="toolbar">
       <div class="toolbar-left">
         <span class="result-count" id="resultCount" role="status" aria-live="polite" aria-atomic="true">正在加载…</span>
@@ -84,10 +79,8 @@
       </div>
     </div>
 
-    <!-- 资源卡片渲染到这里 -->
     <div class="grid" id="resourceGrid" aria-busy="false"></div>
 
-    <!-- 分页渲染到这里 -->
     <div class="pagination" id="pagination"></div>
 
     </main>

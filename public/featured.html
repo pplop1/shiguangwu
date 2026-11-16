@@ -24,22 +24,19 @@
   <link rel="stylesheet" href="/css/responsive.css" />
 </head>
 <body class="sky-bg" data-page="featured">
-  <a class="skip-link" href="#main">跳到主要内容</a>
+  <a class="skip-link" href="#main">Skip to main content</a>
   <div id="topbarHost"></div>
 
-  <!-- 主体：左侧站内导航 + 右侧内容（与「全部资源」同一套骨架，只是数据限定为精选） -->
   <div class="container site-body">
     <aside class="site-side" id="sideNavHost"></aside>
 
     <main class="page is-featured" id="main" tabindex="-1">
 
-    <!-- ==================== 页面标题 ==================== -->
     <div class="page-head">
       <h1 class="page-title">精选资源</h1>
       <p class="page-desc">站长从全部资源里挑出的高质量条目，少而精，值得优先打开</p>
     </div>
 
-    <!-- ==================== 工具条 ==================== -->
     <div class="toolbar">
       <div class="toolbar-left">
         <span class="result-count" id="resultCount" role="status" aria-live="polite" aria-atomic="true">正在加载…</span>
@@ -86,10 +83,8 @@
       </div>
     </div>
 
-    <!-- 精选资源卡片渲染到这里 -->
     <div class="grid" id="resourceGrid" aria-busy="false"></div>
 
-    <!-- 分页渲染到这里 -->
     <div class="pagination" id="pagination"></div>
 
     </main>

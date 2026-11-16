@@ -23,10 +23,9 @@
   <link rel="stylesheet" href="/css/responsive.css" />
 </head>
 <body class="login-body sky-bg">
-  <a class="skip-link" href="#main">跳到主要内容</a>
+  <a class="skip-link" href="#main">Skip to main content</a>
 
   <main class="login-wrap" id="main">
-    <!-- 站标 + 站名：进入中心前先在这登录 -->
     <a class="login-brand" href="/">
       <span class="login-brand-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -43,7 +42,6 @@
     <div class="login-card" id="authModal">
       <div class="auth-panel">
         <div class="auth-split">
-        <!-- ===== 左：品牌区（主色底） ===== -->
         <aside class="auth-brand">
           <span class="auth-brand-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -74,9 +72,7 @@
           </ul>
         </aside>
 
-        <!-- ===== 右：登录 / 注册 / 我的账号 ===== -->
         <div class="auth-main">
-          <!-- 未登录 -->
           <div id="authFormView">
             <h2 id="authTitle">登录</h2>
             <p class="auth-sub" id="authSub">输入用户名、邮箱或用户 ID，以及密码</p>
@@ -109,7 +105,6 @@
             </form>
           </div>
 
-          <!-- 已登录：我的账号 -->
           <div id="accountView" hidden>
             <h2>我的账号</h2>
             <p class="auth-sub">已登录，点赞等操作会记在你名下</p>
@@ -121,7 +116,6 @@
                 <span class="account-mail" id="accountMail">—</span>
               </span>
             </div>
-
 
             <p class="account-uid">用户 ID：<b id="accountUid">—</b></p>
 

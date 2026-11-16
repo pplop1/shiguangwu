@@ -15,8 +15,6 @@
   </script>
   <link rel="canonical" href="/" />
   <meta property="og:type" content="website" />
-  <!-- 分享卡片：og:site_name / og:title / og:image 由服务端 injectSiteMeta() 按「站点设置」注入，
-       这里的静态值只是兜底（以前写死站名，后台改完分享出去还是旧名字） -->
   <meta property="og:site_name" content="拾光坞" />
   <meta property="og:title" content="拾光坞" />
   <meta property="og:description" content="拾光坞 · 网盘资源分享导航站：收集互联网公开分享的软件工具、影视、音乐、电子书、设计素材、学习教程等资源，注明可用网盘与提取码。" />
@@ -27,31 +25,22 @@
   <meta name="keywords" content="拾光坞,网盘资源,资源分享,百度网盘,阿里云盘,夸克网盘,免费资源" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261023" />
 
-  <!-- 样式表按用途拆分成 4 个文件，改哪一块就打开哪个文件 -->
   <link rel="stylesheet" href="/css/base.css" />
   <link rel="stylesheet" href="/css/layout.css" />
   <link rel="stylesheet" href="/css/components.css" />
   <link rel="stylesheet" href="/css/responsive.css" />
 </head>
 <body class="sky-bg">
-  <a class="skip-link" href="#main">跳到主要内容</a>
-  <!-- 顶栏由 layout.js 生成（三个页面共用同一份，改一次全都变） -->
+  <a class="skip-link" href="#main">Skip to main content</a>
   <div id="topbarHost"></div>
 
-  <!-- 首页：没有左侧二级菜单（只有「中心」那两个页面才有），内容直接铺满 -->
       <main class="container page home" id="main">
 
-    <!-- 背景层：绿叶飘落（内容由 home.js 随机生成：数量/位置/速度/轨迹/旋转每次都不同；
-         叶片形状复用下面的矢量模具）。pointer-events:none —— 绝不遮挡、也不影响阅读 -->
     <div class="leaves" id="leaves" aria-hidden="true"></div>
 
-    <!-- 首屏：居中单列。眉标 / 站名 / 一句主张 / 说明 / 正中央按钮 / 信任胶囊 -->
     <section class="home-hero">
-    <!-- 叶片"模具"：三种仿写实叶形（轮廓 + 主脉 + 侧脉 + 受光高光），
-         都是纯代码绘制的矢量路径，不含任何图片。飘落的叶子就用这几个形状。 -->
     <svg class="leaf-defs" width="0" height="0" aria-hidden="true" focusable="false">
       <defs>
-        <!-- 卵形阔叶 -->
         <symbol id="lf-a" viewBox="0 0 100 120">
           <path d="M50 116 C74 98 93 78 93 58 C93 32 74 10 50 4 C26 10 7 32 7 58 C7 78 26 98 50 116 Z"
                 fill="currentColor" />
@@ -60,7 +49,6 @@
                 stroke="rgba(255,255,255,.2)" stroke-width="1.2" fill="none" />
           <path d="M38 22 C28 40 24 62 30 86 C37 62 41 40 47 22 Z" fill="rgba(255,255,255,.13)" />
         </symbol>
-        <!-- 细长叶（柳叶那种） -->
         <symbol id="lf-b" viewBox="0 0 100 120">
           <path d="M50 118 C66 96 78 68 78 46 C78 24 66 8 50 3 C34 8 22 24 22 46 C22 68 34 96 50 118 Z"
                 fill="currentColor" />
@@ -69,7 +57,6 @@
                 stroke="rgba(255,255,255,.2)" stroke-width="1.1" fill="none" />
           <path d="M42 24 C36 44 34 66 38 88 C43 66 45 44 48 24 Z" fill="rgba(255,255,255,.12)" />
         </symbol>
-        <!-- 偏圆心形叶（像圆叶/荷叶） -->
         <symbol id="lf-c" viewBox="0 0 100 120">
           <path d="M50 116 C80 102 94 80 94 56 C94 28 74 8 50 4 C26 8 6 28 6 56 C6 80 20 102 50 116 Z"
                 fill="currentColor" />
@@ -81,10 +68,6 @@
       </defs>
     </svg>
 
-      <!-- 下：左右两栏 —— 左栏放网站介绍内容，右栏放说明文字 + 主按钮 + 信任胶囊 -->
-      <!-- 左右两栏：左栏放全部文字内容，右栏只放「前往」按钮（位置偏下） -->
-      <!-- 文字内容块（左对齐、整体居中）；按钮**独立**放在它下方，与文字分离 -->
-      <!-- 左右分区：左侧文字内容块（设计图红框）/ 右侧按钮区（设计图蓝框） -->
       <div class="home-split">
         <div class="home-main">
           <p class="home-badge">精选资源 · 一站直达</p>
@@ -101,7 +84,6 @@
         </div>
 
         <div class="home-hero-cta">
-          <!-- 主按钮：普通页面元素（跟着文档流走）。本体悬停时完全不动，只有右侧箭头有滑动反馈。 -->
           <a class="home-cta" href="/list" title="前往资源库">
             <span>前往</span>
             <span class="home-cta-arrow" aria-hidden="true">
@@ -116,8 +98,6 @@
 
     </section>
 
-
-    <!-- 内容说明：围绕「资源来自网络收集、仅供学习交流」展开（向下滚动才看得到） -->
     <section class="home-about">
       <h2 class="home-about-title">关于本站内容</h2>
       <p>
@@ -133,12 +113,10 @@
 
   </main>
 
-  <!-- 页脚 / 弹窗 / 登录注册 / 公告 / 轻提示也由 layout.js 生成 -->
   <div id="footerHost"></div>
   <div id="modalHost"></div>
   <div id="toastHost"></div>
 
-  <!-- 脚本：layout 管骨架，api 管请求，ui 管渲染，user 管登录与公告，home 管首页 -->
   <script src="/js/api.js"></script>
   <script src="/js/layout.js"></script>
   <script src="/js/ui.js"></script>
