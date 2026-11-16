@@ -861,9 +861,15 @@ function sendFile(req, res, filePath, allowFallback) {  fs.stat(filePath, (statE
     const settingsRev = isHtml ? (settings.publicRead().rev || 0) : '';
     const etag = '"' + st.mtimeMs.toString(36) + '-' + st.size.toString(36) +
       (isHtml ? '-v' + settingsRev + '-b' + diskBuild() : '') + '"';
+    // 带 ?v=<file mtime> 的 css/js：URL 本身随内容变化，可以放心长缓存 + immutable，
+    // 浏览器连 304 都不用发（今天日志里有 585 次 304 协商，全是这些资源）。
+    const versioned = (ext === '.css' || ext === '.js') && /[?&]v=/.test(String(req.url || ''));
+    const cacheControl = versioned
+      ? 'public, max-age=31536000, immutable'
+      : ((cacheable.includes(ext) && !isAvatarFile) ? 'public, max-age=86400' : 'no-cache, must-revalidate');
     const headers = {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': (cacheable.includes(ext) && !isAvatarFile) ? 'public, max-age=86400' : 'no-cache, must-revalidate',
+      'Cache-Control': cacheControl,
       'ETag': etag
     };
 
