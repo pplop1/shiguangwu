@@ -34,7 +34,11 @@ module.exports = {
    *   2. 改完【必须重启服务】才生效；
    *   3. 改了之后老地址 /admin、/admin.html 会直接 404（不会跳转，避免把新地址暴露出去）。
    */
-  adminPath: '/mgr-9f2c7e',
+  // ⚠️ 后台地址本身就是一道防线（"猜不到"比"密码复杂"更难被撞）。
+  //    部署到公网时**强烈建议**用环境变量换成自己随机的一串，代码里就不用出现真实地址：
+  //      Windows:  set ADMIN_PATH=/mg-7f3a91 && node server/server.js
+  //      Linux:    ADMIN_PATH=/mg-7f3a91 node server/server.js
+  adminPath: process.env.ADMIN_PATH || '/mgr-9f2c7e',
 
   /**
    * 协助管理员专用地址（⭐ 和上面的站长地址是两个完全独立的入口）
@@ -46,7 +50,7 @@ module.exports = {
    *
    * 改法同上：以 / 开头、不带 .html，改完重启。
    */
-  staffPath: '/staff-x3k9d2',
+  staffPath: process.env.STAFF_PATH || '/staff-x3k9d2',
 
   // 网站名称（会显示在浏览器标签和页面左上角）
   // 这里是「首次安装的兜底值」：后台「站点设置」里填了站名就以后台为准。

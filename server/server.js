@@ -29,6 +29,7 @@ const audit = require('./audit');
 const sync = require('./sync');
 const reports = require('./reports');     // 失效链接反馈
 const metrics = require('./metrics');     // 每日指标（看板趋势图的数据源）
+const minify = require('./minify');       // 前端 JS/CSS 去注释压缩（降低源码可读性）
 const backup = require('./backup');       // 一键备份 / 恢复
 const ratelimit = require('./ratelimit'); // 登录与提交频率限制
 
@@ -680,8 +681,20 @@ function injectSiteMeta(html, origin) {
   return out;
 }
 
-function sendFile(req, res, filePath, allowFallback) {
-  fs.stat(filePath, (statErr, st) => {
+/**
+ * 返回前对 JS / CSS 做一次「去注释 + 去缩进」压缩（实现见 server/minify.js）。
+ *
+ * 目的：让浏览器里看到的源码没有注释、没有缩进，降低可读性 ——
+ *      **这不是加密**，前端代码必然能被人看到（见 docs/前端代码保护.md）。
+ * 关闭方式：环境变量 DISABLE_MINIFY=1（排查压缩相关问题时用）。
+ */
+function maybeMinify(filePath, ext, data, stat) {
+  if (process.env.DISABLE_MINIFY === '1') return data;
+  if (ext !== '.js' && ext !== '.css') return data;
+  return minify.transform(filePath, ext, data, stat);
+}
+
+function sendFile(req, res, filePath, allowFallback) {  fs.stat(filePath, (statErr, st) => {
     if (statErr || !st.isFile()) {
       if (allowFallback) return sendNotFoundPage(res, '页面不存在');
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -725,6 +738,7 @@ function sendFile(req, res, filePath, allowFallback) {
         return res.end('404');
       }
       if (isHtml) data = Buffer.from(injectSiteMeta(data.toString('utf8'), requestOrigin(req)), 'utf8');
+      else data = maybeMinify(filePath, ext, data, st);
       sendCompressed(req, res, data, headers);
     });
   });
