@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>访问验证 · __SITE__</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <style>
+    /* ⚠️ 这一页必须是自包含的：它要在「什么都没通过」的状态下渲染，
+       不能依赖 layout.css / 主站的任何脚本。 */
+    :root {
+      --bg-1: #eef3fb; --bg-2: #f7f9fd;
+      --card: rgba(255, 255, 255, 0.86);
+      --border: rgba(15, 23, 42, 0.10);
+      --text: #0f172a; --text-2: #475569; --text-3: #8094ad;
+      --primary: #2563eb; --primary-hover: #1d4ed8;
+      --danger: #dc2626; --danger-bg: rgba(220, 38, 38, 0.08);
+      --radius: 16px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-1: #070b14; --bg-2: #0d1424;
+        --card: rgba(20, 28, 45, 0.86);
+        --border: rgba(148, 163, 184, 0.18);
+        --text: #e8eefb; --text-2: #a9b8d0; --text-3: #7b8aa3;
+        --primary: #4f83ff; --primary-hover: #6b96ff;
+        --danger: #ff6b6b; --danger-bg: rgba(255, 107, 107, 0.10);
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      background:
+        radial-gradient(900px 520px at 50% -10%, rgba(37, 99, 235, 0.10), transparent 70%),
+        linear-gradient(180deg, var(--bg-1) 0%, var(--bg-2) 100%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                   "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .gate {
+      width: 100%;
+      max-width: 24rem;
+      padding: 2.1rem 1.9rem 1.6rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 18px 50px rgba(15, 23, 42, 0.13);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      text-align: center;
+    }
+    .gate-icon {
+      width: 3.1rem; height: 3.1rem;
+      margin: 0 auto 1.05rem;
+      display: grid; place-items: center;
+      border-radius: 50%;
+      background: rgba(37, 99, 235, 0.10);
+      color: var(--primary);
+    }
+    .gate-icon svg { width: 1.5rem; height: 1.5rem; }
+    h1 {
+      margin: 0 0 0.45rem;
+      font-size: 1.18rem;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+    .gate-desc {
+      margin: 0 0 1.5rem;
+      font-size: 0.86rem;
+      line-height: 1.6;
+      color: var(--text-2);
+    }
+    .gate-form { display: flex; flex-direction: column; gap: 0.6rem; }
+    .gate-input {
+      width: 100%;
+      height: 2.75rem;
+      padding: 0 0.9rem;
+      font-size: 0.95rem;
+      letter-spacing: 0.12em;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      transition: border-color 0.16s, box-shadow 0.16s;
+    }
+    @media (prefers-color-scheme: dark) {
+      .gate-input { background: rgba(8, 13, 24, 0.6); }
+    }
+    .gate-input::placeholder { color: var(--text-3); letter-spacing: normal; }
+    .gate-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+    .gate-input[aria-invalid="true"] {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 3px var(--danger-bg);
+    }
+    .gate-btn {
+      height: 2.75rem;
+      margin-top: 0.15rem;
+      font-size: 0.94rem;
+      font-weight: 500;
+      color: #fff;
+      background: var(--primary);
+      border: 0;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.16s, opacity 0.16s;
+    }
+    .gate-btn:hover { background: var(--primary-hover); }
+    .gate-btn:disabled { opacity: 0.62; cursor: default; }
+    .gate-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .gate-err {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.35rem;
+      margin: 0.1rem 0 0;
+      padding: 0.55rem 0.7rem;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      text-align: left;
+      color: var(--danger);
+      background: var(--danger-bg);
+      border-radius: 8px;
+    }
+    .gate-err[hidden] { display: none; }
+    .gate-err svg { width: 0.95rem; height: 0.95rem; flex: 0 0 auto; margin-top: 0.1rem; }
+    .gate-foot {
+      margin: 1.5rem 0 0;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.76rem;
+      line-height: 1.6;
+      color: var(--text-3);
+    }
+    /* 输入错误时轻微抖动，提示"这次没对" */
+    @keyframes gateShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(5px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(2px); }
+    }
+    .gate-form.shake { animation: gateShake 0.34s ease; }
+    @media (prefers-reduced-motion: reduce) {
+      .gate-form.shake { animation: none; }
+      .gate-input, .gate-btn { transition: none; }
+    }
+    @media (max-width: 380px) {
+      .gate { padding: 1.7rem 1.25rem 1.3rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="gate">
+    <div class="gate-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+           stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4.2" y="10.2" width="15.6" height="10.4" rx="2.2" />
+        <path d="M8 10.2V7.6a4 4 0 0 1 8 0v2.6" />
+        <circle cx="12" cy="15.2" r="1.3" />
+      </svg>
+    </div>
+
+    <h1>本站为私密站点</h1>
+    <p class="gate-desc">内容仅对受邀访问者开放，<br />请输入访问密码后继续。</p>
+
+    <form class="gate-form" id="gateForm" novalidate>
+      <label for="gatePwd" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">访问密码</label>
+      <input class="gate-input" id="gatePwd" name="password" type="password"
+             placeholder="请输入访问密码" autocomplete="current-password"
+             autocapitalize="off" autocorrect="off" spellcheck="false" autofocus />
+      <p class="gate-err" id="gateErr" role="alert" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7.8v5.4M12 16.2v.2" />
+        </svg>
+        <span id="gateErrText"></span>
+      </p>
+      <button class="gate-btn" id="gateBtn" type="submit">进入站点</button>
+    </form>
+
+    <p class="gate-foot">忘记密码或没有访问权限？<br />请联系站点管理员获取。</p>
+  </main>
+
+  <script>
+  (function () {
+    var form = document.getElementById('gateForm');
+    var input = document.getElementById('gatePwd');
+    var btn = document.getElementById('gateBtn');
+    var err = document.getElementById('gateErr');
+    var errText = document.getElementById('gateErrText');
+    var NEXT = '__NEXT__';
+    var busy = false;
+
+    function showError(msg) {
+      errText.textContent = msg;
+      err.hidden = false;
+      input.setAttribute('aria-invalid', 'true');
+      // 重播抖动动画：先移除类，强制重排后再加回去
+      form.classList.remove('shake');
+      void form.offsetWidth;
+      form.classList.add('shake');
+      input.select();
+    }
+
+    function clearError() {
+      err.hidden = true;
+      input.removeAttribute('aria-invalid');
+    }
+
+    input.addEventListener('input', clearError);
+
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (busy) return;
+
+      var pwd = input.value.trim();
+      if (!pwd) {
+        showError('请输入访问密码');
+        input.focus();
+        return;
+      }
+
+      busy = true;
+      btn.disabled = true;
+      btn.textContent = '验证中…';
+      clearError();
+
+      try {
+        var res = await fetch('/api/gate/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ password: pwd })
+        });
+        var json = null;
+        try { json = await res.json(); } catch (e2) { /* 没有返回体 */ }
+
+        if (res.ok) {
+          btn.textContent = '验证通过，正在进入…';
+          var target = (NEXT.charAt(0) === '/' && NEXT.charAt(1) !== '/') ? NEXT : '/';
+          location.replace(target);
+          return;
+        }
+
+        if (res.status === 429) {
+          showError((json && json.message) || '尝试次数太多，请稍后再试');
+        } else if (res.status === 403) {
+          showError((json && json.message) || '访问密码不正确，请重新输入');
+          input.value = '';
+        } else {
+          showError((json && json.message) || '验证失败（' + res.status + '），请稍后再试');
+        }
+      } catch (e3) {
+        showError('网络异常，请检查网络后重试');
+      } finally {
+        busy = false;
+        btn.disabled = false;
+        if (!location.pathname || document.body.contains(btn)) {
+          btn.textContent = '进入站点';
+        }
+        input.focus();
+      }
+    });
+  })();
+  </script>
+</body>
+</html>

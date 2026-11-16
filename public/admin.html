@@ -514,6 +514,33 @@
               </div>
             </div>
 
+            <!-- 访问密码：整站闸门 -->
+            <div class="admin-card">
+              <div class="admin-card-head">
+                <b>访问密码</b>
+                <span class="admin-card-tip" id="gateState">未启用</span>
+              </div>
+
+              <div class="field">
+                <label class="check-row">
+                  <input type="checkbox" id="gateEnabled" /> 启用访问密码（未验证的访客只能看到密码页）
+                </label>
+                <p class="tip">开启后，任何人在通过验证前都看不到资源、公告与列表内容；
+                  你自己（后台已登录）不受影响。</p>
+              </div>
+
+              <div class="field">
+                <label for="gatePwd">访问密码 <span class="muted" id="gatePwdHint">至少 4 位</span></label>
+                <input class="input" id="gatePwd" type="password" autocomplete="new-password"
+                       placeholder="留空 = 不修改" />
+                <p class="tip">保存后立即生效；通行证有效期 30 天，重启服务后访客需重新输入。</p>
+              </div>
+
+              <div class="row-actions">
+                <button class="btn btn-primary btn-sm" id="saveGateBtn" type="button">保存访问密码</button>
+              </div>
+            </div>
+
             <!-- 页脚设置：不填就显示默认页脚 -->
             <div class="admin-card">
               <div class="admin-card-head">

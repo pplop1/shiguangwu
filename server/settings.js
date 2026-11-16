@@ -32,6 +32,9 @@ const DEFAULTS = {
   siteIcon: '',               // 站点图标 URL（空 = /favicon.svg）
   footerContent: '',          // 自定义页脚内容（空 = 用默认页脚）
   adminPasswordHash: '',      // 后台密码哈希："salt:hash"（scrypt）
+  // 访问密码（站点级闸门）：开启后未通过验证的访客只能看到密码页
+  gateEnabled: false,
+  gatePasswordHash: '',       // 访问口令的哈希："salt:hash"（scrypt），绝不存明文
   adminPassword: '',          // ⚠️ 仅兼容旧数据：读到后立即升级成哈希并清空
   // ⚠️ 版本号：站长端与管理员端可能同时改设置，靠它发现冲突（详见 server/sync.js）
   rev: 0,
@@ -100,6 +103,8 @@ function read() {
     siteTitle: now.siteTitle || '',
     siteIcon: now.siteIcon || '',
     footerContent: now.footerContent || '',
+    gateEnabled: !!now.gateEnabled,
+    hasGatePassword: !!now.gatePasswordHash,
     adminPasswordHash: now.adminPasswordHash || '',
     rev: Number(now.rev || 0),
     updatedAt: now.updatedAt || ''
@@ -118,6 +123,9 @@ function publicRead() {
     siteTitle: all.siteTitle,
     siteIcon: all.siteIcon,
     footerContent: all.footerContent,
+    // 访问密码只暴露「开没开 / 设没设」，绝不返回哈希或明文
+    gateEnabled: !!all.gateEnabled,
+    hasGatePassword: !!all.hasGatePassword,   // read() 只给布尔，不给哈希
     rev: all.rev,
     updatedAt: all.updatedAt
   };
@@ -198,6 +206,26 @@ function update(input = {}, opts = {}) {
     : (input.footerMode === 'html' ? input.footerHtml
       : input.footerMode === 'text' ? input.footerText : undefined);
   if (raw !== undefined) now.footerContent = String(raw).slice(0, 20000);
+  // 访问密码：只有站长能改。口令留空表示「不修改」，避免改站名时被顺手清掉
+  if (input.gateEnabled !== undefined) {
+    if (!opts.owner) { const e = new Error('只有站长可以修改访问密码'); e.status = 403; throw e; }
+    now.gateEnabled = Boolean(input.gateEnabled);
+  }
+  if (input.gatePassword !== undefined) {
+    if (!opts.owner) { const e = new Error('只有站长可以修改访问密码'); e.status = 403; throw e; }
+    const pw = String(input.gatePassword || '').trim();
+    if (pw) {
+      if (pw.length < 4) throw badRequest('访问密码至少 4 位');
+      if (pw.length > 64) throw badRequest('访问密码太长了（最多 64 位）');
+      now.gatePasswordHash = hashPassword(pw);
+    }
+  }
+  if (input.gateClear === true) {
+    if (!opts.owner) { const e = new Error('只有站长可以修改访问密码'); e.status = 403; throw e; }
+    now.gatePasswordHash = '';
+    now.gateEnabled = false;
+  }
+
   // 后台密码 / 密码哈希：只有站长能改（协助管理员一律拒绝）
   if (input.adminPassword !== undefined || input.adminPasswordHash !== undefined) {
     if (!opts.owner) {
@@ -219,4 +247,4 @@ function update(input = {}, opts = {}) {
   return read();
 }
 
-module.exports = { read, publicRead, update, verifyAdminPassword, setAdminPassword, DEFAULTS };
+module.exports = { read, readRaw, publicRead, update, verifyAdminPassword, setAdminPassword, DEFAULTS };

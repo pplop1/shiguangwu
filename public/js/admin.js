@@ -1193,6 +1193,8 @@ const Admin = {
       this.renderSiteIcon();
       UI.toast('已切换为默认图标，点「保存站点信息」后生效');
     });
+    const saveGateBtn = document.getElementById('saveGateBtn');
+    if (saveGateBtn) saveGateBtn.addEventListener('click', () => this.saveGate());
     document.getElementById('saveFooterBtn').addEventListener('click', () => this.saveFooter());
     document.getElementById('resetFooterBtn').addEventListener('click', () => {
       document.getElementById('footerContent').value = '';
@@ -1910,7 +1912,54 @@ const Admin = {
       this._siteIcon = f.siteIcon || '';
       this.renderSiteIcon();
       document.getElementById('footerContent').value = f.footerContent || '';
+      // 访问密码：只回填开关与「是否已设置」，密码框始终留空（不显示已有口令）
+      const gateOn = document.getElementById('gateEnabled');
+      const gatePwd = document.getElementById('gatePwd');
+      const gateState = document.getElementById('gateState');
+      const gateHint = document.getElementById('gatePwdHint');
+      this._gateHasPwd = !!f.hasGatePassword;
+      if (gateOn) gateOn.checked = !!f.gateEnabled;
+      if (gatePwd) gatePwd.value = '';
+      if (gateState) {
+        gateState.textContent = f.gateEnabled ? '已启用' : (f.hasGatePassword ? '已设置，未启用' : '未启用');
+      }
+      if (gateHint) {
+        gateHint.textContent = f.hasGatePassword ? '已设置（留空则不修改）' : '至少 4 位';
+      }
     } catch (err) { /* 读不到就先空着 */ }
+  },
+
+  /** 保存访问密码：口令留空 = 不改，只切开关 */
+  async saveGate() {
+    const btn = document.getElementById('saveGateBtn');
+    const pwdInput = document.getElementById('gatePwd');
+    const pwd = pwdInput.value.trim();
+    const enabled = document.getElementById('gateEnabled').checked;
+
+    if (pwd && pwd.length < 4) return UI.toast('访问密码至少 4 位');
+    if (pwd.length > 64) return UI.toast('访问密码太长了（最多 64 位）');
+    if (enabled && !pwd && !this._gateHasPwd) {
+      pwdInput.focus();
+      return UI.toast('请先设置一个访问密码，再启用');
+    }
+
+    const body = { gateEnabled: enabled };
+    if (pwd) body.gatePassword = pwd;
+
+    btn.disabled = true;
+    try {
+      await API.saveSettings(body);
+      pwdInput.value = '';
+      if (pwd) this._gateHasPwd = true;
+      UI.toast(enabled
+        ? (pwd ? '已启用访问密码，请把口令告诉需要访问的人' : '访问密码已启用')
+        : '已关闭访问密码，访客可以直接浏览');
+      this.loadFooter();
+    } catch (err) {
+      UI.toast(err.message);
+    } finally {
+      btn.disabled = false;
+    }
   },
 
   /** 站点图标预览：没有自定义就显示默认 favicon */

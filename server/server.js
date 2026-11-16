@@ -31,6 +31,7 @@ const reports = require('./reports');     // 失效链接反馈
 const metrics = require('./metrics');     // 每日指标（看板趋势图的数据源）
 const minify = require('./minify');       // 前端 JS/CSS 去注释压缩（降低源码可读性）
 const logger = require('./logger');       // 运行日志（data/logs/，按天分文件）
+const gate = require('./gate');           // 访问密码闸门（站点级口令）
 const backup = require('./backup');       // 一键备份 / 恢复
 const ratelimit = require('./ratelimit'); // 登录与提交频率限制
 
@@ -773,6 +774,50 @@ function maybeMinify(filePath, ext, data, stat) {
   return minify.transform(filePath, ext, data, stat);
 }
 
+/* ---------------------------- 访问密码闸门 ---------------------------- */
+
+// 闸门开启时仍然放行的静态资源（密码页自己要加载样式/图标）
+const GATE_ASSET_RE = /\.(css|js|mjs|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|map|txt)$/i;
+const GATE_FILE = path.join(PUBLIC_DIR, 'gate.html');
+
+/** 访问密码已经验证过（Cookie 里的通行证有效） */
+function gatePassed(req) {
+  return gate.check(readCookie(req, gate.COOKIE));
+}
+
+/**
+ * 不受闸门影响的路径：
+ * 后台入口与后台接口（那里有自己的登录密码，不该再被访客口令拦一道）、
+ * 以及探活接口。
+ */
+function gateExempt(pathname) {
+  if (pathname === '/health') return true;
+  if (pathname === config.adminPath || pathname === config.staffPath) return true;
+  return /^\/api\/(staff|admins|audit|backup|login|logout|settings|users|admin|staff)(\/|$)/.test(pathname);
+}
+
+/** 返回访问密码页（标题用站点名，带 next 回跳） */
+function sendGatePage(req, res) {
+  fs.readFile(GATE_FILE, 'utf8', (err, html) => {
+    if (err) {
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('访问密码页缺失（public/gate.html）');
+    }
+    const meta = siteMeta();
+    const raw = String((url.parse(req.url, true).query.next) || '/');
+    // 回跳地址必须是站内路径，挡掉 //evil.com 这种协议相对跳转
+    const next = raw.charAt(0) === '/' && raw.charAt(1) !== '/' ? raw.slice(0, 500) : '/';
+    const body = html
+      .replace(/__SITE__/g, escHtml(meta.siteName || config.siteName))
+      .replace(/__NEXT__/g, escHtml(next));
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store, must-revalidate'
+    });
+    res.end(body);
+  });
+}
+
 function sendFile(req, res, filePath, allowFallback) {  fs.stat(filePath, (statErr, st) => {
     if (statErr || !st.isFile()) {
       if (allowFallback) return sendNotFoundPage(res, '页面不存在');
@@ -958,6 +1003,28 @@ async function handleApi(req, res, pathname, query) {
 
   // 预检请求
   if (method === 'OPTIONS') return sendJson(res, 200, { ok: true });
+
+  /* ---------- 访问密码：校验口令，换一张通行证 Cookie ----------
+     口令错 5 次封 10 分钟；成功后 30 天不用再输。 */
+  if (pathname === '/api/gate/verify' && method === 'POST') {
+    const wait = ratelimit.check('gate', req);
+    if (wait) return sendTooMany(res, wait, '尝试次数太多了，请 ' + Math.ceil(wait / 60) + ' 分钟后再试');
+
+    if (!gate.isEnabled()) return sendJson(res, 200, { ok: true, message: '本站已无需访问密码' });
+
+    const body = await readBody(req);
+    if (!gate.verifyPassword(body.password)) {
+      const blocked = ratelimit.fail('gate', req);
+      if (blocked) return sendTooMany(res, blocked, '尝试次数太多了，请 ' + Math.ceil(blocked / 60) + ' 分钟后再试');
+      return sendJson(res, 403, { ok: false, message: '访问密码不正确，请重新输入' });
+    }
+    ratelimit.pass('gate', req);
+    const cookie = ['sg_pass=' + encodeURIComponent(gate.issue()), 'Path=/', 'HttpOnly', 'SameSite=Strict',
+      'Max-Age=' + Math.floor(gate.TTL / 1000)];
+    if (process.env.COOKIE_SECURE === '1') cookie.push('Secure');
+    res.setHeader('Set-Cookie', cookie.join('; '));
+    return sendJson(res, 200, { ok: true, message: '验证通过' });
+  }
 
   /* ---------- 数据同步：变更指纹（两端轮询它，发现数据动过就刷新） ----------
      站长端与协助管理员端用的是同一份数据，本来就是一致的；
@@ -2008,6 +2075,21 @@ const server = http.createServer(async (req, res) => {
   try {
     // 安全响应头：必须在写任何内容之前设好（writeHead 之后就改不动了）
     applySecurityHeaders(res);
+
+    // ---------- 访问密码闸门：未验证的访客只能看到密码页 ----------
+    if (gate.isEnabled() && !gateExempt(pathname) && !gatePassed(req) && !currentActor(req)) {
+      const isVerify = pathname === '/api/gate/verify' && req.method === 'POST';
+      if (!isVerify) {
+        if (pathname.startsWith('/api/')) {
+          // 内容接口一律 403，前端据此跳转密码页
+          return sendJson(res, 403, {
+            ok: false, gate: true, message: '本站为私密站点，请输入访问密码'
+          });
+        }
+        // 页面请求 → 密码页（静态资源放行，否则密码页自己都加载不出来）
+        if (!GATE_ASSET_RE.test(pathname)) return sendGatePage(req, res);
+      }
+    }
 
     if (pathname.startsWith('/api/')) {
       // 写请求只接受同源页面：令牌在自定义头里，本来就不吃 Cookie CSRF，

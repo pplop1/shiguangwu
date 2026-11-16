@@ -24,6 +24,8 @@ const LIMITS = {
   userLogin: { limit: 10, windowMs: 10 * 60 * 1000, blockMs: 5 * 60 * 1000 },
   // 注册：20 次 / 小时，封 30 分钟（本地自测一轮会注册好几个账号，别卡太死）
   register: { limit: 20, windowMs: 60 * 60 * 1000, blockMs: 30 * 60 * 1000 },
+  // 访问密码：5 次 / 10 分钟，封 10 分钟（防止暴力猜口令）
+  gate: { limit: 5, windowMs: 10 * 60 * 1000, blockMs: 10 * 60 * 1000 },
   // 失效反馈提交：15 次 / 10 分钟（正常用户不会点这么多次）
   report: { limit: 15, windowMs: 10 * 60 * 1000, blockMs: 10 * 60 * 1000 }
 };
