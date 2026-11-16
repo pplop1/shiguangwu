@@ -33,6 +33,14 @@ for n in os.listdir(os.path.join(PROJECT, "data")):
     p = os.path.join(PROJECT, "data", n)
     if os.path.isfile(p): shutil.copy2(p, os.path.join(TMP, n))
 
+# 隔离副本里清掉后台密码哈希：否则登录只认真实密码，测试用固定密码进不去
+_sp = os.path.join(TMP, "settings.json")
+if os.path.exists(_sp):
+    _st = json.load(open(_sp, encoding="utf-8"))
+    _st.pop("adminPasswordHash", None)
+    _st.pop("adminPasswordEnc", None)
+    json.dump(_st, open(_sp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+
 srv = subprocess.Popen([NODE, os.path.join(PROJECT, "server", "server.js")], cwd=PROJECT,
                        env=dict(os.environ, PORT=str(PORT), DATA_DIR=TMP),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

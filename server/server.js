@@ -30,6 +30,7 @@ const sync = require('./sync');
 const reports = require('./reports');     // 失效链接反馈
 const metrics = require('./metrics');     // 每日指标（看板趋势图的数据源）
 const minify = require('./minify');       // 前端 JS/CSS 去注释压缩（降低源码可读性）
+const logger = require('./logger');       // 运行日志（data/logs/，按天分文件）
 const backup = require('./backup');       // 一键备份 / 恢复
 const ratelimit = require('./ratelimit'); // 登录与提交频率限制
 
@@ -1900,6 +1901,9 @@ async function handleApi(req, res, pathname, query) {
 /* ---------------------------- 启动服务 ---------------------------- */
 
 const server = http.createServer(async (req, res) => {
+  const startedAt = Date.now();
+  // 每个请求结束留一行日志（脱敏：只记方法/路径/状态/耗时/IP/UA）
+  res.on('finish', () => { try { logger.access(req, res, startedAt); } catch (e) { /* 日志不该影响请求 */ } });
   const parsed = url.parse(req.url, true);
   // ⚠️ 网址里的百分号编码可能是坏的（例如有人请求 /% 或 /%zz），
   //    decodeURIComponent 会抛 URIError。这个异常发生在 try 外面，
@@ -1982,8 +1986,13 @@ const server = http.createServer(async (req, res) => {
     // 400 = 用户填错了 / 操作不对（比如分类重名、图片格式不支持），属于正常情况
     // 500 = 服务器自己出问题了，需要排查
     const status = err.status || 500;
-    if (status >= 500) console.error('❌ 服务器出错了：', err.message);
-    else console.log('⚠️  请求被拒绝：' + err.message);
+    if (status >= 500) {
+      console.error('❌ 服务器出错了：', err.message);
+      // 5xx 是"需要排查"的，必须落盘留档（控制台在进程重启后就没了）
+      try { logger.error('5xx ' + req.method + ' ' + String(req.url || '').split('?')[0], err); } catch (e) { /* 忽略 */ }
+    } else {
+      console.log('⚠️  请求被拒绝：' + err.message);
+    }
     // 5xx 不把内部错误（文件路径 / 堆栈信息）回给前端；明确的业务性 5xx 可标 expose
     const exposable = status < 500 || err.expose === true;
     sendJson(res, status, {
@@ -2012,13 +2021,17 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('uncaughtException', err => {
   console.error('  ❌ 未捕获异常：', err);
+  try { logger.error('uncaughtException', err); } catch (e) { /* 日志失败不影响退出 */ }
   // ⚠️ 不再「只打日志继续跑」：数据写入是同步的，异常可能发生在
   //    「内存缓存已改、磁盘还没写」的中间态，带病运行会把不一致越放越大。
   //    这里先把待落盘的计数刷下去，然后退出，由 restart.bat / 进程守护拉起。
   try { require('./db').flushCounters(); } catch (e) { /* 尽力而为 */ }
   process.exit(1);
 });
-process.on('unhandledRejection', err => console.error('  ❌ 未处理的 Promise 拒绝：', err));
+process.on('unhandledRejection', err => {
+  console.error('  ❌ 未处理的 Promise 拒绝：', err);
+  try { logger.error('unhandledRejection', err); } catch (e) { /* 忽略 */ }
+});
 
 server.listen(config.port, () => {
   console.log('');
