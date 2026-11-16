@@ -1,21 +1,12 @@
-/* ============================================================
-   list.js —— 资源列表页的逻辑
-   一套代码服务两个独立页面：
-     · /list      →「全部资源」（body[data-page="list"]）
-     · /featured  →「精选资源」（body[data-page="featured"]，数据限定 featured=true）
-   两页的 HTML 骨架、工具条、卡片、分页完全一致，只是取数条件不同。
-   筛选条件会同步到网址上，可以直接复制给别人。
-   注意：侧栏「分组」是独立页面（/group/<id>，见 group.js），
-        这两页工具栏里的「分组」下拉只是原地筛内容，不产生跳转。
-   ============================================================ */
+
 
 const ListApp = {
-  _loadSeq: 0,       // 列表请求序号：只认最后一次
-  _detailSeq: 0,     // 详情请求序号：关闭/再点时丢弃旧响应
-  mode: 'list',      // 'list' = 全部资源；'featured' = 精选页（init 时按 body 标记确定）
+  _loadSeq: 0,       
+  _detailSeq: 0,     
+  mode: 'list',      
   state: {
     keyword: '',
-    group: 'all',      // 分组筛选（分类的上一层）
+    group: 'all',      
     category: 'all',
     netdisk: 'all',
     sort: 'new',
@@ -26,14 +17,14 @@ const ListApp = {
   site: null,
   pageSize: 15,
 
-  /* ============ 启动 ============ */
+  
   async init() {
-    // 哪个页面：由 HTML 的 body[data-page] 决定（软导航时 router 会先写好）
+    
     this.mode = document.body.dataset.page === 'featured' ? 'featured' : 'list';
     this.state.featured = this.mode === 'featured';
 
-    // 中心要登录才能进：没登录直接送去登录页
-    // ⚠️ 带上 next：分享链接 /list?open=xxx 在登录后才能回到原来那条资源，而不是一落地就丢了
+    
+    
     if (!API.userToken) {
       location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
       return;
@@ -51,7 +42,7 @@ const ListApp = {
     }
 
     UI.setSiteInfo(this.site);
-    // 侧栏「分组」区块要等站点数据回来才知道有哪些分组（我的中心页不显示，见 layout.js 的页面判断）
+    
     Layout.SIDE_GROUPS = this.site.groups || [];
     Layout.renderSideNav(this.mode);
     const siteName = this.site.siteName || '拾光坞';
@@ -59,10 +50,10 @@ const ListApp = {
 
     this.pageSize = this.site.pageSize || 12;
 
-    // 老分享链接 /r/:id 会 302 到 /list?open=xxx：进来先把那条资源的弹窗打开
+    
     const openId = new URLSearchParams(location.search).get('open');
 
-    // 支持用网址分享筛选条件，如 /list?category=movie&keyword=4K
+    
     this.readUrlFromAddress();
 
     UI.renderGroupOptions(this.state.group);
@@ -76,28 +67,28 @@ const ListApp = {
     if (openId) this.openDetail(openId);
   },
 
-  /* ============ 主题 ============ */
+  
   initTheme() {
     const saved = localStorage.getItem('theme');
     const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    // 手动选过就沿用（并保留已存的值）；没选过则跟随系统，且不写 localStorage ——
-    // 否则「跟随系统」会在第一次访问时就被固化成固定主题。
+    
+    
     this.applyTheme(saved || (systemDark ? 'dark' : 'light'), { persist: !!saved });
   },
 
   applyTheme(theme, opts) {
-    // 统一走 UI.applyTheme：同一个入口，顺带同步顶栏按钮的 aria / title
+    
     return UI.applyTheme(theme, opts);
   },
 
-  /* ============ 事件绑定 ============ */
+  
   bindEvents() {
-    // 分组筛选（工具栏下拉）：原地切换显示内容，**不跳页面** ——
-    // 分组的独立页面在侧栏「分组」区（/group/<id>），两回事，互不干扰。
+    
+    
     const gsel = document.getElementById('groupSelect');
     if (gsel) gsel.addEventListener('change', e => this.applyGroup(e.target.value));
 
-    // 分类筛选下拉：与顶部胶囊是同一个筛选条件，改哪个另一边都会跟着变
+    
     document.getElementById('categorySelect').addEventListener('change', e => {
       this.state.category = e.target.value || 'all';
       this.state.page = 1;
@@ -105,7 +96,7 @@ const ListApp = {
       this.loadList();
     });
 
-    // 网盘筛选 / 排序
+    
     document.getElementById('netdiskSelect').addEventListener('change', e => {
       this.state.netdisk = e.target.value;
       this.state.page = 1;
@@ -117,7 +108,7 @@ const ListApp = {
       this.loadList();
     });
 
-    // 网格 / 列表视图
+    
     document.getElementById('viewToggle').addEventListener('click', e => {
       const btn = e.target.closest('.view-btn');
       if (!btn) return;
@@ -127,17 +118,17 @@ const ListApp = {
       localStorage.setItem('view', this.state.view);
     });
 
-    // （侧栏「分组」不再在这里拦截：每个分组都是独立页面 /group/<id>，
-    //   点击交给 router.js 的软导航正常跳页。）
+    
+    
 
-    // 点卡片开详情；点「清除筛选」重置
+    
     const gridEl = document.getElementById('resourceGrid');
     gridEl.addEventListener('click', e => {
       if (e.target.closest('[data-reset]')) return this.resetFilters();
       const card = e.target.closest('.card');
       if (card) this.openDetail(card.dataset.id);
     });
-    // 键盘：卡片带 role=button + tabindex，Enter / 空格也要能打开（无障碍）
+    
     gridEl.addEventListener('keydown', e => {
       if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
       const card = e.target.closest('.card');
@@ -146,7 +137,7 @@ const ListApp = {
       this.openDetail(card.dataset.id);
     });
 
-    // 分页
+    
     document.getElementById('pagination').addEventListener('click', e => {
       const btn = e.target.closest('.page-btn');
       if (!btn || btn.disabled) return;
@@ -160,7 +151,7 @@ const ListApp = {
       this.scrollTop();
     });
 
-    // 弹窗：关闭由本页处理；复制 / 点赞 / 收藏交给 Layout 的统一实现
+    
     const modal = document.getElementById('modal');
     modal.addEventListener('click', e => {
       if (e.target.closest('[data-close]') || e.target.closest('.modal-mask')) this.closeModal();
@@ -175,17 +166,17 @@ const ListApp = {
     }
   },
 
-  /* ============ 搜索框回调（由 search.js 调用） ============ */
-  /** 已经在「全部资源」页，回车就直接原地搜 */
+  
+  
   onSubmitSearch(keyword) {
     this.state.keyword = keyword;
     this.state.page = 1;
     this.syncControls();
     this.loadList();
-    // 关键词同步进网址由 search.js 的 submit() 统一处理，这里不用再写一遍
+    
   },
 
-  /** 打字停顿后自动筛列表 */
+  
   onKeywordTyping(keyword) {
     if (keyword === this.state.keyword) return;
     this.state.keyword = keyword;
@@ -200,10 +191,10 @@ const ListApp = {
     this.loadList();
   },
 
-  /* ============ 加载资源列表 ============ */
+  
   async loadList() {
     const seq = ++this._loadSeq;
-    // 记下「发起请求时是哪一页」：切页后回来的响应直接丢掉
+    
     const ep = UI.pageEpoch();
     UI.renderSkeleton(this.pageSize || 15);
     const gridEl = document.getElementById('resourceGrid');
@@ -222,7 +213,7 @@ const ListApp = {
         page: this.state.page,
         pageSize: this.pageSize
       });
-      // 期间用户又改了筛选/翻了页，或者已经切到别的页面了：这份响应已经过期，直接丢掉
+      
       if (seq !== this._loadSeq || !UI.stillCurrent(ep)) return;
 
       if (!data.list.length) {
@@ -249,18 +240,18 @@ const ListApp = {
     }
   },
 
-  /* ============ 详情 / 弹窗 ============ */
+  
   async openDetail(id) {
     const seq = ++this._detailSeq;
     const ep = UI.pageEpoch();
     try {
       const item = await API.getResource(id);
-      // 已经关了 / 又点了别的卡片 / 已经切到别的页面 → 丢弃
+      
       if (seq !== this._detailSeq || !UI.stillCurrent(ep)) return;
       document.getElementById('modalPanel').innerHTML = UI.renderModal(item);
       document.getElementById('modal').classList.add('open');
-      UI.lockScroll();                       // 带滚动条占位，页面不会重排
-      Layout.focusModal();                   // 无障碍：焦点进弹窗
+      UI.lockScroll();                       
+      Layout.focusModal();                   
       API.addView(id).catch(() => {});
     } catch (err) {
       UI.toast(err.message);
@@ -268,29 +259,23 @@ const ListApp = {
   },
 
   closeModal() {
-    this._detailSeq += 1;                        // 让还在飞的详情请求作废
+    this._detailSeq += 1;                        
     const modal = document.getElementById('modal');
     if (modal) modal.classList.remove('open');
     UI.unlockScroll();
     Layout.restoreFocus();
   },
 
-  /**
-   * 离开本页时由 router 调用（软导航切页）：
-   * 让所有在飞的请求与弹窗失效，避免旧页面把内容写进新页面的元素里。
-   */
+  
   destroy() {
     this._loadSeq += 1;
     this._detailSeq += 1;
-    try { this.closeModal(); } catch (e) { /* ignore */ }
+    try { this.closeModal(); } catch (e) {  }
   },
 
-  /**
-   * 点赞后就地更新那张卡片（不重排列表，所以背后不会闪）
-   * @param {Object} info { id, kind, on, count }
-   */
+  
   syncCard(info) {
-    if (!info || !info.id || info.kind !== 'like') return;   // 卡片上只展示点赞
+    if (!info || !info.id || info.kind !== 'like') return;   
     const card = document.querySelector('#resourceGrid .card[data-id="' + CSS.escape(info.id) + '"]');
     if (!card) return;
     const meta = card.querySelector('.foot-meta[data-like-meta]');
@@ -300,11 +285,8 @@ const ListApp = {
     meta.innerHTML = UI.icons.heart + UI.formatNum(info.count);
   },
 
-  /* ============ 筛选状态 ============ */
-  /**
-   * 工具栏分组下拉的原地筛选：只换显示内容，页面和网址都不跳。
-   * （侧栏的分组是独立页面，由 router 负责跳转，不走这里。）
-   */
+  
+  
   applyGroup(gid) {
     const next = gid || 'all';
     if (next === this.state.group) return;
@@ -312,7 +294,7 @@ const ListApp = {
     const cats = next === 'all'
       ? (this.site.categories || [])
       : (this.site.categories || []).filter(c => c.groupId === next);
-    // 原来选的分类不属于新分组 → 退回「全部分类」，避免出现空结果
+    
     if (this.state.category !== 'all' && !cats.some(c => c.id === this.state.category)) {
       this.state.category = 'all';
     }
@@ -334,7 +316,7 @@ const ListApp = {
     this.state.category = 'all';
     this.state.netdisk = 'all';
     this.state.sort = 'new';
-    this.state.featured = this.mode === 'featured';   // 精选页永远是精选，不会被清掉
+    this.state.featured = this.mode === 'featured';   
     this.state.page = 1;
     UI.renderGroupOptions('all');
     UI.renderCategoryOptions('all', 'all');
@@ -342,7 +324,7 @@ const ListApp = {
     this.loadList();
   },
 
-  /** 把状态同步到界面控件上 */
+  
   syncControls() {
     const input = document.getElementById('searchInput');
     if (input) {
@@ -354,7 +336,7 @@ const ListApp = {
     document.getElementById('sortSelect').value = this.state.sort;
     this.syncChips();
 
-    // 视图模式（记住上次选择）
+    
     const savedView = localStorage.getItem('view');
     if (savedView === 'list') {
       this.state.view = 'list';
@@ -363,7 +345,7 @@ const ListApp = {
     }
   },
 
-  /** 分类条件现在只有工具栏那一个下拉，这里把它的选中值刷成当前状态即可 */
+  
   syncChips() {
     const gsel = document.getElementById('groupSelect');
     if (gsel) gsel.value = this.state.group;
@@ -371,18 +353,18 @@ const ListApp = {
     if (sel) sel.value = this.state.category;
   },
 
-  /* ============ 网址参数读写（方便分享筛选结果） ============ */
+  
   readUrlFromAddress() {
     const params = new URLSearchParams(location.search);
-    // 软导航时状态会保留，所以这里必须按 URL 全量重置，不能只在有值时覆盖
+    
     this.state.keyword = params.get('keyword') || '';
-    // 分组已经是独立页面（/group/<id>）：列表页网址不再携带 ?group=，
-    // 带 group 的老链接会被服务端 302 到分组页，所以这里固定「全部分组」
+    
+    
     this.state.group = 'all';
     this.state.category = params.get('category') || 'all';
     this.state.netdisk = params.get('netdisk') || 'all';
     this.state.sort = params.get('sort') || 'new';
-    // 「精选」是独立页面，不再走网址参数
+    
     this.state.featured = this.mode === 'featured';
     this.state.page = Math.max(1, Number(params.get('page')) || 1);
   },
@@ -390,13 +372,13 @@ const ListApp = {
   writeUrlToAddress() {
     const params = new URLSearchParams();
     if (this.state.keyword) params.set('keyword', this.state.keyword);
-    // ⚠️ 不写 group：分组是独立页面，在列表页选分组只是原地筛内容（applyGroup）
+    
     if (this.state.category !== 'all') params.set('category', this.state.category);
     if (this.state.netdisk !== 'all') params.set('netdisk', this.state.netdisk);
     if (this.state.sort !== 'new') params.set('sort', this.state.sort);
     if (this.state.page > 1) params.set('page', this.state.page);
     const qs = params.toString();
-    // 路径沿用当前页面：/list 还是 /featured 由页面决定，这里只改查询串
+    
     history.replaceState(null, '', qs ? location.pathname + '?' + qs : location.pathname);
   },
 
@@ -419,7 +401,7 @@ const ListApp = {
 window.ListApp = ListApp;
 window.Pages = window.Pages || {};
 window.Pages.list = ListApp;
-// 精选页复用同一套逻辑，只是取数条件是 featured=true
+
 window.Pages.featured = ListApp;
 
 document.addEventListener('DOMContentLoaded', () => ListApp.init());

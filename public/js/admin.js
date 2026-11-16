@@ -1,9 +1,6 @@
-/* ============================================================
-   admin.js —— 后台管理页逻辑
-   登录 → 分类管理（增删改排序）→ 资源划分与查找 → 上传封面 → 增删改
-   ============================================================ */
 
-// 小图标（线性 SVG，和前台风格保持一致）
+
+
 const ICONS = {
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6M6.5 11.5 12 6l5.5 5.5"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v13M6.5 12.5 12 18l5.5-5.5"/></svg>',
@@ -16,17 +13,17 @@ const Admin = {
   covers: { builtin: [], uploaded: [] },
   _siteIcon: '',
   galleryTab: 'builtin',
-  editingCatId: null,             // 旧：内联改名（已改成弹窗，仅保留兼容）
-  editorCatId: null,              // 弹窗里正在编辑的分类 id
-  currentGroupId: null,           // 分组管理第二层：当前进入的是哪个分组（null = 停在分组列表）
-  selected: new Set(),            // 表格里勾选的资源 id（批量删除用）
+  editingCatId: null,             
+  editorCatId: null,              
+  currentGroupId: null,           
+  selected: new Set(),            
   state: { keyword: '', category: 'all', netdisk: 'all', sort: 'new', page: 1, pageSize: 10, editingId: null },
-  notices: [],                    // 公告列表
-  users: [],                      // 用户列表
+  notices: [],                    
+  users: [],                      
   userKeyword: '',
-  page: 'dashboard',              // 当前后台页面；登录后默认落在「数据看板」
+  page: 'dashboard',              
 
-  /* 帮用户重置密码时用的随机密码（去掉了容易看错的字符，如 0/O、1/l/I） */
+  
   randomPassword(len = 10) {
     const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     const arr = new Uint32Array(len);
@@ -36,42 +33,42 @@ const Admin = {
     return out;
   },
 
-  /* ============ 启动 ============ */
+  
   async init() {
     this.initTheme();
 
-    // ⚠️⚠️ 事件绑定必须放在所有「提前 return」的会话恢复分支之前！
-    //    真实 bug：以前协助管理员刷新页面恢复会话时，下面走 showStaffPanel(me) 后
-    //    直接 return，bindEvents() 永远执行不到 —— 面板数据照常显示，
-    //    但分页/按钮/弹窗/主题所有点击全部无效，整个界面像卡死一样。
-    //    （首次登录不走恢复分支所以正常；站长刷新也不受影响，只有协助管理员刷新中招。）
+    
+    
+    
+    
+    
     this.bindEvents();
 
-    // ⚠️ 协助管理员的会话恢复：
-    //    本地存着 staffToken 就按它进面板（**不要求重新登录**），
-    //    而且 /api/staff/me 每次都现读权限 —— 站长改了开关，**刷新页面就生效**。
-    // ⚠️ 只有「协助管理员入口」才走协助会话恢复。
-    //    以前不问入口：在登录过协助账号的浏览器上打开站长入口地址，
-    //    会直接落进受限面板——「管理员管理」「操作日志」等站长专属分页整块不见，
-    //    站长会以为"我的功能没了"。现在站长入口上残留的协助令牌一律不认。
+    
+    
+    
+    
+    
+    
+    
     if (API.staffToken && window.__ADMIN_ENTRY__ === 'staff') {
       try {
         const me = await API.staffMe();
         if (me) {
           this.myPerms = me.perms || {};
-          // 与下方「正常启动路径」对齐：站点信息、分类下拉/导航、封面图库都要初始化。
-          // （refreshAll 只兜底 site/下拉/侧栏，兜不了 loadGallery —— 不补的话上传封面的图库是空的）
+          
+          
           try {
             this.site = await API.getSite();
             UI.setSiteInfo(this.site);
             this.fillSelects();
             this.renderSide();
             await this.loadGallery();
-          } catch (err) { /* 站点信息拉不到也不拦着进面板 */ }
+          } catch (err) {  }
           this.showStaffPanel(me);
           return;
         }
-        API.setStaffToken('');                    // 会话失效了，清掉
+        API.setStaffToken('');                    
       } catch (err) { API.setStaffToken(''); }
     }
 
@@ -79,29 +76,29 @@ const Admin = {
       this.site = await API.getSite();
     } catch (err) {
       UI.toast('连接不上后端服务，请先运行 node server/server.js');
-      // ⚠️ 必须显式退回登录视图：首屏脚本可能已按本地令牌把 html[data-boot] 设成 panel，
-      //    那个状态下 CSS 会把登录框 display:none !important 藏掉，
-      //    站长看到的就是一整页空白（像卡死），只能自己想到刷新。
+      
+      
+      
       this.showLogin();
       return;
     }
     UI.setSiteInfo(this.site);
     this.fillSelects();
     this.renderSide();
-    // ⚠️ 图库接口现在要求后台身份：登录页还没令牌，别在这里调（会 401 报错刷控制台）。
-    //    等 showPanel() 里认证通过后再加载。
+    
+    
     if (API.token || (window.__ADMIN_ENTRY__ === 'staff' && API.staffToken)) {
       await this.loadGallery();
     }
 
-    // ⚠️ 入口隔离：在「协助管理员」地址上，本地存的站长令牌一律不算数，
-    //    否则带着站长令牌打开管理员地址会直接进站长面板（等于入口没隔离）。
+    
+    
     const staffEntry = window.__ADMIN_ENTRY__ === 'staff';
     if (API.token && !staffEntry) {
       try {
-        // ⚠️ 这里只是「验一下本地令牌还有效吗」，不能再调 API.login(API.token)：
-        //    登录接口收的是**密码**，而本地存的是随机会话令牌，拿令牌当密码必然 401，
-        //    结果就是每次刷新都被踢回登录页。改用任意一个需要后台身份的接口来验。
+        
+        
+        
         await API.getSync();
         this.showPanel();
         return;
@@ -111,20 +108,20 @@ const Admin = {
   },
 
   initTheme() {
-    // 图标由 CSS 根据 data-theme 切换（浅色显示月亮、深色显示太阳）
+    
     document.documentElement.setAttribute('data-theme', localStorage.getItem('theme') || 'light');
   },
 
-  /* ============ 登录 / 面板 ============ */
+  
   showLogin() {
     const boot = document.getElementById('bootView');
     if (boot) boot.hidden = true;
-    this.stopSyncPoll();                                // 退出登录：停止轮询
-    // 摘掉「协助管理员」横幅：否则退出后回到登录页，横幅还挂在那里
+    this.stopSyncPoll();                                
+    
     const oldBanner = document.querySelector('.staff-banner');
     if (oldBanner) oldBanner.remove();
-    // ⚠️ 强制把首屏标记设成 login：否则在已被标记成 panel 的页面（比如同浏览器登录过站长）
-    //    那条 `display:none !important` 会把登录框藏掉，管理员就看不到登录界面了。
+    
+    
     document.documentElement.setAttribute('data-boot', 'login');
     document.getElementById('loginView').hidden = false;
     document.getElementById('panelView').hidden = true;
@@ -133,18 +130,18 @@ const Admin = {
   },
 
   showPanel(staffMode) {
-    this.myPerms = staffMode ? this.myPerms : null;   // 站长身份：全部权限
+    this.myPerms = staffMode ? this.myPerms : null;   
 
-    // ⚠️ 同一个浏览器里先登协助管理员、退出后再登站长时，
-    //    上面 showStaffPanel 隐藏过的分页会一直保持 hidden —— 站长看不到「管理员 / 操作日志」。
-    //    所以站长身份进来时先把导航全部恢复显示。
+    
+    
+    
     if (!staffMode) {
       document.querySelectorAll('#adminPages .page-tab').forEach(t => { t.hidden = false; });
       document.querySelectorAll('#adminPages .rail-block').forEach(b => { b.hidden = false; });
     }
 
-    // 「账户设置」是给协助管理员自助改资料用的：
-    // 站长只有「后台密码」、没有账号记录，所以在站长后台不显示这一项。
+    
+    
     var accTab = document.querySelector('#adminPages .page-tab[data-page="account"]');
     if (accTab) accTab.hidden = !staffMode;
 
@@ -154,45 +151,45 @@ const Admin = {
     document.getElementById('loginView').hidden = true;
     document.getElementById('panelView').hidden = false;
     document.getElementById('logoutBtn').hidden = false;
-    this.switchPage(this.page || 'dashboard', true);   // 先摆好页面分页状态（不重复请求）
+    this.switchPage(this.page || 'dashboard', true);   
     this.refreshAll();
-    if (!this.covers.builtin.length && this.can('resource')) this.loadGallery();  // 登录后才拉图库
-    this.startSyncPoll();                               // 开启多端同步轮询
+    if (!this.covers.builtin.length && this.can('resource')) this.loadGallery();  
+    this.startSyncPoll();                               
   },
 
-  /* ============ 协助管理员：按权限裁掉导航，并标明身份 ============ */
+  
   showStaffPanel(admin) {
     const perms = (admin && admin.perms) || {};
-    // 哪些分页需要哪项权限（没权限的直接不渲染）
+    
     const need = { resources: 'resource', categories: 'resource', netdisks: 'resource', reports: 'resource',
                    users: 'user', notice: 'notice', footer: 'footer',
                    admins: '__owner__', audit: '__owner__', backup: '__owner__' };
     document.querySelectorAll('#adminPages .page-tab').forEach(tab => {
       const key = need[tab.dataset.page];
-      if (key === '__owner__') { tab.hidden = true; return; }      // 管理员管理只有站长能看
+      if (key === '__owner__') { tab.hidden = true; return; }      
       tab.hidden = !!key && !perms[key];
     });
-    // 分组标题下如果一个子项都没有，标题也藏起来
+    
     document.querySelectorAll('#adminPages .rail-block').forEach(blk => {
       const vis = [...blk.querySelectorAll('.page-tab')].some(t => !t.hidden);
       blk.hidden = !vis;
     });
-    // 顶部标明"协助管理员"，避免误以为自己是站长
+    
     if (!document.querySelector('.staff-banner')) {
       document.body.insertAdjacentHTML('afterbegin',
         '<div class="staff-banner">协助管理员：' + UI.esc(admin.username) +
         '（只有被勾选的权限）</div>');
     }
-    this.showPanel(true);            // true = 协助管理员：显示「账户设置」
+    this.showPanel(true);            
     const first = [...document.querySelectorAll('#adminPages .page-tab')].find(t => !t.hidden);
     this.switchPage(first ? first.dataset.page : 'dashboard', true);
     if (first && first.dataset.page !== 'dashboard') this.switchPage(first.dataset.page);
   },
 
-  /* ============ 下拉框 / 侧边分类 ============ */
+  
   fillSelects() {
     const groups = (this.site && this.site.groups) || [];
-    // 资源表单：先给「所属分组」填好选项，再看当前选中分组刷分类
+    
     const gsel = document.getElementById('f-group');
     if (gsel) {
       gsel.innerHTML = groups.map(g =>
@@ -208,10 +205,7 @@ const Admin = {
     document.getElementById('filterSort').value = this.state.sort;
   },
 
-  /**
-   * 资源表单里「分类」下拉：只列选中分组下的分类，避免在几十个分类里翻。
-   * @param {string} groupId 选中的分组 id
-   */
+  
   fillFormCategories(groupId) {
     const cats = ((this.site && this.site.categories) || []).filter(c => c.groupId === groupId);
     const box = document.getElementById('f-category');
@@ -221,7 +215,7 @@ const Admin = {
       : '<option value="">这个分组下还没有分类</option>';
   },
 
-  /** 编辑资源时：按分类找到它所属的分组，再把两个下拉都摆好 */
+  
   syncFormGroup(categoryId) {
     const groups = (this.site && this.site.groups) || [];
     const cats = (this.site && this.site.categories) || [];
@@ -237,9 +231,9 @@ const Admin = {
     this.fillFormCategories(gid);
   },
 
-  /* ============ 网盘链接（一条资源可以挂多个网盘） ============ */
+  
 
-  /** 渲染链接行；传 null 就给一行空白的 */
+  
   renderLinkRows(links) {
     const list = (Array.isArray(links) && links.length)
       ? links
@@ -247,7 +241,7 @@ const Admin = {
     document.getElementById('linkRows').innerHTML = list.map(l => this.linkRowHtml(l)).join('');
   },
 
-  /** 单行链接的 HTML */
+  
   linkRowHtml(link = {}) {
     const nds = this.site.netdisks || [];
     const options = nds.map(n =>
@@ -265,7 +259,7 @@ const Admin = {
       </div>`;
   },
 
-  /** 把表单里的链接行收集成数组（没填链接的行会被忽略） */
+  
   collectLinks() {
     return [...document.querySelectorAll('#linkRows .link-edit')].map(row => ({
       netdisk: row.querySelector('.link-edit-disk').value.trim(),
@@ -275,7 +269,7 @@ const Admin = {
     })).filter(item => item.link);
   },
 
-  /** 左侧分类导航：点一下只看这个分类的资源 */
+  
   renderSide() {
     const cats = this.site.categories || [];
     const total = (this.site.stats && this.site.stats.total) || 0;
@@ -290,10 +284,7 @@ const Admin = {
     document.getElementById('sideCategories').innerHTML = html;
   },
 
-  /* ============ 多端同步：轮询变更指纹，数据被别处改了就刷新当前页 ============
-     站长端与协助管理员端其实是同一套后端、同一份数据文件，天生一致；
-     这里解决的是「一端改了，另一端几秒内能在页面上看到」——
-     前端每隔几秒问一次 /api/sync，指纹变了就自动刷新当前所在的分页。 */
+  
   startSyncPoll() {
     this.stopSyncPoll();
     this.syncFingerprint = null;
@@ -301,16 +292,16 @@ const Admin = {
       try {
         const fp = await API.getSync();
         if (!fp) return;
-        // 指纹是各数据文件的 {mtime,size}，任何一次写入都会变
+        
         if (this.syncFingerprint && JSON.stringify(this.syncFingerprint) !== JSON.stringify(fp)) {
-          // 正在弹窗编辑就不打断；否则刷新当前页（不打断用户手头的事）
+          
           if (!document.querySelector('.modal.open')) this.reloadCurrentPage();
         }
         this.syncFingerprint = fp;
       } catch (err) {
-        // ⚠️ 会话失效（401）必须停掉轮询：
-        //    否则每 10 秒一个 401，控制台红字一直刷，看起来像"站点一直在报错"。
-        //    停掉并回到登录界面，等用户重新登录。
+        
+        
+        
         if (err && err.status === 401) {
           this.stopSyncPoll();
           this.syncFingerprint = null;
@@ -318,7 +309,7 @@ const Admin = {
           this.showLogin();
           UI.toast('登录已过期，请重新登录');
         }
-        // 其它错误（网络抖动、500）继续轮询即可，不影响正常操作
+        
       }
     }, 10000);
   },
@@ -327,7 +318,7 @@ const Admin = {
     if (this._syncTimer) { clearInterval(this._syncTimer); this._syncTimer = null; }
   },
 
-  /** 重新加载当前所在分页的数据（用于同步刷新，不打断其它状态） */
+  
   reloadCurrentPage() {
     const p = this.page;
     if (p === 'dashboard') this.refreshAll();
@@ -336,7 +327,7 @@ const Admin = {
     else if (p === 'users') this.loadUsers();
     else if (p === 'admins') this.loadAdmins();
     else if (p === 'account') this.loadAccount();
-    // ⚠️ 多端同步刷新时不要把人踢回分组列表：停在哪个层级就刷哪个层级
+    
     else if (p === 'categories') this.refreshAll().then(() => this.renderCatView());
     else if (p === 'netdisks') { this.refreshAll(); this.renderNdList(); }
     else if (p === 'reports') this.loadReports();
@@ -345,19 +336,19 @@ const Admin = {
     else this.loadList();
   },
 
-  /* ============ 数据总览 + 全局刷新 ============ */
-  /** 当前身份有没有某项权限（站长恒有） */
+  
+  
   can(k) { return !this.myPerms || !!this.myPerms[k]; },
 
   async refreshAll() {
     try {
       const site = await API.getSite();
       this.site = site;
-      this.netdisks = site.netdisks || [];   // 网盘管理页要用
+      this.netdisks = site.netdisks || [];   
       UI.setSiteInfo(site);
       this.fillSelects();
       this.renderSide();
-      this.updateReportBadge();          // 失效反馈角标（没有权限会自动跳过）
+      this.updateReportBadge();          
 
       const s = site.stats || { total: 0, views: 0, byCategory: {}, byNetdisk: {} };
       const statIcons = {
@@ -379,20 +370,20 @@ const Admin = {
           <b>${value}</b>
         </div>`).join('');
 
-      // ⚠️ 登录后默认落在「数据看板」，而 showPanel 的 switchPage 是「跳过加载」的，
-      //    所以这里必须补一次看板渲染，否则默认页会一片空白（真实踩过的 bug）
+      
+      
       if (this.page === 'dashboard') this.renderDashboard();
-    } catch (err) { /* 静默失败，不打断操作 */ }
+    } catch (err) {  }
 
     this.loadList();
   },
 
-  /* ============ 资源列表 ============ */
+  
   async loadList() {
-    // 没有资源权限的协助管理员不请求这个接口（接口会 401，控制台一片红）
+    
     if (!this.can('resource')) return;
     const tbody = document.getElementById('tableBody');
-    this.selected.clear();                       // 重新加载时清空勾选
+    this.selected.clear();                       
     this.updateBatchBar();
     tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:38px" class="muted">正在加载…</td></tr>`;
 
@@ -415,7 +406,7 @@ const Admin = {
         return;
       }
 
-      this.list = data.list;     // 反馈页「下架资源」要用它的标题
+      this.list = data.list;     
       tbody.innerHTML = data.list.map(item => {
         const cat = UI.categoryInfo(item.category);
         const tags = (item.tags || []).slice(0, 3).map(t => '#' + UI.esc(t)).join(' ');
@@ -465,9 +456,9 @@ const Admin = {
     }
   },
 
-  /* ============ 勾选 + 批量删除 ============ */
+  
 
-  /** 刷新底部批量操作条的状态 */
+  
   updateBatchBar() {
     const n = this.selected.size;
     document.getElementById('batchBar').hidden = n === 0;
@@ -486,7 +477,7 @@ const Admin = {
     this.updateBatchBar();
   },
 
-  /** 批量删除：先弹自定义确认窗口，把要删的标题列清楚 */
+  
   async batchDelete() {
     const ids = [...this.selected];
     if (!ids.length) return;
@@ -513,14 +504,11 @@ const Admin = {
     }
   },
 
-  /* ============ 自定义确认窗口（不用浏览器自带的 confirm） ============ */
-  /**
-   * 用法： const ok = await this.ask({ title, text, list, okText, danger })
-   * 返回 true 表示用户点了确定
-   */
+  
+  
   ask(opt = {}) {
     return new Promise(resolve => {
-      // 万一上一个确认框还没关就又弹了一个，先把旧的当成"取消"
+      
       if (this._askResolve) {
         const prev = this._askResolve;
         this._askResolve = null;
@@ -533,7 +521,7 @@ const Admin = {
       document.getElementById('confirmText').innerHTML = UI.esc(opt.text || '');
       document.getElementById('confirmIcon').classList.toggle('is-info', !danger);
 
-      // 需要列出具体条目时（比如批量删除）
+      
       const listBox = document.getElementById('confirmList');
       const moreBox = document.getElementById('confirmMore');
       const list = opt.list || [];
@@ -569,7 +557,7 @@ const Admin = {
     if (fn) fn(value);
   },
 
-  /* ============ 图库（内置封面 / 已上传） ============ */
+  
   async loadGallery() {
     try {
       const [builtin, uploaded] = await Promise.all([API.getCovers(), API.getUploads()]);
@@ -597,7 +585,7 @@ const Admin = {
       </div>`).join('');
   },
 
-  /* ============ 封面：设置 / 清空 / 上传 ============ */
+  
   setCover(url) {
     document.getElementById('f-cover').value = url || '';
     const preview = document.getElementById('uploadPreview');
@@ -619,17 +607,14 @@ const Admin = {
     this.renderGallery();
   },
 
-  /**
-   * 上传前压图：最长边 1600px 的 WebP（GIF 跳过，避免把动图压成静图）
-   * 目的：手机拍的照片动辄 4~8MB、4000px，直接当封面会让列表页很慢。
-   */
+  
   async compressImage(file) {
     if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) return file;
     try {
       const bmp = await this.loadBitmap(file);
       const max = 1600;
       const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
-      // 本身就不大、也不大张：不折腾
+      
       if (scale === 1 && file.size <= 600 * 1024) return file;
 
       const w = Math.round(bmp.width * scale);
@@ -640,11 +625,11 @@ const Admin = {
       canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
 
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.82));
-      if (!blob || blob.size >= file.size) return file;   // 压完反而更大就别用
+      if (!blob || blob.size >= file.size) return file;   
       const name = file.name.replace(/\.[^.]+$/, '') + '.webp';
       return new File([blob], name, { type: 'image/webp' });
     } catch (err) {
-      return file;      // 浏览器不支持 / 解码失败：退回原图，别挡住上传
+      return file;      
     }
   },
 
@@ -658,7 +643,7 @@ const Admin = {
     });
   },
 
-  /* ============ 批量导入（粘贴多行） ============ */
+  
   openImport() {
     const box = document.getElementById('importResult');
     box.hidden = true;
@@ -708,7 +693,7 @@ const Admin = {
     if (!/^image\/(png|jpeg|jpg|gif|webp)$/i.test(file.type)) {
       return UI.toast('只支持 JPG / PNG / GIF / WEBP 格式的图片');
     }
-    // 先给一个宽松上限（防止把几千万像素的图塞进 canvas 把页面拖死），压完再按 5MB 卡
+    
     if (file.size > 20 * 1024 * 1024) {
       return UI.toast('图片超过 20MB，请先压缩再上传');
     }
@@ -743,24 +728,24 @@ const Admin = {
     }
   },
 
-  /* ============ 事件绑定 ============ */
+  
   bindEvents() {
-    // 主题：单按钮来回切，逻辑统一在 ui.js（前台后台同一套）
+    
     const themeBtn = document.getElementById('themeBtn');
     if (themeBtn) {
       UI.syncThemeButton();
       themeBtn.addEventListener('click', () => UI.toggleTheme());
     }
 
-    // ⚠️ 并发冲突事件：当后端返回 409（别人先改了同一份数据）时，api.js 会广播这个事件。
-    //    这里静默刷新当前分页 —— 配合 ui.js 对冲突提示文案的「完全不渲染」，
-    //    用户既看不到红色冲突条，又能自动拿到最新数据（即「已帮你载入最新内容」的承诺）。
+    
+    
+    
     window.addEventListener('admin:conflict', () => {
-      // 没登录（this.page 还没设）时不动作；登录后才会真正刷新当前页
+      
       if (this.page) this.reloadCurrentPage();
     });
 
-    // 密码框的「小眼睛」+ 随机生成 / 复制（帮用户重置密码时用）
+    
     document.addEventListener('click', e => {
       const eye = e.target.closest('[data-eye]');
       if (eye) {
@@ -773,7 +758,7 @@ const Admin = {
         return;
       }
 
-      // 随机生成一个密码，并直接明文显示（保存后把密码告诉用户即可）
+      
       const gen = e.target.closest('[data-pw-gen]');
       if (gen) {
         const input = document.getElementById(gen.dataset.pwGen);
@@ -787,7 +772,7 @@ const Admin = {
         return;
       }
 
-      // 复制刚填的密码
+      
       const cp = e.target.closest('[data-pw-copy]');
       if (cp) {
         const input = document.getElementById(cp.dataset.pwCopy);
@@ -795,8 +780,8 @@ const Admin = {
       }
     });
 
-    // ⚠️ 两个入口严格隔离：
-    //    站长地址 / 协助管理员地址各自只显示配套的那套登录，互不通用
+    
+    
     const entry = window.__ADMIN_ENTRY__ || 'owner';
     (function applyEntry() {
       const tabs = document.querySelectorAll('#loginTabs .auth-tab');
@@ -806,14 +791,14 @@ const Admin = {
       const ownerForm = document.getElementById('loginForm');
 
       if (entry === 'staff') {
-        tabs.forEach(t => { t.hidden = true; });          // 入口只有一个，标签也不用显示了
+        tabs.forEach(t => { t.hidden = true; });          
         ownerForm.hidden = true;
         staffForm.hidden = false;
         document.getElementById('loginTitle').textContent = '协助管理';
         document.getElementById('loginDesc').innerHTML =
           '这是协助管理员入口<br />请用站长分配给你的账号登录';
       } else {
-        if (staffTab) staffTab.hidden = true;             // 站长入口不提供管理员登录
+        if (staffTab) staffTab.hidden = true;             
         if (ownerTab) ownerTab.classList.add('active');
         ownerForm.hidden = false;
         staffForm.hidden = true;
@@ -823,7 +808,7 @@ const Admin = {
     var accountFormEl = document.getElementById('accountForm');
     if (accountFormEl) accountFormEl.addEventListener('submit', function (e) { e.preventDefault(); Admin.saveAccount(); });
 
-    // 登录身份切换：站长（后台密码）/ 管理员（用户名或邮箱 + 密码）
+    
     document.querySelectorAll('#loginTabs .auth-tab').forEach(tab => {
       tab.addEventListener('click', () => {
         const staff = tab.dataset.login === 'staff';
@@ -841,7 +826,7 @@ const Admin = {
       });
     });
 
-    // 协助管理员登录：账号密码都要填，并且做格式校验
+    
     document.getElementById('staffForm').addEventListener('submit', async e => {
       e.preventDefault();
       const account = document.getElementById('staffAccount').value.trim();
@@ -861,7 +846,7 @@ const Admin = {
       }
     });
 
-    // 登录
+    
     document.getElementById('loginForm').addEventListener('submit', async e => {
       e.preventDefault();
       const pwd = document.getElementById('passwordInput').value.trim();
@@ -883,14 +868,14 @@ const Admin = {
     });
 
     document.getElementById('logoutBtn').addEventListener('click', () => {
-      // 协助管理员：服务端那条长期令牌也要一起注销（否则刷新页面又"自动登录"回来）
+      
       if (API.staffToken) API.staffLogout();
       API.logout();
       UI.toast('已退出登录');
       this.showLogin();
     });
 
-    // 左侧分类筛选
+    
     document.getElementById('sideCategories').addEventListener('click', e => {
       const btn = e.target.closest('.side-item');
       if (!btn) return;
@@ -900,13 +885,13 @@ const Admin = {
       this.loadList();
     });
 
-    // 左侧页面分页：公告 / 资源管理 / 用户
+    
     document.getElementById('adminPages').addEventListener('click', e => {
       const btn = e.target.closest('.page-tab');
       if (btn) this.switchPage(btn.dataset.page);
     });
 
-    /* ---------- 公告页 ---------- */
+    
     document.getElementById('addNoticeBtn').addEventListener('click', () => this.openNoticeForm(null));
     document.getElementById('reloadNoticeBtn').addEventListener('click', () => { this.loadNotices(); UI.toast('已刷新'); });
     document.getElementById('noticeForm').addEventListener('submit', e => {
@@ -942,18 +927,18 @@ const Admin = {
       }
     });
 
-    /* ---------- 用户页 ---------- */
+    
     document.getElementById('reloadUsersBtn').addEventListener('click', () => { this.loadUsers(); UI.toast('已刷新'); });
-    // 添加用户 / 修改后台密码
+    
     document.getElementById('addUserBtn').addEventListener('click', () => this.openAddUser());
     document.getElementById('changeAdminPwBtn').addEventListener('click', () => this.openAdminPw());
     document.getElementById('addUserForm').addEventListener('submit', e => { e.preventDefault(); this.saveAddUser(); });
     document.getElementById('adminPwForm').addEventListener('submit', e => { e.preventDefault(); this.saveAdminPw(); });
     document.getElementById('addAdminForm').addEventListener('submit', e => { e.preventDefault(); this.addAdmin(); });
     document.getElementById('adminResetPwForm').addEventListener('submit', e => { e.preventDefault(); this.saveAdminResetPw(); });
-    // 「生成并直接生效」：生成强密码 → 立即保存 → 明文展示 + 自动复制（一步拿到可用的新密码）
+    
     document.getElementById('arpGenSaveBtn').addEventListener('click', () => this.saveAdminResetPw(true));
-    // 权限开关：一改就存
+    
     document.getElementById('adminList').addEventListener('change', async e => {
       const sw = e.target.closest('.switch');
       if (!sw) return;
@@ -966,18 +951,18 @@ const Admin = {
       } catch (err) {
         UI.toast(err.message);
         sw.checked = !sw.checked;
-        this.loadAdmins();                       // 拉回最新版本（含并发冲突提示）
+        this.loadAdmins();                       
       }
     });
     document.getElementById('adminList').addEventListener('click', async e => {
       const item = e.target.closest('.adm-item');
       if (!item) return;
-      // 查看这个管理员的登录密码（明文）
+      
       if (e.target.closest('[data-reveal-pw]')) {
         const a = (this.admins || []).find(x => x.id === item.dataset.id);
         return this.revealAdminPw(a);
       }
-      // 重置某个管理员的登录密码
+      
       if (e.target.closest('[data-reset-pw]')) {
         const a = (this.admins || []).find(x => x.id === item.dataset.id);
         return this.openAdminResetPw(a);
@@ -1032,7 +1017,7 @@ const Admin = {
       }
     });
 
-    // 搜索（停顿 400ms 自动搜）
+    
     document.getElementById('adminSearch').addEventListener('input', e => {
       clearTimeout(this._timer);
       this._timer = setTimeout(() => {
@@ -1062,16 +1047,16 @@ const Admin = {
     });
     document.getElementById('exportBtn').addEventListener('click', () => this.exportData());
 
-    // 表格：编辑 / 删除
+    
     document.getElementById('tableBody').addEventListener('click', async e => {
       const row = e.target.closest('tr');
       if (!row) return;
       const id = row.dataset.id;
 
       if (e.target.closest('[data-edit]')) {
-        // ⚠️ 这里以前没有 try/catch：资源被别处删掉、后台刚重启、网络抖动时，
-        //    点「编辑」完全没反应（连提示都没有，控制台只有未捕获的 Promise 异常），
-        //    用户只会觉得"这个按钮坏了"。
+        
+        
+        
         try {
           const item = await API.getResource(id);
           if (!item) return UI.toast('这条资源已经不在了，刷新一下看看');
@@ -1097,7 +1082,7 @@ const Admin = {
       }
     });
 
-    // 勾选：全选 / 单条
+    
     document.getElementById('checkAll').addEventListener('change', e => {
       const on = e.target.checked;
       document.querySelectorAll('#tableBody [data-check]').forEach(box => {
@@ -1119,7 +1104,7 @@ const Admin = {
     document.getElementById('batchClear').addEventListener('click', () => this.clearSelection());
     document.getElementById('batchDeleteBtn').addEventListener('click', () => this.batchDelete());
 
-    // 分页
+    
     document.getElementById('adminPagination').addEventListener('click', e => {
       const btn = e.target.closest('.page-btn');
       if (!btn || btn.disabled) return;
@@ -1128,7 +1113,7 @@ const Admin = {
       UI.scrollTop();
     });
 
-    /* ---------- 操作日志：筛选 + 分页 ---------- */
+    
     const auditKeyword = document.getElementById('auditKeyword');
     if (auditKeyword) auditKeyword.addEventListener('input', e => {
       clearTimeout(this._auditTimer);
@@ -1156,14 +1141,14 @@ const Admin = {
       UI.scrollTop();
     });
 
-    /* ---------- 失效反馈 ---------- */
+    
     document.getElementById('reportStatus').addEventListener('change', () => this.loadReports());
     document.getElementById('reloadReportsBtn').addEventListener('click', () => this.loadReports());
     document.getElementById('reportList').addEventListener('click', e => {
       const li = e.target.closest('.report-item');
       if (!li) return;
       const id = li.dataset.id;
-      // 「编辑资源」= 直接打开这条资源的编辑表单，不用再切到资源列表里翻
+      
       if (e.target.closest('[data-edit-res]')) return this.editReportedResource(li.dataset.resource);
       if (e.target.closest('[data-done]')) return this.resolveReport(id, 'resolved');
       if (e.target.closest('[data-ignore]')) return this.resolveReport(id, 'ignored');
@@ -1171,11 +1156,11 @@ const Admin = {
       if (e.target.closest('[data-remove]')) return this.removeReportedResource(li);
     });
 
-    /* ---------- 备份与恢复（仅站长入口可见） ---------- */
+    
     document.getElementById('backupDownloadBtn').addEventListener('click', () => this.downloadBackup());
     document.getElementById('backupPickBtn').addEventListener('click', () => {
       const input = document.getElementById('backupFile');
-      input.value = '';                       // 允许连续选同一个文件
+      input.value = '';                       
       input.click();
     });
     document.getElementById('backupFile').addEventListener('change', e => {
@@ -1183,14 +1168,14 @@ const Admin = {
     });
 
     this.bindNdForm();
-    this.bindTrendChart();          // 趋势图的 hover / 键盘 / resize 交互（只绑一次）
+    this.bindTrendChart();          
     this.bindNdList();
 
-    /* ---------- 分类管理 ---------- */
-    // 「管理分类」是一个独立分页（和公告一样），这两个入口都切到那一页
+    
+    
     document.getElementById('manageCatBtn').addEventListener('click', () => this.goCategories());
     document.getElementById('formManageCat').addEventListener('click', () => this.goCategories());
-    // 页脚设置
+    
     document.getElementById('saveSiteInfoBtn').addEventListener('click', () => this.saveSiteInfo());
     document.getElementById('siteIconPick').addEventListener('click', () => {
       document.getElementById('siteIconFile').click();
@@ -1214,7 +1199,7 @@ const Admin = {
     });
     this.bindCatOrder();
 
-    // 数据看板：指标卡 / 「查看全部」等跳转（点击 + 回车都能用）
+    
     const dashPage = document.getElementById('pageDashboard');
     dashPage.addEventListener('click', e => {
       const b = e.target.closest('[data-goto]');
@@ -1227,7 +1212,7 @@ const Admin = {
         this.switchPage(to);
       }
     });
-    // KPI 卡是 div[role=link]，键盘回车/空格也要能进
+    
     dashPage.addEventListener('keydown', e => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       const card = e.target.closest('[data-goto]');
@@ -1235,7 +1220,7 @@ const Admin = {
       e.preventDefault();
       card.click();
     });
-    // 趋势图区间：下拉选择（7 / 14 / 30 / 60 天）
+    
     const rangeSel = document.getElementById('dashRangeSel');
     if (rangeSel) {
       rangeSel.value = String(this.dashDays || 14);
@@ -1246,7 +1231,7 @@ const Admin = {
         this.renderDashboard();
       });
     }
-    /* ---------- 分组管理：左栏选分组，右栏管分类，增删改统一走弹窗 ---------- */
+    
     document.getElementById('groupList').addEventListener('click', e => {
       const btn = e.target.closest('[data-gid]');
       if (!btn) return;
@@ -1304,12 +1289,12 @@ const Admin = {
       }
     });
 
-    // 资源表单：先选分组，分类下拉只列该组（选择分组时联动）
+    
     document.getElementById('f-group').addEventListener('change', e => {
       this.fillFormCategories(e.target.value);
     });
 
-    // 弹窗关闭（点遮罩 / 关闭按钮 / Esc）
+    
     ['formModal', 'noticeModal', 'userModal', 'addUserModal', 'adminPwModal', 'adminResetPwModal', 'adminViewPwModal', 'importModal', 'catModal', 'netdiskModal'].forEach(id => {
       document.getElementById(id).addEventListener('click', e => {
         if (e.target.closest('[data-close]')) {
@@ -1320,7 +1305,7 @@ const Admin = {
       });
     });
 
-    // 确认窗口：确定 / 取消
+    
     document.getElementById('confirmModal').addEventListener('click', e => {
       if (e.target.closest('#confirmOk')) {
         this.closeModal('confirmModal');
@@ -1335,7 +1320,7 @@ const Admin = {
 
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
-      // 确认窗口优先关掉（相当于"取消"）
+      
       if (document.getElementById('confirmModal').classList.contains('open')) {
         this.closeModal('confirmModal');
         this.resolveAsk(false);
@@ -1348,19 +1333,19 @@ const Admin = {
       this.closeModal('userModal');
       this.closeModal('addUserModal');
       this.closeModal('adminPwModal');
-      // ⚠️ 这两个弹窗以前漏登记在 Esc 名单里：按 Esc 关不掉，只能点关闭按钮
+      
       this.closeModal('adminResetPwModal');
       this.closeModal('adminViewPwModal');
       this.closeModal('importModal');
     });
 
-    /* ---------- 封面图上传 ---------- */
+    
     const uploadBox = document.getElementById('uploadBox');
     const fileInput = document.getElementById('coverFile');
     document.getElementById('uploadPreview').addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', () => {
       if (fileInput.files[0]) this.uploadFile(fileInput.files[0]);
-      fileInput.value = '';   // 清空，方便连续上传同一张图
+      fileInput.value = '';   
     });
 
     ['dragenter', 'dragover'].forEach(ev => uploadBox.addEventListener(ev, e => {
@@ -1377,7 +1362,7 @@ const Admin = {
       if (file) this.uploadFile(file);
     });
 
-    // 支持直接 Ctrl+V 粘贴截图（在表单弹窗打开时）
+    
     document.addEventListener('paste', e => {
       if (!document.getElementById('formModal').classList.contains('open')) return;
       const items = (e.clipboardData && e.clipboardData.files) || [];
@@ -1389,7 +1374,7 @@ const Admin = {
       this.setCover('');
     });
 
-    // 图库切换 + 选图
+    
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         this.galleryTab = btn.dataset.tab;
@@ -1402,7 +1387,7 @@ const Admin = {
       if (item) this.setCover(item.dataset.url);
     });
 
-    /* ---------- 网盘链接行 ---------- */
+    
     document.getElementById('addLinkBtn').addEventListener('click', () => {
       document.getElementById('linkRows').insertAdjacentHTML('beforeend', this.linkRowHtml({}));
       const rows = document.querySelectorAll('#linkRows .link-edit');
@@ -1415,7 +1400,7 @@ const Admin = {
       if (!btn) return;
       const rows = [...document.querySelectorAll('#linkRows .link-edit')];
       if (rows.length <= 1) {
-        // 只剩一行时不删，只清空
+        
         rows[0].querySelectorAll('input').forEach(input => { input.value = ''; });
         UI.toast('至少要保留一行');
         return;
@@ -1423,7 +1408,7 @@ const Admin = {
       btn.closest('.link-edit').remove();
     });
 
-    /* ---------- 表单提交 ---------- */
+    
     document.getElementById('resourceForm').addEventListener('submit', e => {
       e.preventDefault();
       this.save(false);
@@ -1434,24 +1419,24 @@ const Admin = {
   openModal(id) {
     const el = document.getElementById(id);
     if (!el) return;
-    // 记住是谁打开的：关闭后把焦点还回去，键盘用户不用从头 Tab 一遍
+    
     this._modalReturnFocus = document.activeElement;
     el.classList.add('open');
-    // 可访问名取弹窗自己的标题（读屏会念「新增资源，对话框」）
+    
     if (!el.getAttribute('aria-label')) {
       const title = el.querySelector('h2, .modal-title, .pane-title');
       const text = title ? title.textContent.trim() : '';
       if (text) el.setAttribute('aria-label', text);
     }
-    // 用统一的滚动锁（量滚动条宽度做补偿），别直接改 body.style.overflow
+    
     UI.lockScroll();
-    setTimeout(() => { try { el.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 40);
+    setTimeout(() => { try { el.focus({ preventScroll: true }); } catch (e) {  } }, 40);
   },
 
   closeModal(id) {
     const el = document.getElementById(id);
     if (el) el.classList.remove('open');
-    // 还有别的弹窗开着（比如分类管理里又弹了确认框）就别放开滚动
+    
     const stillOpen = ['formModal', 'noticeModal', 'userModal', 'addUserModal', 'adminPwModal', 'adminResetPwModal', 'adminViewPwModal', 'confirmModal', 'importModal', 'catModal', 'netdiskModal']
       .some(x => {
         const n = document.getElementById(x);
@@ -1459,14 +1444,14 @@ const Admin = {
       });
     if (!stillOpen) {
       UI.unlockScroll();
-      // 焦点归还给打开它的那个按钮
+      
       const back = this._modalReturnFocus;
       this._modalReturnFocus = null;
       if (back && back.focus && document.contains(back)) back.focus();
     }
   },
 
-  /* ============ 页面切换：公告 / 资源管理 / 用户 ============ */
+  
   switchPage(page, skipLoad = false) {
     const pages = ['dashboard', 'notice', 'resources', 'users', 'admins', 'account', 'categories', 'netdisks', 'reports', 'footer', 'audit', 'backup'];
     const target = pages.includes(page) ? page : 'resources';
@@ -1478,7 +1463,7 @@ const Admin = {
     pages.forEach(p => {
       document.getElementById('page' + p.charAt(0).toUpperCase() + p.slice(1)).hidden = p !== target;
     });
-    // 分类导航只在「资源管理」页显示；公告 / 用户页的工作区收成单列
+    
     const isResources = target === 'resources';
     document.getElementById('catSideBox').hidden = !isResources;
     document.getElementById('adminWork').classList.toggle('is-wide', !isResources);
@@ -1498,12 +1483,12 @@ const Admin = {
     else this.loadList();
   },
 
-  /* ============ 公告 ============ */
+  
   async loadNotices() {
     const box = document.getElementById('noticeList');
     box.innerHTML = '<li class="notice-empty muted">正在加载…</li>';
     try {
-      this.notices = await API.getNotices(true);   // 管理员：拿全部（含已停用的）
+      this.notices = await API.getNotices(true);   
       this.renderNotices();
     } catch (err) {
       box.innerHTML = `<li class="notice-empty muted">${UI.esc(err.message)}</li>`;
@@ -1520,7 +1505,7 @@ const Admin = {
       return;
     }
     box.innerHTML = list.map(n => {
-      // 定时 / 循环弹出的状态标记，一眼能看出这条公告什么时候生效、多久弹一次
+      
       const pending = n.publishAt && new Date(n.publishAt).getTime() > Date.now();
       const repeat = Number(n.repeatDays) || 0;
       const flags = [];
@@ -1550,7 +1535,7 @@ const Admin = {
     }).join('');
   },
 
-  /** ISO 时间 → datetime-local 需要的本地格式（YYYY-MM-DDTHH:mm） */
+  
   toLocalInput(iso) {
     if (!iso) return '';
     const d = new Date(iso);
@@ -1583,11 +1568,11 @@ const Admin = {
       content: document.getElementById('n-content').value.trim(),
       active: document.getElementById('n-active').checked,
       pinned: document.getElementById('n-pinned').checked,
-      // datetime-local 是本地时间，转成 ISO 存；留空 = 立即生效
+      
       publishAt: publishRaw ? new Date(publishRaw).toISOString() : '',
       repeatDays: Math.max(0, Math.min(365, Math.floor(Number(repeatRaw) || 0)))
     };
-    // 标题选填；正文必须非空（前后端双重校验）
+    
     if (!payload.content) return UI.toast('公告内容不能为空');
     if (publishRaw && Number.isNaN(new Date(publishRaw).getTime())) {
       return UI.toast('发布时间格式不对');
@@ -1608,7 +1593,7 @@ const Admin = {
     }
   },
 
-  /* ============ 用户 ============ */
+  
   async loadUsers() {
     const tbody = document.getElementById('userTableBody');
     tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:38px" class="muted">正在加载…</td></tr>';
@@ -1624,7 +1609,7 @@ const Admin = {
     const raw = (this.userKeyword || '').trim();
     const kw = raw.toLowerCase();
     const all = this.users || [];
-    // 纯数字关键词优先当「用户 ID」查：输入 1000 就能找到 1000001
+    
     const isNumeric = /^\d+$/.test(raw);
     const list = all.filter(u => {
       if (!kw) return true;
@@ -1640,7 +1625,7 @@ const Admin = {
     });
 
     const tbody = document.getElementById('userTableBody');
-    // 搜过之后同时给出「命中数 / 总数」，免得以为用户被删了
+    
     document.getElementById('userCount').textContent = kw
       ? `找到 ${list.length} 个（共 ${all.length}）`
       : `共 ${all.length} 个用户`;
@@ -1684,7 +1669,7 @@ const Admin = {
       </tr>`).join('');
   },
 
-  /** 打开「编辑用户」弹窗（可改资料，也可以帮用户重置密码） */
+  
   openUserForm(id) {
     const u = (this.users || []).find(x => x.id === id);
     if (!u) return;
@@ -1693,7 +1678,7 @@ const Admin = {
     document.getElementById('u-regno').value = u.uid || '—';
     document.getElementById('u-username').value = u.username || '';
     document.getElementById('u-email').value = u.email || '';
-    document.getElementById('u-password').value = '';      // 每次都留空：不填就不动密码
+    document.getElementById('u-password').value = '';      
     document.getElementById('u-active').checked = u.active !== false;
     this.openModal('userModal');
     setTimeout(() => document.getElementById('u-username').focus(), 80);
@@ -1709,7 +1694,7 @@ const Admin = {
     const pwd = document.getElementById('u-password').value.trim();
     if (pwd) payload.password = pwd;
     if (!payload.username) return UI.toast('用户名不能为空');
-    // 带上被编辑账号的版本号，触发并发冲突检测（别人先改过会提示并拉回最新）
+    
     const tr = document.querySelector('#userTableBody tr[data-id="' + CSS.escape(id) + '"]');
     if (tr) payload.rev = Number(tr.dataset.rev) || 0;
 
@@ -1728,12 +1713,8 @@ const Admin = {
     }
   },
 
-  /* ============ 网盘管理 ============ */
-  /**
-   * 渲染网盘列表
-   * 每行：色点 · 名字（可直接改）· 链接数徽标 · 颜色 · 保存 · 上移/下移/删除
-   * ⚠️ 列表顺序就是前台下拉的顺序（由 order 决定，上移/下移即交换相邻 order）
-   */
+  
+  
   renderNdList() {
     const box = document.getElementById('ndList');
     if (!box) return;
@@ -1760,7 +1741,7 @@ const Admin = {
       </li>`).join('');
   },
 
-  /** 网盘管理的事件（都在 #ndList 上委托） */
+  
   bindNdList() {
     const box = document.getElementById('ndList');
     if (!box) return;
@@ -1791,7 +1772,7 @@ const Admin = {
         return;
       }
       if (e.target.closest('[data-del]')) {
-        // 用项目统一的自定义确认窗（不用浏览器原生 confirm）
+        
         const item = (this.netdisks || []).find(n => n.name === name) || {};
         const used = Number(item.count) || 0;
         const ok = await this.ask({
@@ -1814,7 +1795,7 @@ const Admin = {
     });
   },
 
-  /* ---------- 添加网盘（弹窗，交互对齐「分组 / 分类」弹窗） ---------- */
+  
   bindNdForm() {
     const btn = document.getElementById('addNetdiskBtn');
     if (btn) btn.addEventListener('click', () => this.openNetdiskModal());
@@ -1829,9 +1810,9 @@ const Admin = {
         if (cnt) cnt.textContent = name.value.trim().length + '/10';
         name.removeAttribute('aria-invalid');
         const err = document.getElementById('ndNameErr');
-        if (err) err.hidden = true;       // 开始改就清掉上一次的报错
+        if (err) err.hidden = true;       
       });
-      // 弹窗内回车 = 提交（和分组弹窗一致）
+      
       name.addEventListener('keydown', e => {
         if (e.key === 'Enter') { e.preventDefault(); this.saveNetdisk(); }
       });
@@ -1853,7 +1834,7 @@ const Admin = {
     document.getElementById('ndColor').value = '#2b6cff';
     const err = document.getElementById('ndNameErr');
     if (err) { err.hidden = true; err.textContent = ''; }
-    this.openModal('netdiskModal');       // 统一：滚动锁 + 焦点进容器 + 记住来源
+    this.openModal('netdiskModal');       
     setTimeout(() => document.getElementById('ndName').focus(), 60);
   },
 
@@ -1867,7 +1848,7 @@ const Admin = {
     const okBtn = document.getElementById('ndModalOk');
     const name = (input.value || '').trim();
 
-    // 必填 / 长度 / 重名：先在前端给即时反馈（后端同样会校验一遍）
+    
     const fail = msg => {
       if (err) { err.hidden = false; err.textContent = msg; }
       input.setAttribute('aria-invalid', 'true');
@@ -1893,8 +1874,8 @@ const Admin = {
     }
   },
 
-  /* ============ 分类管理 ============ */
-  /* 改「排序序号」：数字越小越靠前（前台胶囊、分类页都跟着这个顺序） */
+  
+  
   bindCatOrder() {
     const box = document.getElementById('catList');
     if (!box) return;
@@ -1915,7 +1896,7 @@ const Admin = {
     });
   },
 
-  /* ============ 页脚设置 ============ */
+  
   async loadFooter() {
     try {
       const f = (await API.getSettings()) || {};
@@ -1924,7 +1905,7 @@ const Admin = {
       this._siteIcon = f.siteIcon || '';
       this.renderSiteIcon();
       document.getElementById('footerContent').value = f.footerContent || '';
-      // 访问密码：只回填开关与「是否已设置」，密码框始终留空（不显示已有口令）
+      
       const gateOn = document.getElementById('gateEnabled');
       const gatePwd = document.getElementById('gatePwd');
       const gateState = document.getElementById('gateState');
@@ -1938,10 +1919,10 @@ const Admin = {
       if (gateHint) {
         gateHint.textContent = f.hasGatePassword ? '已设置（留空则不修改）' : '至少 4 位';
       }
-    } catch (err) { /* 读不到就先空着 */ }
+    } catch (err) {  }
   },
 
-  /** 保存访问密码：口令留空 = 不改，只切开关 */
+  
   async saveGate() {
     const btn = document.getElementById('saveGateBtn');
     const pwdInput = document.getElementById('gatePwd');
@@ -1974,7 +1955,7 @@ const Admin = {
     }
   },
 
-  /** 站点图标预览：没有自定义就显示默认 favicon */
+  
   renderSiteIcon(pending) {
     const img = document.getElementById('siteIconPreview');
     const state = document.getElementById('siteIconState');
@@ -2026,7 +2007,7 @@ const Admin = {
     }
   },
 
-  /* ============ 账户信息设置（本人自助维护） ============ */
+  
   async loadAccount() {
     try {
       const me = await API.staffMe();
@@ -2040,7 +2021,7 @@ const Admin = {
     } catch (err) { UI.toast(err.message); }
   },
 
-  /** 字段级错误提示（msg 为空 = 清除） */
+  
   fieldErr(id, msg) {
     var e = document.getElementById(id);
     if (e) { e.textContent = msg || ''; e.hidden = !msg; }
@@ -2054,7 +2035,7 @@ const Admin = {
     var newP = document.getElementById('acc-new').value;
     var newP2 = document.getElementById('acc-new2').value;
 
-    // 前端实时校验
+    
     var ok = true;
     if (name.length < 2) { ok = false; this.fieldErr('err-name', '用户名至少 2 个字'); }
     else { this.fieldErr('err-name', ''); }
@@ -2083,7 +2064,7 @@ const Admin = {
     } finally { btn.disabled = false; }
   },
 
-  /* ============ 管理员（招募的协助人员） ============ */
+  
 
   async loadAdmins() {
     try {
@@ -2125,7 +2106,7 @@ const Admin = {
       </div>`).join('');
   },
 
-  /* ---------- 查看某个管理员的登录密码（⚠️ 仅站长；后端每次查看都会记操作日志） ---------- */
+  
   async revealAdminPw(a) {
     if (!a) return;
     try {
@@ -2134,13 +2115,13 @@ const Admin = {
       document.getElementById('avp-pw').value = (d && d.password) || '';
       this.openModal('adminViewPwModal');
     } catch (err) {
-      // 例如早期用哈希保存的账号：后端会回"无法还原，请先重置一次"
+      
       UI.toast(err.message);
     }
   },
 
-  /* ---------- 给招募管理员重置登录密码（站长专用） ---------- */
-  /** 弹窗两种视图切换：false=填密码，true=看结果（新密码明文） */
+  
+  
   _resetPwView(done) {
     const set = (id, hidden) => { const el = document.getElementById(id); if (el) el.hidden = hidden; };
     set('arp-form-area', done);
@@ -2157,25 +2138,22 @@ const Admin = {
     ['arp-new', 'arp-confirm'].forEach(id => {
       const el = document.getElementById(id);
       el.value = '';
-      el.type = 'password';                              // 关掉"明文"状态，下次打开是掩码
+      el.type = 'password';                              
     });
     document.querySelectorAll('#adminResetPwModal .pw-eye').forEach(b => b.classList.remove('is-on'));
-    this._resetPwView(false);                            // 打开时总是从"填密码"那一步开始
+    this._resetPwView(false);                            
     this.openModal('adminResetPwModal');
     setTimeout(() => document.getElementById('arp-new').focus(), 80);
   },
 
-  /**
-   * auto=true：不用手填 —— 直接生成一个强密码并立即生效（站长当场就能拿到明文）。
-   * 想"看一眼密码是什么"，走这条路最省事：一步拿到可用的新密码。
-   */
+  
   async saveAdminResetPw(auto) {
     const a = this._resetPwAdmin;
     if (!a) return;
     const newEl = document.getElementById('arp-new');
     const cfEl = document.getElementById('arp-confirm');
     if (auto) {
-      const pw = this.randomPassword(12);                // 自动生成的不用手输，两遍都填上
+      const pw = this.randomPassword(12);                
       newEl.value = pw;
       cfEl.value = pw;
     }
@@ -2188,14 +2166,14 @@ const Admin = {
     const btn = document.getElementById(auto ? 'arpGenSaveBtn' : 'saveAdminResetPwBtn');
     btn.disabled = true;
     try {
-      // 带上 rev：期间若别处改过这个管理员，后端会拦下来，前端静默拉回最新
+      
       await API.updateAdmin(a.id, { password: np, rev: Number(a.rev) || 0 });
-      // ⚠️ 这是站长唯一能"拿到"该密码的时刻：把明文亮出来 + 自动复制
-      //    （服务端只存哈希，关掉窗口就再也查不到了）
+      
+      
       document.getElementById('arp-done-name').textContent = a.username;
       document.getElementById('arp-done-pw').value = np;
       this._resetPwView(true);
-      const copied = await UI.copy(np, true);            // 静默复制，提示文案自己给
+      const copied = await UI.copy(np, true);            
       UI.toast(copied ? '新密码已复制，直接发给对方就行' : '已重置，请手动复制下面的新密码');
       this.loadAdmins();
     } catch (err) {
@@ -2219,7 +2197,7 @@ const Admin = {
     } catch (err) { UI.toast(err.message); }
   },
 
-  /* ============ 操作日志（仅站长可见） ============ */
+  
   async loadAudit() {
     if (!this.auditState) this.auditState = { page: 1, actor: 'all', action: 'all', keyword: '' };
     const tbody = document.getElementById('auditBody');
@@ -2259,11 +2237,11 @@ const Admin = {
     }
   },
 
-  /** 把「变更前 → 变更后」渲染成好读的形式（敏感字段后端已脱敏） */
+  
   auditChange(before, after) {
     const PERM_LABEL = { resource: '管理资源', user: '管理用户', notice: '管理公告', footer: '站点设置' };
     const esc = s => UI.esc(String(s));
-    // 权限：显示「改后状态」，和改前不同的项标「改」，最直观
+    
     const permBits = (obj, other) => {
       if (!obj || typeof obj !== 'object' || !('perms' in obj)) return null;
       const p = obj.perms || {};
@@ -2280,7 +2258,7 @@ const Admin = {
       if (typeof v === 'object') return esc(JSON.stringify(v).slice(0, 60));
       return esc(v);
     };
-    // 其它普通字段（排除 perms / username，那些已经单独处理或在其它列展示）
+    
     const fmtPlain = obj => {
       if (!obj || typeof obj !== 'object') return '—';
       const keys = Object.keys(obj).filter(k => k !== 'perms' && k !== 'username' && obj[k] !== undefined && obj[k] !== '');
@@ -2289,7 +2267,7 @@ const Admin = {
     };
 
     const havePerms = (before && before.perms) || (after && after.perms);
-    const aPerm = havePerms ? permBits(after, before) : null;   // 改后状态 + 「改」标记
+    const aPerm = havePerms ? permBits(after, before) : null;   
     const bPlain = fmtPlain(before), aPlain = fmtPlain(after);
 
     if (havePerms) {
@@ -2303,7 +2281,7 @@ const Admin = {
     return '<span class="audit-before">' + bPlain + '</span> → <span class="audit-after">' + aPlain + '</span>';
   },
 
-  /** 第一次加载时把操作人 / 操作类型填进下拉框（只填一次，避免覆盖用户当前选择） */
+  
   fillAuditFilters(actors, actions) {
     const aSel = document.getElementById('auditActor');
     const actSel = document.getElementById('auditAction');
@@ -2315,7 +2293,7 @@ const Admin = {
     }
   },
 
-  /* ============ 添加用户 / 修改后台密码 ============ */
+  
   openAddUser() {
     ['a-username', 'a-email', 'a-password'].forEach(id => { document.getElementById(id).value = ''; });
     this.openModal('addUserModal');
@@ -2361,8 +2339,8 @@ const Admin = {
     btn.disabled = true;
     try {
       const r = await API.changeAdminPassword(oldP, newP);
-      // ⚠️ 改密后服务端会让所有旧令牌作废并下发一个新令牌；
-      //    必须把它存下来，否则下一次请求（含 10 秒同步轮询）全部 401。
+      
+      
       API.setToken((r && r.token) || '');
       UI.toast('后台密码已修改，当前会话已用新令牌继续');
       this.closeModal('adminPwModal');
@@ -2373,9 +2351,9 @@ const Admin = {
     }
   },
 
-  /* ============ 失效反馈（用户报「链接打不开」） ============ */
+  
 
-  /** 导航上的待处理角标：0 就藏起来 */
+  
   setReportBadge(n) {
     const badge = document.getElementById('reportBadge');
     if (!badge) return;
@@ -2423,7 +2401,7 @@ const Admin = {
     const statusText = { pending: '待处理', resolved: '已处理', ignored: '已忽略' };
 
     box.innerHTML = list.map(r => {
-      // 标题优先用「当前资源标题」：反馈里存的是当时的快照，改过标题后应显示最新的
+      
       const title = r.currentTitle || r.resourceTitle || '（资源标题已丢失）';
       return `
       <li class="report-item ${r.status === 'pending' ? '' : 'is-done'}"
@@ -2460,7 +2438,7 @@ const Admin = {
     }).join('');
   },
 
-  /** 标记 / 忽略 / 退回 */
+  
   async resolveReport(id, status) {
     const sel = document.getElementById('reportStatus');
     try {
@@ -2477,11 +2455,7 @@ const Admin = {
     }
   },
 
-  /**
-   * 从反馈直接打开这条资源的编辑表单
-   * 为什么要现拉一次：列表里只有 id 和标题快照，而编辑表单需要完整的
-   * links / cover / tags / description，所以按 id 取一遍再填。
-   */
+  
   async editReportedResource(resourceId) {
     if (!resourceId) return;
     try {
@@ -2493,7 +2467,7 @@ const Admin = {
     }
   },
 
-  /** 反馈对应的资源确实坏了 → 直接下架（走正常删除流程，连带清理反馈） */
+  
   async removeReportedResource(li) {
     const id = li.dataset.resource;
     const item = (this.list || []).find(x => x.id === id);
@@ -2519,25 +2493,25 @@ const Admin = {
     }
   },
 
-  /* ============ 备份与恢复（仅站长） ============ */
+  
 
   loadBackupInfo() {
-    // 页面上没有需要异步加载的内容，占位即可（保留这个函数，
-    // 是因为 switchPage / reloadCurrentPage 都按页名调用，缺了会报错）
+    
+    
     const nameEl = document.getElementById('backupFileName');
     if (nameEl && !nameEl.dataset.touched) nameEl.textContent = '还没有选择文件';
   },
 
-  /** 下载备份：带后台令牌取 blob，再让浏览器另存为 */
+  
   async downloadBackup() {
     const btn = document.getElementById('backupDownloadBtn');
     btn.disabled = true;
     try {
-      // 会话在 httpOnly Cookie 里，同源请求会自动带上（不再手动拼令牌头）
+      
       const res = await fetch(API.base + '/backup', { credentials: 'same-origin' });
       if (!res.ok) {
         let msg = '下载失败（' + res.status + '）';
-        try { const j = await res.json(); if (j && j.message) msg = j.message; } catch (e) { /* ignore */ }
+        try { const j = await res.json(); if (j && j.message) msg = j.message; } catch (e) {  }
         throw new Error(msg);
       }
       const blob = await res.blob();
@@ -2560,7 +2534,7 @@ const Admin = {
     }
   },
 
-  /** 选了备份文件之后：先本地校验，再弹确认，最后提交恢复 */
+  
   async handleBackupFile(file) {
     if (!file) return;
     const nameEl = document.getElementById('backupFileName');
@@ -2605,14 +2579,8 @@ const Admin = {
     }
   },
 
-  /* ============ 数据看板 ============ */
-  /**
-   * 数据全部来自 GET /api/metrics：
-   *   today / yesterday  今日 vs 昨日（算环比）
-   *   week / prevWeek    近 7 天 vs 再往前 7 天
-   *   total              累计（访问 / 点赞 / 资源 / 用户 / 待处理反馈）
-   *   series             最近 N 天逐日数据（折线图 + 明细表共用）
-   */
+  
+  
   async renderDashboard() {
     const days = this.dashDays || 14;
     const box = document.getElementById('dashStats');
@@ -2620,7 +2588,7 @@ const Admin = {
     try {
       m = await API.getMetrics(days);
     } catch (err) {
-      // 失败要给出明确原因，别留一片空白让人以为"没有数据"
+      
       if (box) box.innerHTML = '<div class="dash-empty">指标加载失败：' + UI.esc(err.message) + '</div>';
       const chart = document.getElementById('dashChart');
       if (chart) chart.innerHTML = '<div class="dash-chart-empty">指标加载失败</div>';
@@ -2634,7 +2602,7 @@ const Admin = {
     this.renderRecentUsers();
   },
 
-  /** 六张核心指标卡：数字 + 环比 + （可选）近 7 天迷你走势 */
+  
   renderKpis(m) {
     const box = document.getElementById('dashStats');
     if (!box) return;
@@ -2688,7 +2656,7 @@ const Admin = {
       </div>`).join('');
   },
 
-  /** 环比：涨 ↑ 绿、跌 ↓ 红（本站按中文习惯，下跌用红） */
+  
   pctDelta(cur, prev, label) {
     const c = Number(cur || 0);
     const p = Number(prev || 0);
@@ -2699,7 +2667,7 @@ const Admin = {
     return `<span class="kpi-delta ${up ? 'is-up' : 'is-down'}">${up ? '↑' : '↓'} ${Math.abs(diff).toFixed(0)}% ${label}</span>`;
   },
 
-  /** 卡片底部的迷你走势（近 7 天） */
+  
   sparkline(values) {
     const v = (values || []).map(n => Number(n) || 0);
     if (v.length < 2) return '';
@@ -2711,7 +2679,7 @@ const Admin = {
       aria-hidden="true"><polyline points="${pts}" /></svg>`;
   },
 
-  /** 趋势卡头部（合计 / 日均 / 峰值）+ 折线 */
+  
   renderTrend(m) {
     const box = document.getElementById('dashChart');
     const sub = document.getElementById('dashChartSub');
@@ -2726,9 +2694,9 @@ const Admin = {
           + (peak.views ? ` · 峰值 ${peak.date.slice(5)}（${UI.formatNum(peak.views)}）` : '')
         : '';
     }
-    this._trend = null;              // 重绘后旧的坐标作废
+    this._trend = null;              
     box.innerHTML = this.buildTrendSvg(s);
-    // 自定义浮层：跟着鼠标走，比浏览器原生 title 快得多、也能放多行信息
+    
     if (box.querySelector('svg')) {
       const tip = document.createElement('div');
       tip.className = 'trend-tip';
@@ -2738,13 +2706,7 @@ const Admin = {
     }
   },
 
-  /**
-   * 趋势图交互：
-   *  · 鼠标移动 → 吸附到最近的一天，显示游标线 + 高亮点 + 浮层
-   *  · 触摸滑动 → 同样跟随（手机上也能看某天的数据）
-   *  · 键盘 ← → → 逐天查看（图表可获得焦点），Esc 收起
-   *  · 窗口尺寸变化 → 重画（宽窄两套比例，坐标要重算）
-   */
+  
   bindTrendChart() {
     const box = document.getElementById('dashChart');
     if (!box || box.dataset.bound) return;
@@ -2754,7 +2716,7 @@ const Admin = {
     const follow = e => {
       const point = e.touches ? e.touches[0] : e;
       if (!point) return;
-      if (raf) return;                       // 一帧最多算一次，移动再快也不卡
+      if (raf) return;                       
       raf = requestAnimationFrame(() => {
         raf = 0;
         this.showTrendTip(point.clientX);
@@ -2788,7 +2750,7 @@ const Admin = {
     });
   },
 
-  /** 按鼠标横坐标吸附到最近的一天 */
+  
   showTrendTip(clientX) {
     const st = this._trend;
     const box = document.getElementById('dashChart');
@@ -2796,7 +2758,7 @@ const Admin = {
     if (!st || !svg) return;
     const rect = svg.getBoundingClientRect();
     if (!rect.width) return;
-    const ux = ((clientX - rect.left) / rect.width) * st.W;   // 像素 → SVG 用户单位
+    const ux = ((clientX - rect.left) / rect.width) * st.W;   
     let best = 0;
     let dist = Infinity;
     st.pts.forEach((p, i) => {
@@ -2806,7 +2768,7 @@ const Admin = {
     this.showTrendTipAt(best);
   },
 
-  /** 显示第 i 天的浮层（同时移动游标线与高亮点） */
+  
   showTrendTipAt(i) {
     const st = this._trend;
     const box = document.getElementById('dashChart');
@@ -2831,7 +2793,7 @@ const Admin = {
       dot.setAttribute('opacity', '1');
     }
 
-    // 浮层内容：日期 + 访问量 + 当天新增（没有就不占地方）
+    
     const wd = '日一二三四五六'[new Date(row.date + 'T00:00:00').getDay()];
     const extras = [];
     if (row.users) extras.push('新用户 +' + row.users);
@@ -2841,7 +2803,7 @@ const Admin = {
       <span class="trend-tip-main">${UI.formatNum(row.views)}<i> 次访问</i></span>
       ${extras.length ? `<span class="trend-tip-sub">${extras.join(' · ')}</span>` : ''}`;
 
-    // 定位：贴在数据点上方，靠近左右边缘时改为左/右对齐，避免被裁掉
+    
     const rect = svg.getBoundingClientRect();
     const px = (p[0] / st.W) * rect.width;
     tip.classList.add('show');
@@ -2851,7 +2813,7 @@ const Admin = {
     if (px - tw / 2 < 2) { tip.classList.add('is-left'); left = Math.max(2, px); }
     else if (px + tw / 2 > rect.width - 2) { tip.classList.add('is-right'); left = Math.min(rect.width - 2, px); }
     tip.style.left = left + 'px';
-    // 上移一点，别把数据点和高亮点盖住（留出浮层自身高度 + 12px）
+    
     tip.style.top = Math.max(0, (p[1] / st.H) * rect.height - tip.offsetHeight - 12) + 'px';
   },
 
@@ -2869,14 +2831,10 @@ const Admin = {
     if (this._trend) this._trend.active = -1;
   },
 
-  /**
-   * 紧凑版趋势折线（零依赖 SVG）
-   * · 桌面 900×140、窄屏 420×190 —— 窄屏用更方的比例，字号不会被缩到看不见
-   * · 默认不画数据点（减少噪声），hover 时才出现游标线 + 高亮点 + 自定义浮层
-   */
+  
   buildTrendSvg(series) {
     const n = series.length;
-    // 全为 0（刚部署、还没人浏览）时给一句提示，比画一条贴底的直线更好懂
+    
     const allZero = !n || series.every(d => !d.views && !d.users && !d.resources && !d.reports);
     if (allZero) {
       return '<div class="dash-chart-empty">还没有数据 —— 等有人浏览资源、注册或提交反馈后，这里就会出现趋势</div>';
@@ -2900,7 +2858,7 @@ const Admin = {
     const x = i => PL + (n === 1 ? iw / 2 : (i * iw) / (n - 1));
     const y = v => PT + ih - (v / top) * ih;
 
-    // 网格：3 条横线（0 基线 + 2 条虚线），紧凑图不需要更多
+    
     let grid = '';
     for (let i = 0; i <= 2; i += 1) {
       const val = Math.round((top / 2) * i);
@@ -2917,7 +2875,7 @@ const Admin = {
       + ' L' + lineD.replace(/ /g, ' L')
       + ' L' + pts[n - 1][0].toFixed(1) + ',' + base + ' Z';
 
-    // X 轴标签：桌面最多 6 个、窄屏 3 个；首尾改成靠边对齐，避免被图边裁掉
+    
     const maxTicks = compact ? 3 : 6;
     const stepX = Math.max(1, Math.ceil(n / maxTicks));
     let labels = '';
@@ -2928,7 +2886,7 @@ const Admin = {
         font-size="${compact ? 9 : 10}" fill="var(--text-3)">${d.date.slice(5)}</text>`;
     });
 
-    // 记住坐标，供 hover 换算（用户单位 → 索引）
+    
     this._trend = { series, W, H, PL, PR, PT, base, n, pts, active: -1 };
 
     return `<svg viewBox="0 0 ${W} ${H}" role="img"
@@ -2951,7 +2909,7 @@ const Admin = {
     </svg>`;
   },
 
-  /** Y 轴上限：取「能被 4 整除」的整数档位，4 段刻度才不会出现 12.5 / 13 这种数字 */
+  
   niceMax(v) {
     const n = Math.max(4, Number(v) || 4);
     const steps = [4, 8, 12, 16, 20, 40, 60, 80, 100, 200, 400, 600, 800,
@@ -2967,7 +2925,7 @@ const Admin = {
     return String(Math.round(n));
   },
 
-  /** 明细表：最近 N 天逐日数据，今天高亮 */
+  
   renderDayTable(m) {
     const tbl = document.getElementById('dashTable');
     const hint = document.getElementById('dashTableHint');
@@ -2997,13 +2955,11 @@ const Admin = {
         </tr>`).join('')}</tbody>`;
   },
 
-  /** 最新注册的用户（原来的逻辑保留） */
   async renderRecentUsers() {
     let users = [];
     try { users = (await API.getUsers()) || []; } catch (err) { users = []; }
     const list = document.getElementById('dashUsers');
     if (!list) return;
-    // 后端返回的用户列表已经是「新的在前」
     const latest = users.slice(0, 6);
     list.innerHTML = latest.length ? latest.map(u => `
       <li class="dash-item">
@@ -3016,15 +2972,12 @@ const Admin = {
       </li>`).join('')         : '<li class="dash-empty">还没有用户注册</li>';
   },
 
-  /* ============ 分组管理（左：分组列表 / 右：该组分类） ============ */
-  /** 切到「分组管理」分页（原「分类管理」） */
   goCategories() {
     this.switchPage('categories');
   },
 
   openCatModal() { this.goCategories(); },   // 旧名字，保留兼容（资源表单的「管理 / 新建分类」也走它）
 
-  /** 刷新两栏；选中的分组被删了就回落到第一个 */
   renderCatView() {
     const groups = (this.site && this.site.groups) || [];
     if (!groups.length) this.currentGroupId = null;
@@ -3033,7 +2986,6 @@ const Admin = {
     this.renderCatList();
   },
 
-  /** 左栏：分组列表（整行可点，点谁右边显示谁） */
   renderGroupList() {
     const box = document.getElementById('groupList');
     if (!box) return;
@@ -3056,23 +3008,19 @@ const Admin = {
     }).join('');
   },
 
-  /** 当前选中的分组对象 */
+  
   currentGroup() {
     const groups = (this.site && this.site.groups) || [];
     return groups.find(g => g.id === this.currentGroupId) || null;
   },
 
-  /** 正在编辑的那条分类（点铅笔时记在 editorCatId 上） */
+  
   currentCat() {
     const cats = (this.site && this.site.categories) || [];
     return cats.find(c => c.id === this.editorCatId) || null;
   },
 
-  /**
-   * 打开「新增 / 编辑」弹窗（分组与分类共用一套）
-   * @param {'group'|'category'} kind
-   * @param {'create'|'edit'} mode
-   */
+  
   openCatEditor(kind, mode) {
     const isGroup = kind === 'group';
     const editing = mode === 'edit';
@@ -3095,7 +3043,7 @@ const Admin = {
     setTimeout(() => document.getElementById('catModalName').focus(), 60);
   },
 
-  /** 保存当前弹窗（新增或编辑） */
+  
   async saveCatEditor() {
     const ed = this.editor || {};
     const isGroup = ed.kind === 'group';
@@ -3124,7 +3072,7 @@ const Admin = {
       document.getElementById('catModal').classList.remove('open');
       document.body.style.overflow = '';
       await this.refreshAll();
-      // 新建分组后直接选中它，省得再点一次
+      
       if (isGroup && !editing) {
         const created = (this.site.groups || []).find(x => x.name === name);
         if (created) this.currentGroupId = created.id;
@@ -3134,7 +3082,7 @@ const Admin = {
     } catch (err) { UI.toast(err.message); }
   },
 
-  /** 删除当前分组（组里有分类时后端会拒绝） */
+  
   async deleteGroup() {
     const g = this.currentGroup();
     if (!g) return;
@@ -3154,7 +3102,7 @@ const Admin = {
     } catch (err) { UI.toast(err.message); }
   },
 
-  /** 分组上移 / 下移 */
+  
   async moveGroup(direction) {
     const g = this.currentGroup();
     if (!g) return;
@@ -3166,14 +3114,14 @@ const Admin = {
     } catch (err) { UI.toast(err.message); }
   },
 
-  /** 右栏：当前分组下的分类（只读展示 + 排序 / 改名 / 删除） */
+  
   renderCatList() {
     const all = (this.site && this.site.categories) || [];
     const g = this.currentGroup();
     const box = document.getElementById('catList');
     if (!box) return;
 
-    // 右栏标题跟着选中分组走；没分组时禁用「添加分类」
+    
     const title = document.getElementById('groupPaneTitle');
     if (title) title.textContent = g ? g.name + ' · 分类' : '分类';
     const addBtn = document.getElementById('addCatBtn');
@@ -3207,19 +3155,19 @@ const Admin = {
       </li>`).join('');
   },
 
-  /* ============ 新增 / 编辑资源 ============ */
+  
   openForm(item) {
     const form = document.getElementById('resourceForm');
     form.reset();
     this.state.editingId = item ? item.id : null;
     document.getElementById('formTitle').textContent = item ? '编辑资源' : '新增资源';
     document.getElementById('saveBtn').textContent = item ? '保存修改' : '保存资源';
-    document.getElementById('saveNextBtn').hidden = !!item;   // 编辑时不需要"继续添加"
+    document.getElementById('saveNextBtn').hidden = !!item;   
 
     if (item) {
       document.getElementById('f-id').value = item.id;
       document.getElementById('f-title').value = item.title || '';
-      // 先按分类定位分组，再设置分类，否则分类下拉里根本没有那个选项
+      
       this.syncFormGroup(item.category || '');
       document.getElementById('f-category').value = item.category || '';
       document.getElementById('f-version').value = item.version || '';
@@ -3227,12 +3175,12 @@ const Admin = {
       document.getElementById('f-description').value = item.description || '';
       document.getElementById('f-featured').checked = !!item.featured;
     } else {
-      // 新增资源：没筛选就默认第一个分组；正在看某个分类就顺着它的分组
+      
       this.syncFormGroup(this.state.category !== 'all' ? this.state.category : '');
       if (this.state.category !== 'all') document.getElementById('f-category').value = this.state.category;
     }
 
-    // 网盘链接：编辑时把已有的几行都填上，新增时给一行空白
+    
     this.renderLinkRows(item ? item.links : null);
 
     this.setCover(item ? (item.cover || '') : '');
@@ -3241,7 +3189,7 @@ const Admin = {
     setTimeout(() => document.getElementById('f-title').focus(), 80);
   },
 
-  /** 保存；keepOpen = true 时保存后不清空表单，方便连续录入 */
+  
   async save(keepOpen) {
     const val = id => document.getElementById(id).value.trim();
     const links = this.collectLinks();
@@ -3283,7 +3231,7 @@ const Admin = {
           const keepCategory = payload.category;
           document.getElementById('resourceForm').reset();
           document.getElementById('f-category').value = keepCategory;
-          this.renderLinkRows(null);      // 链接行恢复成一行空白
+          this.renderLinkRows(null);      
           this.setCover('');
           document.getElementById('f-title').focus();
         } else {
@@ -3292,8 +3240,8 @@ const Admin = {
         }
       }
       await this.refreshAll();
-      // 从「失效反馈」里点「编辑资源」进来的：保存后把反馈列表也刷一遍
-      // （标题可能刚改过，列表要显示最新的）
+      
+      
       if (this.page === 'reports') this.loadReports();
     } catch (err) {
       UI.toast(err.message);
@@ -3302,11 +3250,11 @@ const Admin = {
     }
   },
 
-  /* ============ 导出全部数据（备份用） ============ */
+  
   async exportData() {
     try {
-      // ⚠️ 接口 pageSize 上限是 100，不能再用 9999 一次拉完 —— 会静默截断成 100 条。
-      //    这里按页循环，直到把所有资源都收齐。
+      
+      
       const all = [];
       let page = 1;
       let totalPages = 1;
@@ -3315,15 +3263,15 @@ const Admin = {
         all.push(...data.list);
         totalPages = data.totalPages;
         page += 1;
-      } while (page <= totalPages && page <= 500);   // 5 万条兜底，防止死循环
+      } while (page <= totalPages && page <= 500);   
 
       const json = JSON.stringify(all, null, 2);
       const blob = new Blob([json], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = 'resources-' + UI.formatDate(new Date().toISOString()) + '.json';
-      // ⚠️ 必须先把链接挂进页面再点（部分浏览器对游离节点不触发下载），
-      //    也不能点完立刻释放地址（下载还没开始就被撤掉，会静默失败）。
+      
+      
       document.body.appendChild(a);
       a.click();
       a.remove();

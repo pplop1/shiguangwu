@@ -176,4 +176,4 @@ function transform(filePath, ext, raw, stat) {
   return buf;
 }
 
-module.exports = { minifyJs, minifyCss, transform };
+module.exports = { minifyJs, minifyCss, stripJsComments, transform };

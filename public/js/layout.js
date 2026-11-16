@@ -1,14 +1,7 @@
-/* ============================================================
-   layout.js —— 三个页面共用的「骨架」
-   顶栏（导航 + 搜索框）、页脚、详情弹窗、轻提示都在这里生成。
-   这样首页 / 全部资源 / 资源分类三个页面就不用各贴一遍了，
-   想改导航或页脚，只改这一个文件即可。
-   ============================================================ */
+
 
 const Layout = {
-  /* 导航项：想加/改导航，改这个数组就行（左侧竖排菜单）。
-     href 用「干净网址」（不带 .html 后缀），地址栏看着简洁，分享出去也好记。
-     服务端 server/server.js 里的 PAGES 对照表负责把 /list 映射到 list.html */
+  
   NAV: [
     {
       key: 'home', href: '/', label: '首页',
@@ -19,22 +12,18 @@ const Layout = {
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="3.6" width="7" height="7" rx="1.5"/><rect x="13.4" y="3.6" width="7" height="7" rx="1.5"/><rect x="3.6" y="13.4" width="7" height="7" rx="1.5"/><rect x="13.4" y="13.4" width="7" height="7" rx="1.5"/></svg>'
     },
     {
-      // 精选是独立页面（/featured），不再挂在「全部资源」下面当子项
+      
       key: 'featured', href: '/featured', label: '精选', group: '中心',
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.8l2.5 5.1 5.6.8-4.05 3.95.96 5.58L12 16.6l-5.01 2.63.96-5.58L3.9 9.7l5.6-.8z"/></svg>'
     },
     {
-      // bottom: true —— 不进「中心」那一组，单独钉在侧栏最下方（层级更清楚）
+      
       key: 'my', href: '/my', label: '我的中心', bottom: true,
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 20c0-3.6 3.2-5.6 7.2-5.6s7.2 2 7.2 5.6"/></svg>'
     },
   ],
 
-  /**
-   * 渲染整个页面骨架
-   * @param {string} current 当前页面的 key（home / list），用来高亮左侧导航
-   * @param {object} opt     { wide: 是否用更宽的容器（列表页用） }
-   */
+  
   render(current, opt = {}) {
     const first = !document.querySelector('.topbar');
     this.renderTopbar(current);
@@ -46,26 +35,19 @@ const Layout = {
     this.renderReportModal();
     document.body.classList.toggle('has-side-nav', !!document.querySelector('.site-side'));
     document.body.classList.toggle('wide-page', !!opt.wide);
-    // 只有首次进站才初始化用户态；软导航时顶栏/弹窗都是同一份 DOM，不重复绑定
+    
     if (first && typeof User !== 'undefined' && User.init) User.init();
   },
 
-  /* 侧栏「分组」区块的数据（分组 → 分类 → 资源 的第一层）。
-     由 list.js 在拿到 /api/site 后塞进来；只有「全部资源 / 精选」两页会用到。 */
+  
   SIDE_GROUPS: [],
 
-  /* ---------------- 左侧竖列：放「中心」的二级菜单 ----------------
-     一级（首页 / 中心）在顶栏，二级（全部资源 / 精选）在这里，
-     再下面是「分组」这一段 —— 每个分组都是独立页面（/group/<id>），
-     「我的中心」不属于这些组，单独钉在侧栏最下方。
-
-     ⚠️ 分组只属于「中心」这几个页面：别的页面（比如我的中心）
-        侧栏里不该出现分组，所以下面用 onCenterPage 卡了一道。 */
+  
   renderSideNav(current) {
     const host = document.getElementById('sideNavHost');
     if (!host) return;
-    // 这个页面有左侧二级菜单（只有中心那几个页面有）——
-    // 给 body 打个标记，页脚对齐等样式只对这些页面生效（首页没有左栏，就不该缩进）
+    
+    
     document.body.classList.add('has-side-nav');
 
     const onCenterPage = current === 'list' || current === 'featured' || current === 'group';
@@ -75,12 +57,12 @@ const Layout = {
         : ((typeof UI !== 'undefined' && UI.groups) || []))
       : [];
     const groupsKey = groups.map(g => g.id).join(',');
-    // 分组页（/group/<id>）：高亮网址里那个分组；全部资源/精选页正常高亮页面项
-    // （这两页用工具栏的分组下拉原地筛内容，不产生 ?group= 网址，也不再跟侧栏选中态挂钩）
+    
+    
     const activeGroup = current === 'group'
       ? decodeURIComponent((location.pathname.match(/^\/group\/([^/]+)/) || [,''])[1] || '')
       : '';
-    // ⚠️ 选中态互斥：分组页只高亮分组项；列表页只高亮页面项，绝不双高亮。
+    
     const groupFilterOn = current === 'group';
     const isActiveItem = item => !!item && item.key === current && !groupFilterOn;
 
@@ -97,10 +79,10 @@ const Layout = {
       });
       return;
     }
-    if (existing) existing.remove();      // 分组列表变了 / 换了页面 → 整体重画
+    if (existing) existing.remove();      
 
     const sub = this.NAV.filter(item => item.group);
-    // 「我的中心」这类 bottom 项不进上面的分组，单独放在菜单最下方
+    
     const bottom = this.NAV.filter(item => item.bottom);
     const link = (item, sizeClass) => {
       const active = isActiveItem(item);
@@ -110,9 +92,9 @@ const Layout = {
         <span class="nav-label">${item.label}</span>
       </a>`;
     };
-    // 分组项：图标统一用一个「盒子」，和页面区分开
+    
     const groupIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 7.2a1.7 1.7 0 0 1 1.7-1.7h3.3l1.7 1.9h7.7a1.7 1.7 0 0 1 1.7 1.7v7.2a1.7 1.7 0 0 1-1.7 1.7H5.3a1.7 1.7 0 0 1-1.7-1.7z"/></svg>';
-    // 每个分组都是独立页面：链接固定指向 /group/<id>，在哪一页点都一样
+    
 
     host.innerHTML = `
     <nav class="side-nav" aria-label="Center" data-groups="${groupsKey}">
@@ -133,7 +115,7 @@ const Layout = {
     </nav>`;
   },
 
-  /* ---------------- 顶栏（导航已移到左侧竖排菜单，这里只放站名 / 搜索 / 账号 / 主题） ---------------- */
+  
   renderTopbar(current) {
     const existing = document.querySelector('.topbar');
     if (existing) {
@@ -341,13 +323,13 @@ const Layout = {
   </header>`;
   },
 
-  /* ---------------- 页脚 ---------------- */
+  
   renderFooter() {
     const host = document.getElementById('footerHost');
     if (!host) return;
 
-    // 页脚只保留站点说明与版权（导航链接已按用户要求去掉）
-    // 站名统一用 data-site-name 标记，由 UI.setSiteInfo() 跟着后台配置的站名走
+    
+    
     host.outerHTML = `
   <footer class="site-footer">
     <div class="container footer-inner">
@@ -384,7 +366,7 @@ const Layout = {
   </button>`;
   },
 
-  /* ---------------- 资源详情弹窗（所有页面共用） ---------------- */
+  
   renderModal() {
     const host = document.getElementById('modalHost');
     if (!host) return;
@@ -395,9 +377,9 @@ const Layout = {
   </div>`;
   },
 
-  /* ---------------- 登录 / 注册 与 公告弹窗（三个页面共用） ---------------- */
+  
   renderUserModals() {
-    // authModal 在顶栏标记里，不是“用户弹窗已渲染”的标志；这里只判断公告弹窗
+    
     if (document.getElementById('noticeModal')) return;
     document.body.insertAdjacentHTML('beforeend', `
   <!-- 登录 / 注册 / 我的账号 -->
@@ -431,7 +413,7 @@ const Layout = {
   </div>`);
   },
 
-  /* ---------------- 轻提示 ---------------- */
+  
   renderToast() {
     if (document.getElementById('toast')) return;
     const host = document.getElementById('toastHost');
@@ -439,11 +421,7 @@ const Layout = {
     host.outerHTML = '<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>';
   },
 
-  /**
-   * 「反馈链接失效」弹窗。
-   * 只在这里注入一次（全站共用），内容由 UI.openReport 按资源的网盘列表动态渲染。
-   * 放在 body 末尾，层级高于详情弹窗（z-index 见 components.css 的 .report-modal）。
-   */
+  
   renderReportModal() {
     if (document.getElementById('reportModal')) return;
     const div = document.createElement('div');
@@ -466,7 +444,7 @@ const Layout = {
     document.body.appendChild(div.firstElementChild);
   },
 
-  /* ---------------- 小工具：回到顶部 + 年份 ---------------- */
+  
   bindCommon() {
     if (this._commonBound) return;
     this._commonBound = true;
@@ -474,21 +452,21 @@ const Layout = {
     const year = document.getElementById('year');
     if (year) year.textContent = new Date().getFullYear();
 
-    // 顶栏：往下滚一点就加一道细阴影，让顶栏"浮"在内容之上（纯视觉，不改布局）
+    
     const topbar = document.querySelector('.topbar');
     if (topbar) {
       const onScroll = () => topbar.classList.toggle('is-scrolled', window.scrollY > 8);
-      onScroll();                                   // 刷新时若已在滚动位置，状态要对
+      onScroll();                                   
       window.addEventListener('scroll', onScroll, { passive: true });
     }
 
-    /* 弹窗打开时把焦点留在弹窗里：Tab 在首尾之间循环，别跑到背后的页面上 */
+    
     document.addEventListener('keydown', e => {
       if (e.key !== 'Tab') return;
       const dialog = document.getElementById('modal');
       const notice = document.getElementById('noticeModal');
       const avatar = document.getElementById('avatarModal');
-      // 资源弹窗优先；没开资源弹窗时，公告/头像弹窗也要把 Tab 关在里面
+      
       const host = (dialog && dialog.classList.contains('open')) ? dialog
         : (notice && notice.classList.contains('open')) ? notice
           : (avatar && avatar.classList.contains('open')) ? avatar : null;
@@ -516,13 +494,11 @@ const Layout = {
       });
     }
 
-    /* 失效链接反馈：全站统一委托一次。
-       「资源详情弹窗」和「资源独立页」里都有 [data-report]，
-       点了先弹「选哪个网盘」的选项，不再是笼统地报一句「链接坏了」。 */
+    
     if (!document.body.dataset.reportBound) {
       document.body.dataset.reportBound = '1';
 
-      // ① 点「链接失效？」→ 打开弹窗（内容按这条资源的网盘列表动态生成）
+      
       document.addEventListener('click', e => {
         const btn = e.target.closest('[data-report]');
         if (!btn || btn.disabled) return;
@@ -530,7 +506,7 @@ const Layout = {
         UI.openReport();
       });
 
-      // ② 弹窗内的关闭 / 提交
+      
       document.addEventListener('click', e => {
         const modal = document.getElementById('reportModal');
         if (!modal || !modal.classList.contains('open')) return;
@@ -538,13 +514,13 @@ const Layout = {
         if (e.target.closest('#reportSubmit')) UI.submitReport();
       });
 
-      // ③ 选中态：radio 变了就同步整行高亮（用委托，选项重建后不用重新绑）
+      
       document.addEventListener('change', e => {
         if (!e.target.matches || !e.target.matches('input[name="reportNetdisk"]')) return;
         UI.syncReportOptions();
       });
 
-      // ③ Esc 关弹窗：用捕获阶段截住，避免同时触发详情弹窗的 Esc（两个一起关）
+      
       document.addEventListener('keydown', e => {
         if (e.key !== 'Escape') return;
         const modal = document.getElementById('reportModal');
@@ -556,52 +532,44 @@ const Layout = {
       }, true);
     }
 
-    // 主题切换按钮（顶栏是常驻 DOM，只绑一次，软导航不会叠加监听）
+    
     const themeBtn = document.getElementById('themeBtn');
     if (themeBtn) {
-      UI.syncThemeButton();                    // 首屏先把 aria/title 对齐当前主题
+      UI.syncThemeButton();                    
       themeBtn.addEventListener('click', () => UI.toggleTheme());
     }
   },
 
-  /* ---------------- 主题（向后兼容的转发） ----------------
-     真正的实现在 ui.js：Layout 与后台都调同一套，避免两处逻辑漂移。 */
+  
   currentTheme() { return UI.currentTheme(); },
   applyTheme(theme, opts) { return UI.applyTheme(theme, opts); },
   toggleTheme() { return UI.toggleTheme(); },
 
-  /** 打开弹窗前：记下焦点来自哪里，并把焦点送进弹窗 */
+  
   focusModal(rootSelector) {
     this._modalReturnFocus = document.activeElement;
     const root = document.querySelector(rootSelector || '#modalPanel');
     if (!root) return;
-    // ⚠️ 焦点放在弹窗容器本身，而不是关闭按钮：
-    //    聚焦「X」会让它带上一圈焦点描边，看起来像默认被选中了。
-    //    容器加 tabindex=-1 后可被脚本聚焦，按 Tab 仍会自然进入第一个可操作元素。
+    
+    
+    
     if (!root.hasAttribute('tabindex')) root.setAttribute('tabindex', '-1');
     setTimeout(() => root.focus({ preventScroll: true }), 40);
   },
 
-  /** 关弹窗后：焦点回到刚才那张卡片，键盘用户不会"迷路" */
+  
   restoreFocus() {
     const el = this._modalReturnFocus;
     this._modalReturnFocus = null;
     if (el && el.focus && document.contains(el)) el.focus();
   },
 
-  /**
-   * 详情弹窗里的通用交互：复制提取码 / 复制链接 / 点赞 / 收藏
-   * 「中心」「我的中心」「资源独立页」都调用它，避免几处各写一遍。
-   * @param {Function} onChange 点赞或收藏成功后的回调，参数 { id, kind:'like'|'favorite', on, count }
-   *                            （页面据此就地更新那张卡片，不要整表重载）
-   * @param {string}   rootSelector 绑定在哪个容器上；默认是详情弹窗 `#modal`，
-   *                                资源独立页传 `#detailBody`
-   */
+  
   bindModalActions(onChange, rootSelector = '#modal') {
-    // 软导航会保留弹窗 DOM，但回调属于当前页面 —— 每次更新成最新的
+    
     this._modalActionHandler = onChange;
     const modal = typeof rootSelector === 'string' ? document.querySelector(rootSelector) : rootSelector;
-    if (!modal || modal.dataset.actionsBound) return;    // 只绑一次
+    if (!modal || modal.dataset.actionsBound) return;    
     modal.dataset.actionsBound = '1';
 
     modal.addEventListener('click', async e => {
@@ -611,12 +579,12 @@ const Layout = {
       const likeBtn = e.target.closest('[data-like]');
       const favBtn = e.target.closest('[data-fav]');
       const btn = likeBtn || favBtn;
-      if (!btn || btn.disabled) return;                  // disabled = 上一次请求还没回来
+      if (!btn || btn.disabled) return;                  
 
       btn.disabled = true;
       try {
-        // ⚠️ 回调只把结果交回页面**就地更新**，绝不在这里触发整表重载：
-        //    重载会先渲染骨架屏，弹窗背后的列表就会"闪一下"。
+        
+        
         if (likeBtn) {
           const r = await API.addLike(likeBtn.dataset.like);
           this.markButton(likeBtn, r.liked, r.likes, '点赞');
@@ -633,7 +601,7 @@ const Layout = {
           }
         }
       } catch (err) {
-        // 401 = 没登录：提示后送去登录页（登录后就能点赞收藏）
+        
         if (err.status === 401) {
           UI.toast(err.message || '请先登录');
           setTimeout(() => { location.href = '/login'; }, 700);
@@ -646,7 +614,7 @@ const Layout = {
     });
   },
 
-  /** 更新点赞 / 收藏按钮的选中态与数字 */
+  
   markButton(btn, on, count, label) {
     const icon = btn.querySelector('svg');
     btn.classList.toggle('is-on', !!on);

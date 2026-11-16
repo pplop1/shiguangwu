@@ -1,22 +1,18 @@
-/* ============================================================
-   my.js —— 「我的中心」页面逻辑
-   账号信息 + 修改密码 + 我点赞的 / 我收藏的
-   （改密码原来在右上角下拉菜单里，按用户要求挪到这里）
-   ============================================================ */
+
 
 const My = {
   _detailSeq: 0,
   _loadSeq: 0,
   site: null,
   me: null,
-  tab: 'likes',                 // likes | favorites
+  tab: 'likes',                 
   page: 1,
   pageSize: 15,
   counts: { likes: 0, favorites: 0 },
   countsLoaded: {},
 
   async init() {
-    // 我的中心要登录才能进：没登录直接送去登录页
+    
     if (!API.userToken) { location.replace('/login'); return; }
 
     this.initTheme();
@@ -43,7 +39,7 @@ const My = {
 
     this.renderAccount();
     await this.loadTab('likes');
-    // 两个侧边模块并行加载，不影响主列表
+    
     this.loadMyReports();
     this.loadQuickNotices();
   },
@@ -55,14 +51,14 @@ const My = {
   },
 
   bindEvents() {
-    // 两个分段：我点赞的 / 我收藏的
+    
     document.getElementById('myTabs').addEventListener('click', e => {
       const btn = e.target.closest('.my-tab');
       if (!btn || btn.dataset.tab === this.tab) return;
       this.loadTab(btn.dataset.tab);
     });
 
-    // 更换头像
+    
     document.getElementById('myAvatarBtn').addEventListener('click', () => this.openAvatarPicker());
     const avatarModal = document.getElementById('avatarModal');
     if (avatarModal) {
@@ -75,10 +71,10 @@ const My = {
       if (btn) this.pickAvatar(btn);
     });
 
-    // 修改密码
+    
     document.getElementById('myPwToggle').addEventListener('click', () => this.showPwForm(true));
 
-    /* ---------- 新增：编辑资料 ---------- */
+    
     document.getElementById('myEditBtn').addEventListener('click', () => this.openProfile());
     const profileModal = document.getElementById('profileModal');
     if (profileModal) {
@@ -91,23 +87,23 @@ const My = {
       this.saveProfile();
     });
 
-    /* ---------- 新增：复制用户 ID ---------- */
+    
     document.getElementById('myUidCopy').addEventListener('click', () => this.copyUid());
 
-    /* ---------- 新增：退出所有设备（两次点击确认，防误触） ---------- */
+    
     document.getElementById('myLogoutAll')
       .addEventListener('click', e => this.confirmLogoutAll(e.currentTarget));
 
-    /* ---------- 新增：我的反馈 / 站点公告 ---------- */
+    
     document.getElementById('myReportRefresh')
       .addEventListener('click', () => this.loadMyReports(true));
     document.getElementById('myNoticeAll').addEventListener('click', () => {
-      // ⚠️ user.js 里是 `const User = {...}`，const 不会挂到 window 上，
-      //    所以必须用 typeof 判断 —— 写 window.User 会永远是 undefined。
+      
+      
       if (typeof User !== 'undefined' && User.open) User.open('noticeModal');
     });
 
-    // 公告条目：点一条就看这一条的全文
+    
     document.getElementById('myNoticeList').addEventListener('click', e => {
       const btn = e.target.closest('[data-notice]');
       if (!btn) return;
@@ -120,11 +116,11 @@ const My = {
       });
     }
 
-    /* ---------- 编辑资料：字数计数 + 弹窗内换头像 ---------- */
+    
     const nameInput = document.getElementById('pfName');
     if (nameInput) nameInput.addEventListener('input', () => this.updateNameCount());
     document.getElementById('pfAvatarBtn').addEventListener('click', () => {
-      // 选完头像后自动回到资料弹窗，不用用户再点一次
+      
       this._reopenProfile = true;
       this.closeProfile();
       this.openAvatarPicker();
@@ -135,15 +131,15 @@ const My = {
       this.savePassword();
     });
 
-    // 点卡片开详情
+    
     const gridEl = document.getElementById('resourceGrid');
     gridEl.addEventListener('click', e => {
-      // 错误态里的「重新加载」按钮
+      
       if (e.target.closest('[data-retry]')) return this.loadList();
       const card = e.target.closest('.card');
       if (card) this.openDetail(card.dataset.id);
     });
-    // 键盘：卡片可聚焦，Enter / 空格打开详情
+    
     gridEl.addEventListener('keydown', e => {
       if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
       const card = e.target.closest('.card');
@@ -152,7 +148,7 @@ const My = {
       this.openDetail(card.dataset.id);
     });
 
-    // 分页
+    
     document.getElementById('pagination').addEventListener('click', e => {
       const btn = e.target.closest('.page-btn');
       if (!btn || btn.disabled) return;
@@ -161,7 +157,7 @@ const My = {
       UI.scrollTop();
     });
 
-    // 弹窗：关闭由本页处理，复制/点赞/收藏在 Layout.bindModalActions 里统一处理
+    
     document.getElementById('modal').addEventListener('click', e => {
       if (e.target.closest('[data-close]') || e.target.closest('.modal-mask')) this.closeModal();
     });
@@ -174,7 +170,7 @@ const My = {
     }
   },
 
-  /* ---------------- 账号信息 ---------------- */
+  
   renderAccount() {
     const u = this.me || {};
     const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
@@ -183,11 +179,11 @@ const My = {
     set('myMail', u.email || '未填写邮箱');
     set('myUid', u.uid || '—');
     set('myStatus', u.active === false ? '已停用' : '正常');
-    // ⚠️ 注册时间 / 上次登录：用户要求删除（对用户没有决策价值），
-    //    后端字段仍保留 —— 后台用户列表和「新增用户」统计还在用。
+    
+    
   },
 
-  /* ---------------- 编辑资料（昵称 / 邮箱） ---------------- */
+  
   openProfile() {
     if (!this.me) return;
     const modal = document.getElementById('profileModal');
@@ -208,7 +204,7 @@ const My = {
     }, 60);
   },
 
-  /** 昵称输入框右上角的「已输入/上限」，让人知道还能打几个字 */
+  
   updateNameCount() {
     const el = document.getElementById('pfName');
     const cnt = document.getElementById('pfNameCount');
@@ -222,7 +218,7 @@ const My = {
     const modal = document.getElementById('profileModal');
     if (!modal || !modal.classList.contains('open')) return;
     modal.classList.remove('open');
-    // 详情弹窗还开着就别解锁滚动（两者可能叠在一起）
+    
     const detail = document.getElementById('modal');
     if (!detail || !detail.classList.contains('open')) UI.unlockScroll();
     if (window.Layout && Layout.restoreFocus) Layout.restoreFocus();
@@ -259,18 +255,15 @@ const My = {
     }
   },
 
-  /* ---------------- 复制用户 ID ---------------- */
+  
   copyUid() {
     const uid = (this.me && this.me.uid) || '';
     if (!uid) return;
-    // 复用全站的复制实现（带非 https 环境下的兜底）
+    
     UI.copy(String(uid));
   },
 
-  /**
-   * 退出所有设备：**两次点击**确认（第一次变成「确认退出？」，4 秒内不再点就复原）。
-   * 用二次点击而不是原生 confirm，保持和全站一致的交互观感。
-   */
+  
   async confirmLogoutAll(btn) {
     if (!btn) return;
     if (btn.dataset.armed !== '1') {
@@ -304,7 +297,7 @@ const My = {
     }
   },
 
-  /* ---------------- 我的反馈（只显示自己提交的） ---------------- */
+  
   async loadMyReports(manual) {
     const box = document.getElementById('myReportList');
     if (!box) return;
@@ -346,7 +339,7 @@ const My = {
     }).join('');
   },
 
-  /* ---------------- 站点公告（最新 3 条，点条目看全文） ---------------- */
+  
   async loadQuickNotices() {
     const box = document.getElementById('myNoticeList');
     if (!box) return;
@@ -358,7 +351,7 @@ const My = {
         box.innerHTML = '<li class="my-empty">暂时没有公告</li>';
         return;
       }
-      // 用 button 而不是 div：键盘能 Tab 到、能回车打开，读屏也知道"可以点"
+      
       box.innerHTML = items.map((n, i) => `
         <li>
           <button class="my-notice" type="button" data-notice="${i}">
@@ -377,7 +370,7 @@ const My = {
     }
   },
 
-  /** 打开某条公告的全文（正文是纯文本，复用全站的轻排版） */
+  
   openNoticeDetail(index) {
     const n = (this.notices || [])[index];
     if (!n) return;
@@ -391,8 +384,8 @@ const My = {
     const body = document.getElementById('ndBody');
     const content = String(n.content || '').trim();
     body.innerHTML = content
-      // 复用全站的公告轻排版（【小标题】、编号列表、空行都会保留）——
-      // 直接塞纯文本会把换行折叠成空格，读起来是一整段
+      
+      
       ? ((typeof User !== 'undefined' && User.formatNoticeText)
         ? User.formatNoticeText(content)
         : UI.esc(content))
@@ -408,7 +401,7 @@ const My = {
     const modal = document.getElementById('noticeDetailModal');
     if (!modal || !modal.classList.contains('open')) return;
     modal.classList.remove('open');
-    // 详情/资料弹窗还开着就别解锁滚动
+    
     const still = ['modal', 'profileModal'].some(id => {
       const el = document.getElementById(id);
       return el && el.classList.contains('open');
@@ -417,7 +410,7 @@ const My = {
     if (window.Layout && Layout.restoreFocus) Layout.restoreFocus();
   },
 
-  /* ---------------- 更换头像 ---------------- */
+  
   openAvatarPicker() {
     if (!this.me) return;
     this._avatarReturnFocus = document.getElementById('myAvatarBtn');
@@ -477,7 +470,7 @@ const My = {
       }
       this.renderAccount();
       this.closeAvatar();
-      // 如果是从「编辑资料」里点进来换头像的，选完自动回到资料弹窗
+      
       if (this._reopenProfile) {
         this._reopenProfile = false;
         this.openProfile();
@@ -525,7 +518,7 @@ const My = {
     }
   },
 
-  /* ---------------- 列表 ---------------- */
+  
   loadTab(tab) {
     this.tab = tab === 'favorites' ? 'favorites' : 'likes';
     this.page = 1;
@@ -536,7 +529,7 @@ const My = {
 
   async loadList() {
     const seq = ++this._loadSeq;
-    const ep = UI.pageEpoch();      // 切页后回来的响应要丢掉（见 router.js）
+    const ep = UI.pageEpoch();      
     UI.renderSkeleton(5);
     document.getElementById('resultCount').textContent = '正在加载…';
 
@@ -545,7 +538,7 @@ const My = {
         ? await API.getMyLikes({ page: this.page, pageSize: this.pageSize })
         : await API.getMyFavorites({ page: this.page, pageSize: this.pageSize });
 
-      if (seq !== this._loadSeq || !UI.stillCurrent(ep)) return;   // 快速切「点赞 / 收藏」或切页时丢弃旧响应
+      if (seq !== this._loadSeq || !UI.stillCurrent(ep)) return;   
       this.page = data.page;
       this.counts[this.tab] = data.total;
       this.countsLoaded[this.tab] = true;
@@ -569,7 +562,7 @@ const My = {
     } catch (err) {
       if (err.status === 401) { API.setUserToken(''); location.replace('/login'); return; }
       if (seq !== this._loadSeq || !UI.stillCurrent(ep)) return;
-      // 错误态也要可操作：给一个「重新加载」，别逼用户刷新整页（还会丢掉当前分段）
+      
       document.getElementById('resourceGrid').innerHTML =
         '<div class="empty"><h3>数据加载失败</h3><p>' + UI.esc(err.message) + '</p>'
         + '<button class="btn btn-ghost btn-sm" type="button" data-retry>重新加载</button></div>';
@@ -577,7 +570,7 @@ const My = {
     }
   },
 
-  /** 两个分段上的数量都要显示：另一个分段只取一次总数（pageSize=1 拿 total） */
+  
   async renderCounts() {
     const put = () => {
       document.getElementById('cntLikes').textContent = UI.formatNum(this.counts.likes);
@@ -593,16 +586,11 @@ const My = {
       this.counts[other] = d.total;
       this.countsLoaded[other] = true;
       put();
-    } catch (e) { /* 数字拿不到不影响主流程 */ }
+    } catch (e) {  }
   },
 
-  /* ---------------- 点赞/收藏后：就地更新列表 ---------------- */
-  /**
-   * @param {Object} info { id, kind:'like'|'favorite', on, count }
-   *  - 当前分段正好是这一类、且是「取消」→ 把那张卡直接移除、数量减 1
-   *  - 其它情况 → 只更新数字与徽标
-   * 全程不重新拉列表（不会出现骨架屏闪烁）
-   */
+  
+  
   applyMark(info) {
     if (!info || !info.id) return;
     const tabKey = info.kind === 'like' ? 'likes' : 'favorites';
@@ -621,12 +609,12 @@ const My = {
       this.counts[tabKey] = Math.max(0, (this.counts[tabKey] || 0) + (info.on ? 1 : -1));
       this.renderCounts();
     } else {
-      this.refreshCount(tabKey);             // 还没加载过这一类：问一次真实总数，别凭空加减
+      this.refreshCount(tabKey);             
     }
     if (this.tab === tabKey) this.afterMarkList(tabKey, info, card);
   },
 
-  /** 取消标记后把当前分段里的那张卡移除，并同步总数文案 */
+  
   afterMarkList(tabKey, info, card) {
     if (!info.on && card) card.remove();
     const left = document.querySelectorAll('#resourceGrid .card').length;
@@ -646,7 +634,7 @@ const My = {
       Math.max(1, Math.ceil(total / this.pageSize)) + ' 页';
   },
 
-  /** 某一类还没加载过时，只取一次总数（pageSize=1，很轻） */
+  
   async refreshCount(tabKey) {
     try {
       const d = tabKey === 'likes'
@@ -655,10 +643,10 @@ const My = {
       this.counts[tabKey] = d.total;
       this.countsLoaded[tabKey] = true;
       this.renderCounts();
-    } catch (e) { /* 数字拿不到不影响主流程 */ }
+    } catch (e) {  }
   },
 
-  /* ---------------- 详情弹窗 ---------------- */
+  
   async openDetail(id) {
     const seq = ++this._detailSeq;
     const ep = UI.pageEpoch();
@@ -667,8 +655,8 @@ const My = {
       if (seq !== this._detailSeq || !UI.stillCurrent(ep)) return;
       document.getElementById('modalPanel').innerHTML = UI.renderModal(item);
       document.getElementById('modal').classList.add('open');
-      UI.lockScroll();                       // 带滚动条占位，页面不会重排
-      Layout.focusModal();                   // 无障碍：焦点进弹窗
+      UI.lockScroll();                       
+      Layout.focusModal();                   
       API.addView(id).catch(() => {});
     } catch (err) {
       UI.toast(err.message);
@@ -683,11 +671,11 @@ const My = {
     Layout.restoreFocus();
   },
 
-  /** 离开本页时由 router 调用：让在飞的请求与弹窗失效，避免串到新页面 */
+  
   destroy() {
     this._loadSeq += 1;
     this._detailSeq += 1;
-    try { this.closeModal(); } catch (e) { /* ignore */ }
+    try { this.closeModal(); } catch (e) {  }
   }
 };
 

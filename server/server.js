@@ -646,7 +646,7 @@ function sendAdminEntry(req, res, filePath, isStaff) {
     html = assets.rewriteUrls(html);
     sendCompressed(req, res, Buffer.from(html, 'utf8'), {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-cache, must-revalidate'
+      'Cache-Control': 'no-store, no-cache, must-revalidate'
     });
   });
 }
@@ -881,10 +881,19 @@ function sendFile(req, res, filePath, allowFallback) {  fs.stat(filePath, (statE
       (isHtml ? '-v' + settingsRev + '-b' + diskBuild() + '-p' + HTML_PIPELINE : '') + '"';
     // 带 ?v=<file mtime> 的 css/js：URL 本身随内容变化，可以放心长缓存 + immutable，
     // 浏览器连 304 都不用发（今天日志里有 585 次 304 协商，全是这些资源）。
-    const versioned = (ext === '.css' || ext === '.js') && /[?&]v=/.test(String(req.url || ''));
-    const cacheControl = versioned
-      ? 'public, max-age=31536000, immutable'
-      : ((cacheable.includes(ext) && !isAvatarFile) ? 'public, max-age=86400' : 'no-cache, must-revalidate');
+    const versioned = (ext === '.css' || ext === '.js') && (/[?&]v=/.test(String(req.url || '')) || String(req.url || '').indexOf('/a/') === 0);
+    let cacheControl;
+    if (isHtml) {
+      // HTML 一律不缓存：页面结构/文案随时会改，缓存住只会让用户看到旧版本
+      // （反复出现"注释删了还看得到""改了文案没生效"都是它）。
+      // 之前用 no-cache 只要求"验证"，浏览器仍可能拿本地副本；no-store 是彻底不存。
+      cacheControl = 'no-store, no-cache, must-revalidate';
+    } else if (versioned) {
+      cacheControl = 'public, max-age=31536000, immutable';
+    } else {
+      cacheControl = (cacheable.includes(ext) && !isAvatarFile)
+        ? 'public, max-age=86400' : 'no-cache, must-revalidate';
+    }
     const headers = {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
       'Cache-Control': cacheControl,
