@@ -750,6 +750,24 @@ function injectSiteMeta(html, origin) {
       (m, open, close) => open + escHtml(meta.siteIcon) + close);
   out = setMetaContent(out, 'og:site_name', escHtml(meta.siteName));
   out = setMetaContent(out, 'og:title', escHtml(meta.siteTitle));
+  /**
+   * 给 css / js 的引用加「文件版本」查询串（?v=<mtime36>）。
+   *
+   * 为什么必须这么做：ETag 只能表达"服务端内容变没变"，
+   * 一旦出现"源文件没变、返回内容变了"（比如之前的类名转换），
+   * 或者浏览器过度信任旧 ETag，用户就会一直看到旧样式 ——
+   * 表现是"页面全乱"，而实际代码是好的，只能靠手动清缓存恢复。
+   * 带上文件自己的 mtime，文件一改 URL 就变，浏览器必然重新下载。
+   */
+  out = out.replace(/(href|src)="(\/(?:css|js)\/[^"?]+)(?:\?[^"]*)?"/g, (m, attr, p) => {
+    try {
+      const st = fs.statSync(path.join(PUBLIC_DIR, p));
+      return attr + '="' + p + '?v=' + Math.floor(st.mtimeMs).toString(36) + '"';
+    } catch (e) {
+      return m;   // 取不到就保留原样，别让资源 404
+    }
+  });
+
   // 页面里埋一份「磁盘上的代码版本」：和 /api/site 返回的 build 不一致 → 提示重启
   out = out.replace(/<head>/i, '<head>\n  <script>window.__BUILD__=' +
     JSON.stringify(diskBuild()) + ';</script>');
