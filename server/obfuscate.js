@@ -181,9 +181,11 @@ function walkStrings(src, onString) {
     const raw = src.slice(start, i);
     if (!closed) { out += raw; continue; }
     const body = raw.slice(1, -1);
+    // 回调需要"字符串前面是什么"，用来识别 getElementById('id') 这种参数
+    const before = src.slice(Math.max(0, start - 40), start);
     let fixed;
     try {
-      fixed = onString(body, quote);
+      fixed = onString(body, quote, before);
     } catch (e) {
       fixed = body;
     }
@@ -193,7 +195,7 @@ function walkStrings(src, onString) {
 }
 
 function transformJs(js, map) {
-  return walkStrings(String(js), (body, quote) => {
+  return walkStrings(String(js), (body, quote, before) => {
     if (!body) return body;
     if (quote === '`') {
       // 模板字符串：只处理 HTML class 属性，绝不碰 ${} 里的表达式
@@ -202,8 +204,39 @@ function transformJs(js, map) {
         return 'class=' + q + names + q;
       });
     }
-    // 普通字符串：太长或含 HTML 标签的不动（那是模板/文案，不是选择器）
-    if (body.length > 120 || body.indexOf('<') !== -1) return body;
+    // 普通字符串里拼 HTML 片段的（'<i class="leaf">' 这种）：
+    // 只替换 class 属性里的类名，别的一概不动。
+    // ⚠️ 踩过的坑：以前这里"含 < 就整串跳过"，
+    //    结果 home.js 用单引号拼出来的落叶 <i class="leaf"> 没被替换，
+    //    与 CSS 的 .leaf-xxxxx 对不上 —— 落叶全部变成不可见的大方块。
+    if (body.indexOf('<') !== -1) {
+      return body.replace(/class=(["'])([^"']*)\1/g, (m, q, v) => {
+        const names = v.split(/\s+/).filter(Boolean).map(c => map[c] || c).join(' ');
+        return 'class=' + q + names + q;
+      });
+    }
+    if (body.length > 120) return body;
+
+    // ⚠️ getElementById 的参数是 **id**，不是类名 —— 绝不能改。
+    //    踩过的坑：pagination 既是 CSS 类名又是元素 id，
+    //    被替换成 pagination-Ik1YZK 后 getElementById 拿到 null，
+    //    整个 bindEvents 抛错、页面只渲染一半。
+    if (/getElementById\s*\(\s*$/.test(before)) return body;
+
+    // 纯 id 选择器（'#xxx'）同理不动
+    if (/^#[\w-]+$/.test(body)) return body;
+
+    // 复合选择器里的 #id 段要保护起来，只替换 .class 段
+    if (body.indexOf('#') !== -1) {
+      const guards = [];
+      const masked = body.replace(/#[\w-]+/g, (m) => {
+        guards.push(m);
+        return '\u0001' + (guards.length - 1) + '\u0001';
+      });
+      const done = replaceNames(masked, map);
+      return done.replace(/\u0001(\d+)\u0001/g, (m, i) => guards[Number(i)] || m);
+    }
+
     if (body.indexOf('.') === -1 && !/\s/.test(body) && !map[body]) return body;
     return replaceNames(body, map);
   });
