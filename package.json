@@ -1,6 +1,6 @@
 {
   "name": "resource-share-site",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "网盘资源分享网站 —— 零依赖 Node 后端 + 原生前端，开箱即用",
   "main": "server/server.js",
