@@ -223,3 +223,87 @@ curl -s -X POST http://127.0.0.1:3000/api/login \
 - ❌ 不要把 `data/.secret.key` 提交到仓库或放进公开备份
 - ❌ 不要在 `/a/` 路径上加 `?v=` 或改缓存策略（URL 已含内容指纹）
 - ❌ 不要用 CRLF 保存 `.sh` 脚本（`.gitattributes` 已统一 LF，克隆时保持默认即可）
+
+---
+
+## 九、版本更新（后台一键更新）
+
+后台左侧菜单 **「版本更新」** 会读取 GitHub 上的最新提交，和本地 git HEAD 比对。
+
+### 9.1 为什么更新不会丢数据
+
+仓库里**只有网站代码**（`server/`、`public/`），`data/` 与 `public/uploads/` 从项目第一天起就在
+`.gitignore` 里，**从未进入版本控制**。所以 `git pull` 只会替换代码文件，碰不到数据。
+
+更新流程还额外做了三件事：
+1. 更新前把 `data/` 里的全部 JSON 与 `.secret.key` 备份到 `data/_pre-update-<时间>/`
+2. 更新后统计 `data/` 里的 JSON 数量，确认数据还在
+3. 记住更新前的 commit，出问题可一键「回滚上一版」
+
+### 9.2 前置条件
+
+| 条件 | 说明 |
+|---|---|
+| 必须是 `git clone` 下来的目录 | 否则无法 `git pull`，页面会提示「不是 git 仓库」 |
+| 服务器能访问 `api.github.com` | 离线环境可忽略此页，手动 `git pull` |
+| **私有仓库要配 `GITHUB_TOKEN`** | 未认证访问私有仓库的 API 会返回 **404**（不是 403），页面会提示 |
+
+```bash
+# 生成一个只读的 fine-grained token（Repository permissions -> Contents: Read-only）
+sudo nano /etc/systemd/system/shiguangwu.service
+# 在 [Service] 段加一行：
+Environment=GITHUB_TOKEN=ghp_你的token
+
+sudo systemctl daemon-reload && sudo systemctl restart shiguangwu
+```
+
+PM2 则在 `ecosystem.config.js` 的 `env` 里加 `GITHUB_TOKEN: '...'`。
+
+### 9.3 使用步骤
+
+1. 打开后台 → 左侧「版本更新」
+2. 点 **检查更新**：显示当前版本、仓库最新版本、最新提交说明
+3. 有新版本时页面会**弹窗询问**是否更新
+4. 点「立即更新」→ 自动备份数据 → `git fetch` + 快进合并
+5. 更新后点「重启服务」（**需要 PM2 / systemd 托管**，未托管时页面会拒绝并提示手动重启）
+6. 出问题点「回滚上一版」
+
+> 服务必须在 PM2 或 systemd 下运行，网页重启才有意义（`process.exit` 后由守护进程拉起）。
+> 裸 `node server/server.js` 前台运行时，页面会明确拒绝重启，避免把站点搞停。
+
+### 9.4 手动更新（等价操作）
+
+```bash
+cd /opt/shiguangwu
+sudo -u www-data git pull --ff-only
+sudo systemctl restart shiguangwu
+```
+
+如果提示有本地改动冲突：
+
+```bash
+sudo -u www-data git stash          # 暂存本地改动
+sudo -u www-data git pull --ff-only
+sudo -u www-data git stash pop      # 需要的话再取回
+```
+
+---
+
+## 十、仓库里有什么 / 没什么
+
+```
+server/        后端（24 个文件）
+public/        前端（91 个文件：html / css / js / assets）
+deploy/        部署配置与文档（含离线恢复脚本 restore.js）
+package.json   ecosystem.config.js   README.md   .gitignore   .gitattributes
+```
+
+**不在仓库里**（`.gitignore` 固定排除）：
+
+| 目录 | 原因 |
+|---|---|
+| `data/` | 用户口令哈希、审计 IP、后台密码哈希、运行日志 |
+| `public/uploads/` | 用户上传图片 |
+| `_tmptest/` `tools/` `_audit/` `docs/` | 测试脚本、截图、开发文档，不属于网站主体 |
+
+> 因此 `git clone` 下来的仓库是「干净的网站主体」，部署后第一次启动会自动创建 `data/`。

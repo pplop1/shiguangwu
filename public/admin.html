@@ -237,6 +237,18 @@
                   </span>
                   <span class="tab-label">备份与恢复</span>
                 </button>
+
+                <button class="page-tab rail-sub" type="button" data-page="update">
+                  <span class="tab-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                         stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M20.2 12a8.2 8.2 0 1 1-2.4-5.8" />
+                      <path d="M20.4 4.4v5.2h-5.2" />
+                      <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+                    </svg>
+                  </span>
+                  <span class="tab-label">版本更新</span>
+                </button>
               </div>
             </nav>
 
@@ -571,6 +583,58 @@
                 <span class="muted" id="backupFileName">还没有选择文件</span>
                 <input type="file" id="backupFile" accept="application/json,.json" hidden />
               </div>
+            </div>
+          </section>
+
+          <section class="admin-page" id="pageUpdate" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">版本更新</h2>
+              <p class="admin-desc">检查仓库有没有新版本；更新只替换代码，不动 data/ 里的数据</p>
+            </div>
+
+            <div class="admin-card" style="margin-top:0">
+              <div class="admin-card-head">
+                <b>版本信息</b>
+                <span class="admin-card-tip" id="updState">还没检查过</span>
+              </div>
+
+              <div class="upd-rows">
+                <div class="upd-row"><span class="upd-k">当前版本</span><code id="updCurrent">—</code></div>
+                <div class="upd-row"><span class="upd-k">仓库最新</span><code id="updLatest">—</code></div>
+                <div class="upd-row"><span class="upd-k">更新源</span><code id="updRepo">—</code></div>
+                <div class="upd-row"><span class="upd-k">运行环境</span><span id="updEnv" class="muted">—</span></div>
+              </div>
+
+              <p class="tip" id="updMsg" style="margin-top:.75rem"></p>
+
+              <div class="row-actions">
+                <button class="btn btn-primary btn-sm" id="updCheckBtn" type="button">检查更新</button>
+                <button class="btn btn-ghost btn-sm" id="updApplyBtn" type="button" hidden>立即更新</button>
+                <button class="btn btn-ghost btn-sm" id="updRestartBtn" type="button" hidden>重启服务</button>
+                <button class="btn btn-ghost btn-sm" id="updRollbackBtn" type="button" hidden>回滚上一版</button>
+              </div>
+            </div>
+
+            <div class="admin-card">
+              <div class="admin-card-head">
+                <b>最新提交</b>
+                <span class="admin-card-tip" id="updDate"></span>
+              </div>
+              <p class="upd-commit" id="updCommitMsg">—</p>
+              <p class="muted" id="updCommitMeta"></p>
+            </div>
+
+            <div class="admin-card">
+              <div class="admin-card-head">
+                <b>更新不会丢数据</b>
+              </div>
+              <ul class="upd-safe">
+                <li>仓库里只有网站代码（<code>server/</code>、<code>public/</code>），
+                    <b>data/ 和 public/uploads/ 从来没有进版本控制</b>，所以拉取新代码不会覆盖它们。</li>
+                <li>每次更新前自动把 <code>data/</code> 备份到 <code>data/_pre-update-时间/</code>。</li>
+                <li>更新完需要重启服务才生效；服务器若没有 PM2/systemd 托管，页面会提示手动重启。</li>
+                <li>新版本有问题时，点「回滚上一版」即可退回更新前的代码（数据同样不受影响）。</li>
+              </ul>
             </div>
           </section>
 

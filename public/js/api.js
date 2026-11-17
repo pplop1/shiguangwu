@@ -433,6 +433,16 @@ const API = {
   
   
   getSync() { return this.request('/sync', { admin: true }); },
+
+  /* ---------- 版本更新（仅站长） ---------- */
+  checkUpdate() { return this.request('/update/check', { admin: true }); },
+  applyUpdate(dryRun) {
+    return this.request('/update/apply', { method: 'POST', body: { dryRun: !!dryRun }, admin: true });
+  },
+  rollbackUpdate(sha) {
+    return this.request('/update/rollback', { method: 'POST', body: sha ? { sha } : {}, admin: true });
+  },
+  restartService() { return this.request('/update/restart', { method: 'POST', admin: true }); },
   
   
   

@@ -41,6 +41,14 @@ module.exports = {
   adminPath: process.env.ADMIN_PATH || '/mgr-9f2c7e',
 
   /**
+   * 更新源：后台「更新检查」页会读这里，比对 GitHub 上最新提交。
+   * 换成你自己的仓库时改这两行即可（格式：用户名/仓库名）。
+   * 服务器需能访问 api.github.com；离线环境可不管这个页面，手动 git pull 更新。
+   */
+  updateRepo: process.env.UPDATE_REPO || 'pplop1/shiguangwu',
+  updateBranch: process.env.UPDATE_BRANCH || 'main',
+
+  /**
    * 协助管理员专用地址（⭐ 和上面的站长地址是两个完全独立的入口）
    *
    * - 站长地址：只用「后台密码」登录，拥有全部权限；

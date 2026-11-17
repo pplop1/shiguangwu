@@ -31,6 +31,7 @@ const reports = require('./reports');     // 失效链接反馈
 const metrics = require('./metrics');     // 每日指标（看板趋势图的数据源）
 const minify = require('./minify');       // 前端 JS/CSS 去注释压缩（降低源码可读性）
 const assets = require('./assets');       // 资源令牌路由（/a/3f9a2b1c，不暴露目录与后缀）
+const update = require('./update');       // 版本检查与更新（基于 git，data/ 不在版本控制内）
 const logger = require('./logger');       // 运行日志（data/logs/，按天分文件）
 const gate = require('./gate');           // 访问密码闸门（站点级口令）
 const backup = require('./backup');       // 一键备份 / 恢复
@@ -522,7 +523,7 @@ function currentUser(req) {
  */
 /** 站点对外地址（sitemap / robots 用；只信任反向代理传来的 https 标记） */
 /** 写请求是否来自同源页面（没有 Origin 的 curl / 脚本放行） */
-function sameOriginRequest(req) {
+function sameOriginRequest(req, allowCookieOnly) {
   const origin = String(req.headers.origin || '');
   if (origin) {
     try {
@@ -540,7 +541,9 @@ function sameOriginRequest(req) {
     req.headers['x-admin-token'] || req.headers['x-staff-token'] || req.headers['x-user-token']
   );
   const hasSessionCookie = /(?:^|;\s*)(sg_admin|sg_staff|sg_user)=/.test(String(req.headers.cookie || ''));
-  if (hasSessionCookie && !hasToken) return false;
+  // 登录/注册/登出/访问密码这类"建立或销毁会话"的接口要豁免：
+  // 它们本来就是靠 Cookie 输入的入口，若一并拒绝，用户注册完再登录后台就会被挡住（实测踩过）。
+  if (hasSessionCookie && !hasToken && !allowCookieOnly) return false;
 
   return true;
 }
@@ -1242,6 +1245,51 @@ async function handleApi(req, res, pathname, query) {
      ⚠️ 恢复属于「覆盖整站数据」的高危操作：
         ① 先校验备份包结构（backup.validate）② 把当前数据另存一份
         ③ 才逐文件原子写入。任何一步失败都不会留下半套数据。 */
+  /* ---------- 更新检查（仅站长） ----------
+     版本号来自 git commit；data/ 不在版本控制里，更新只动代码不动数据。 */
+  if (pathname === '/api/update/check' && method === 'GET') {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: '只有站长可以检查更新' });
+    const caps = await update.capabilities();
+    const r = await update.check();
+    return sendJson(res, 200, { ok: true, data: Object.assign({}, r, {
+      canApply: caps.isGit && caps.supervised && !caps.dirty,
+      isGit: caps.isGit, branch: caps.branch, dirty: caps.dirty, supervised: caps.supervised,
+      state: update.readState()
+    }) });
+  }
+
+  if (pathname === '/api/update/apply' && method === 'POST') {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: '只有站长可以执行更新' });
+    const body = await readBody(req);
+    const r = await update.apply(!!body.dryRun);
+    if (r.ok) {
+      logAction(req, '更新网站代码', { type: '站点更新', id: 'update' },
+        { before: r.before }, { after: r.after });
+    }
+    return sendJson(res, r.ok ? 200 : 400, { ok: !!r.ok, data: r, message: r.message });
+  }
+
+  if (pathname === '/api/update/rollback' && method === 'POST') {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: '只有站长可以回滚' });
+    const body = await readBody(req);
+    const r = await update.rollback(body && body.sha);
+    return sendJson(res, r.ok ? 200 : 400, { ok: !!r.ok, data: r, message: r.message });
+  }
+
+  if (pathname === '/api/update/restart' && method === 'POST') {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: '只有站长可以重启服务' });
+    const caps = await update.capabilities();
+    if (!caps.supervised) {
+      return sendJson(res, 400, {
+        ok: false,
+        message: '当前进程不由 PM2 / systemd 托管，网页重启会导致站点停掉。请联系运维手动重启。'
+      });
+    }
+    sendJson(res, 200, { ok: true, message: '服务将在 1 秒后重启，刷新页面即可' });
+    setTimeout(() => { try { process.exit(0); } catch (e) { /* ignore */ } }, 900);
+    return;
+  }
+
   if (pathname === '/api/backup' && method === 'GET') {
     if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
     // 计数器是延迟落盘的：导出前先写一次，免得备份漏掉最后几秒的浏览量
@@ -2281,7 +2329,10 @@ const server = http.createServer(async (req, res) => {
     if (pathname.startsWith('/api/')) {
       // 写请求只接受同源页面：令牌在自定义头里，本来就不吃 Cookie CSRF，
       // 这一层再加一道，防止恶意站点拿着被泄露的令牌跨源调用。
-      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !sameOriginRequest(req)) {
+      // 「建立会话」的入口豁免 Cookie 兜底规则（Origin 仍照常校验）
+      const AUTH_ENTRY = /^\/api\/(login|logout|staff\/(login|logout)|auth\/(login|register|logout)|gate\/verify)$/;
+      const cookieOnlyOk = AUTH_ENTRY.test(pathname);
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !sameOriginRequest(req, cookieOnlyOk)) {
         return sendJson(res, 403, { ok: false, message: '请求来源不合法' });
       }
       await handleApi(req, res, pathname, parsed.query);

@@ -155,6 +155,7 @@ const Admin = {
     this.refreshAll();
     if (!this.covers.builtin.length && this.can('resource')) this.loadGallery();  
     this.startSyncPoll();                               
+    setTimeout(() => { if (this.page !== 'update') this.checkUpdate(false); }, 2500);
   },
 
   
@@ -324,6 +325,7 @@ const Admin = {
     if (p === 'dashboard') this.refreshAll();
     else if (p === 'notice') this.loadNotices();
     else if (p === 'footer') this.loadFooter();
+    else if (p === 'update') this.checkUpdate(true);
     else if (p === 'users') this.loadUsers();
     else if (p === 'admins') this.loadAdmins();
     else if (p === 'account') this.loadAccount();
@@ -1190,6 +1192,14 @@ const Admin = {
       this.renderSiteIcon();
       UI.toast('已切换为默认图标，点「保存站点信息」后生效');
     });
+    const updCheck = document.getElementById('updCheckBtn');
+    if (updCheck) updCheck.addEventListener('click', () => this.checkUpdate(false));
+    const updApply = document.getElementById('updApplyBtn');
+    if (updApply) updApply.addEventListener('click', () => this.applyUpdate());
+    const updRestart = document.getElementById('updRestartBtn');
+    if (updRestart) updRestart.addEventListener('click', () => this.restartService());
+    const updRollback = document.getElementById('updRollbackBtn');
+    if (updRollback) updRollback.addEventListener('click', () => this.rollbackUpdate());
     const saveGateBtn = document.getElementById('saveGateBtn');
     if (saveGateBtn) saveGateBtn.addEventListener('click', () => this.saveGate());
     document.getElementById('saveFooterBtn').addEventListener('click', () => this.saveFooter());
@@ -1471,6 +1481,7 @@ const Admin = {
     if (skipLoad) return;
     if (target === 'notice') this.loadNotices();
     else if (target === 'footer') this.loadFooter();
+    else if (target === 'update') this.checkUpdate(true);
     else if (target === 'users') this.loadUsers();
     else if (target === 'admins') this.loadAdmins();
     else if (target === 'account') this.loadAccount();
@@ -1923,6 +1934,147 @@ const Admin = {
   },
 
   
+  /* ============ 版本更新 ============ */
+
+  /** 检查更新。silent=true 时不弹提示（页面加载用） */
+  async checkUpdate(silent) {
+    const btn = document.getElementById('updCheckBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '检查中…'; }
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    try {
+      const d = (await API.checkUpdate()) || {};
+      set('updCurrent', d.current || '—');
+      set('updLatest', d.latest || '—');
+      set('updRepo', (d.repo || '—') + (d.branch ? ' · ' + d.branch : ''));
+      set('updDate', d.latestDate ? new Date(d.latestDate).toLocaleString() : '');
+      set('updCommitMsg', d.latestMessage || '—');
+      set('updCommitMeta', [d.latestAuthor, d.latest ? '提交 ' + d.latest : ''].filter(Boolean).join(' · '));
+
+      const env = [];
+      env.push(d.isGit ? 'git 仓库' : '非 git 仓库');
+      env.push(d.supervised ? 'PM2/systemd 托管' : '未托管');
+      if (d.dirty) env.push('有本地改动');
+      set('updEnv', env.join(' · '));
+
+      const applyBtn = document.getElementById('updApplyBtn');
+      const restartBtn = document.getElementById('updRestartBtn');
+      const rollBtn = document.getElementById('updRollbackBtn');
+      const state = document.getElementById('updState');
+      const msg = document.getElementById('updMsg');
+
+      if (!d.ok) {
+        if (state) state.textContent = '无法检查';
+        if (msg) msg.textContent = (d.message || '无法连接更新源') + (d.hint ? '　' + d.hint : '');
+        if (applyBtn) applyBtn.hidden = true;
+        if (restartBtn) restartBtn.hidden = true;
+        return;
+      }
+
+      const hadBefore = !!(d.state && d.state.before);
+      if (d.hasUpdate) {
+        if (state) state.textContent = '有新版本';
+        if (msg) msg.textContent = '发现新版本 ' + d.latest + '，当前是 ' + d.current + '。更新会保留全部数据。';
+        if (applyBtn) { applyBtn.hidden = false; applyBtn.disabled = !d.canApply; }
+        if (restartBtn) restartBtn.hidden = false;
+        if (rollBtn) rollBtn.hidden = !hadBefore;
+
+        if (!silent && !this._updateAsked) {
+          this._updateAsked = true;
+          const go = await this.ask({
+            title: '发现新版本',
+            text: '仓库里有一个新版本（' + d.latest + '）。\n' +
+                  '更新只替换网站代码，data/ 里的资源、用户、设置都不会动，而且更新前会自动备份。\n\n' +
+                  '现在就更新吗？更新完需要重启服务才生效。',
+            okText: '立即更新',
+            cancelText: '稍后再说',
+            danger: false
+          });
+          if (go) return this.applyUpdate();
+        }
+      } else {
+        if (state) state.textContent = '已是最新';
+        if (msg) msg.textContent = '当前已是最新版本（' + d.current + '）。';
+        if (applyBtn) applyBtn.hidden = true;
+        if (restartBtn) restartBtn.hidden = !d.supervised;
+        if (rollBtn) rollBtn.hidden = !hadBefore;
+      }
+    } catch (err) {
+      const state = document.getElementById('updState');
+      const msg = document.getElementById('updMsg');
+      if (state) state.textContent = '检查失败';
+      if (msg) msg.textContent = err.message || '检查失败';
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '检查更新'; }
+    }
+  },
+
+  /** 执行更新（更新前会备份 data/） */
+  async applyUpdate() {
+    const go = await this.ask({
+      title: '确认更新代码',
+      text: '整个过程：备份 data/ → 拉取代码 → 校验数据仍在。\n' +
+            '更新期间站点仍可访问，完成后需要重启服务才生效。',
+      okText: '开始更新',
+      cancelText: '取消',
+      danger: false
+    });
+    if (!go) return;
+
+    const btn = document.getElementById('updApplyBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '更新中…'; }
+    try {
+      const r = (await API.applyUpdate(false)) || {};
+      if (!r.ok) { UI.toast(r.message || '更新失败'); return; }
+      UI.toast(r.changed ? '代码已更新到 ' + r.after + '，请重启服务' : '已是最新版本');
+      if (r.changed) {
+        const restart = await this.ask({
+          title: '更新完成，需要重启',
+          text: r.supervised
+            ? '代码已更新。现在重启服务让它生效吗？重启约 2 秒，期间访问会短暂中断。'
+            : '代码已更新。但当前进程不由 PM2/systemd 托管，网页重启会让站点停掉，' +
+              '请在服务器上手动重启（systemctl restart shiguangwu 或 pm2 restart shiguangwu）。',
+          okText: r.supervised ? '立即重启' : '知道了',
+          cancelText: '稍后',
+          danger: false
+        });
+        if (restart && r.supervised) return this.restartService();
+      }
+      this.checkUpdate(true);
+    } catch (err) {
+      UI.toast(err.message || '更新失败');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '立即更新'; }
+    }
+  },
+
+  async restartService() {
+    try {
+      await API.restartService();
+      UI.toast('服务正在重启…');
+      setTimeout(() => location.reload(), 3000);
+    } catch (err) {
+      UI.toast(err.message || '重启失败');
+    }
+  },
+
+  async rollbackUpdate() {
+    const go = await this.ask({
+      title: '回滚到上一版',
+      text: '会把代码退回更新前的版本（数据同样不受影响）。确认回滚吗？',
+      okText: '回滚',
+      cancelText: '取消'
+    });
+    if (!go) return;
+    try {
+      const r = (await API.rollbackUpdate()) || {};
+      UI.toast(r.message || '已回滚');
+      setTimeout(() => location.reload(), 1500);
+    } catch (err) {
+      UI.toast(err.message || '回滚失败');
+    }
+  },
+
+
   async saveGate() {
     const btn = document.getElementById('saveGateBtn');
     const pwdInput = document.getElementById('gatePwd');
