@@ -12,7 +12,7 @@ PASS | 后台入口不受闸门影响：/staff-x3k9d2 | 200
 PASS | 空密码被拒绝 | 403
 PASS | 空密码的错误文案与设定一致 | 访问密码不正确，请重新输入
 PASS | 错误密码被拒绝 | 403
-PASS | 正确密码 → 下发通行证 Cookie | sg_pass=1797427600404.91e26f1bc2a3938a267a545517d61467; Path
+PASS | 正确密码 → 下发通行证 Cookie | sg_pass=1797517092879.efe006b5dd35085024a6a738c21a49c6; Path
 PASS | 通行证为 HttpOnly + SameSite=Strict
 PASS | 通行证有效期 30 天 | tpOnly; SameSite=Strict; Max-Age=2592000
 PASS | 带通行证后可以正常访问页面

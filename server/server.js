@@ -192,7 +192,11 @@ function applySecurityHeaders(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=(), payment=(), usb=()');
+  // 不把本页暴露给跨域窗口/资源，进一步压缩被嵌入利用的空间
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
   res.setHeader('Content-Security-Policy', [
     "default-src 'self'",
     "img-src 'self' data: blob: https: http:",
@@ -520,12 +524,25 @@ function currentUser(req) {
 /** 写请求是否来自同源页面（没有 Origin 的 curl / 脚本放行） */
 function sameOriginRequest(req) {
   const origin = String(req.headers.origin || '');
-  if (!origin) return true;
-  try {
-    return new URL(origin).host === String(req.headers.host || '');
-  } catch (e) {
-    return false;
+  if (origin) {
+    try {
+      return new URL(origin).host === String(req.headers.host || '');
+    } catch (e) {
+      return false;
+    }
   }
+
+  // 没有 Origin 头。浏览器对跨站的 POST/PUT/DELETE **一定**会带 Origin，
+  // 所以走到这里只可能是非浏览器客户端（curl / 脚本 / 自测）。
+  // 但有个必须堵的口子：如果它同时带了会话 Cookie 却不带任何令牌头，
+  // 说明是在"借用"浏览器里那份 Cookie —— 等于给 CSRF 留了后门。
+  const hasToken = !!(
+    req.headers['x-admin-token'] || req.headers['x-staff-token'] || req.headers['x-user-token']
+  );
+  const hasSessionCookie = /(?:^|;\s*)(sg_admin|sg_staff|sg_user)=/.test(String(req.headers.cookie || ''));
+  if (hasSessionCookie && !hasToken) return false;
+
+  return true;
 }
 
 function requestOrigin(req) {
