@@ -609,9 +609,12 @@
 
               <div class="row-actions">
                 <button class="btn btn-primary btn-sm" id="updCheckBtn" type="button">检查更新</button>
-                <button class="btn btn-ghost btn-sm" id="updApplyBtn" type="button" hidden>立即更新</button>
-                <button class="btn btn-ghost btn-sm" id="updRestartBtn" type="button" hidden>重启服务</button>
-                <button class="btn btn-ghost btn-sm" id="updRollbackBtn" type="button" hidden>回滚上一版</button>
+                <button class="btn btn-ghost btn-sm" id="updApplyBtn" type="button" disabled
+                        title="有新版本时可用">立即更新</button>
+                <button class="btn btn-ghost btn-sm" id="updRestartBtn" type="button" disabled
+                        title="更新后用于让新代码生效">重启服务</button>
+                <button class="btn btn-ghost btn-sm" id="updRollbackBtn" type="button" disabled
+                        title="更新出问题时退回上一版">回滚上一版</button>
               </div>
             </div>
 

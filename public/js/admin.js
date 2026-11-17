@@ -1463,7 +1463,7 @@ const Admin = {
 
   
   switchPage(page, skipLoad = false) {
-    const pages = ['dashboard', 'notice', 'resources', 'users', 'admins', 'account', 'categories', 'netdisks', 'reports', 'footer', 'audit', 'backup'];
+    const pages = ['dashboard', 'notice', 'resources', 'users', 'admins', 'account', 'categories', 'netdisks', 'reports', 'footer', 'audit', 'backup', 'update'];
     const target = pages.includes(page) ? page : 'resources';
     this.page = target;
 
@@ -1965,8 +1965,8 @@ const Admin = {
       if (!d.ok) {
         if (state) state.textContent = '无法检查';
         if (msg) msg.textContent = (d.message || '无法连接更新源') + (d.hint ? '　' + d.hint : '');
-        if (applyBtn) applyBtn.hidden = true;
-        if (restartBtn) restartBtn.hidden = true;
+        if (applyBtn) applyBtn.disabled = true;
+        if (restartBtn) restartBtn.disabled = true;
         return;
       }
 
@@ -1974,9 +1974,9 @@ const Admin = {
       if (d.hasUpdate) {
         if (state) state.textContent = '有新版本';
         if (msg) msg.textContent = '发现新版本 ' + d.latest + '，当前是 ' + d.current + '。更新会保留全部数据。';
-        if (applyBtn) { applyBtn.hidden = false; applyBtn.disabled = !d.canApply; }
-        if (restartBtn) restartBtn.hidden = false;
-        if (rollBtn) rollBtn.hidden = !hadBefore;
+        if (applyBtn) applyBtn.disabled = !d.canApply;
+        if (restartBtn) restartBtn.disabled = false;
+        if (rollBtn) rollBtn.disabled = !hadBefore;
 
         if (!silent && !this._updateAsked) {
           this._updateAsked = true;
@@ -1994,9 +1994,9 @@ const Admin = {
       } else {
         if (state) state.textContent = '已是最新';
         if (msg) msg.textContent = '当前已是最新版本（' + d.current + '）。';
-        if (applyBtn) applyBtn.hidden = true;
-        if (restartBtn) restartBtn.hidden = !d.supervised;
-        if (rollBtn) rollBtn.hidden = !hadBefore;
+        if (applyBtn) applyBtn.disabled = true;
+        if (restartBtn) restartBtn.disabled = !d.supervised;
+        if (rollBtn) rollBtn.disabled = !hadBefore;
       }
     } catch (err) {
       const state = document.getElementById('updState');
