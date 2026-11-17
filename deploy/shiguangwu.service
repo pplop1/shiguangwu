@@ -1,0 +1,40 @@
+[Unit]
+Description=Shiguangwu resource site (Node, zero-dependency)
+Documentation=https://github.com/pplop1/shiguangwu
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 换成你服务器上的实际路径与用户
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/shiguangwu
+ExecStart=/usr/bin/node server/server.js
+Restart=always
+RestartSec=3
+# 崩溃后最多 5 次/10 秒，避免坏配置导致无限重启拖垮机器
+StartLimitBurst=5
+StartLimitIntervalSec=10
+
+Environment=NODE_ENV=production
+Environment=PORT=3000
+# 生产环境建议开着：Cookie 加 Secure 标记（必须配 HTTPS）
+# Environment=COOKIE_SECURE=1
+
+# 日志走 journald，文件日志另有一份在 data/logs/
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=shiguangwu
+
+# ---- 基础加固 ----
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/shiguangwu/data
+# 端口 < 1024 才需要这句；用 3000 端口时保持注释
+# AmbientCapabilities=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target

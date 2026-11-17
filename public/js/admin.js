@@ -423,7 +423,7 @@ const Admin = {
             </td>
             <td>
               <div class="cell-res">
-                <img src="${UI.esc(UI.coverOf(item))}" alt=""
+                <img src="${UI.esc(UI.coverOf(item))}" alt="" loading="lazy" decoding="async"
                      onerror="this.onerror=null;this.src='/assets/covers/default.svg'" />
                 <div>
                   <div class="t">${UI.esc(item.title)}</div>

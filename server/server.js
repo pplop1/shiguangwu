@@ -536,7 +536,25 @@ function requestOrigin(req) {
 function serveStatic(req, res, pathname, search) {
   // 资源令牌：/a/<8位> → 真实文件。对外不出现 /js/xxx.js 这类路径与后缀。
   if (pathname.indexOf(assets.URL_PREFIX) === 0) {
-    const rel = assets.resolve(pathname.slice(assets.URL_PREFIX.length));
+    const token = pathname.slice(assets.URL_PREFIX.length);
+
+    // 打包资源：一个 token 对应多个文件（css 或 js），现场拼接后按内容指纹长缓存
+    const bundle = assets.resolveBundle(token);
+    if (bundle) {
+      const isCss = bundle[0].slice(-4) === '.css';
+      let body = bundle.map(rel => {
+        try { return fs.readFileSync(path.join(PUBLIC_DIR, rel), 'utf8'); } catch (e) { return ''; }
+      }).join('\n');
+      body = assets.rewriteUrls(body);
+      body = isCss ? minify.minifyCss(body) : minify.minifyJs(body);
+      return sendCompressed(req, res, Buffer.from(body, 'utf8'), {
+        'Content-Type': isCss ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'ETag': '"b-' + token + '"'
+      });
+    }
+
+    const rel = assets.resolve(token);
     if (!rel) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('404');
@@ -632,7 +650,8 @@ function sendAdminEntry(req, res, filePath, isStaff) {
     //    这样首屏脚本才能根据「这是站长入口还是管理员入口」来正确决定要不要藏登录界面。
     //    —— 否则：站长令牌（adminToken）存在时打开管理员入口会被错误藏掉登录框，导致管理员进不去。
     const flag = '<script>window.__ADMIN_ENTRY__ = ' + (isStaff ? "'staff'" : "'owner'") + ';</script>';
-    let html = data.toString('utf8').replace('<head>', '<head>\n' + flag);
+    // 先打包（此时资源还是 /css/x.css 原样），再注入站点信息
+    let html = assets.bundleHtml(data.toString('utf8')).replace('<head>', '<head>\n' + flag);
     // 图标、分享卡片与前台一致，但**浏览器标签标题要带「后台管理」前缀**：
     // 站长常同时开着前台和后台两个标签，标题一样就分不清哪个是哪个。
     // 前台标题保持站点标题不变（这里只改后台入口返回的 HTML）。
@@ -643,6 +662,7 @@ function sendAdminEntry(req, res, filePath, isStaff) {
     // 后台页面同样要去掉 HTML 注释：DevTools 里注释是绿色明文，
     // 会直接把「哪个脚本管哪块、入口怎么隔离」这些实现细节交出去。
     html = html.replace(/<!--[\s\S]*?-->/g, '');
+    html = assets.bundleHtml(html);
     html = assets.rewriteUrls(html);
     sendCompressed(req, res, Buffer.from(html, 'utf8'), {
       'Content-Type': 'text/html; charset=utf-8',
@@ -663,6 +683,56 @@ const GZIP_CACHE = new Map();
 const GZIP_CACHE_MAX = 80;
 
 /**
+ * brotli 缓存：同样的文件版本只压一次。
+ * 比 gzip 再小 15%~20%，但首次压缩慢 3~5 倍，所以必须缓存、且用 q=5 而非最高档。
+ */
+const BR_CACHE = new Map();
+const BR_CACHE_MAX = 80;
+const BROTLI_OPTS = {
+  params: {
+    // 质量 9：比 gzip 再小 10%~15%，首次压缩约 3 倍慢，
+    // 但启动预热已经把所有前台资源各压了一遍，访客不会等。
+    [zlib.constants.BROTLI_PARAM_QUALITY]: 9,
+    [zlib.constants.BROTLI_PARAM_SIZE_HINT]: 64 * 1024
+  }
+};
+
+/**
+ * 启动预热：把前台 css/js 预先压好（gzip + brotli）塞进缓存。
+ * 首个访客不用等首次压缩（admin.js 118KB，brotli 首次要 ~40ms）。
+ */
+function warmupAssets() {
+  const targets = [];
+  ['css', 'js'].forEach(dir => {
+    const abs = path.join(PUBLIC_DIR, dir);
+    try {
+      fs.readdirSync(abs).filter(f => /\.(css|js)$/i.test(f))
+        .forEach(f => targets.push(path.join(abs, f)));
+    } catch (e) { /* 目录不存在就跳过 */ }
+  });
+  let done = 0;
+  targets.forEach(fp => {
+    fs.stat(fp, (e1, st) => {
+      if (e1) return;
+      const etag = '"' + st.mtimeMs.toString(36) + '-' + st.size.toString(36) + '"';
+      fs.readFile(fp, (e2, data) => {
+        if (e2) return;
+        zlib.gzip(data, { level: 6 }, (e3, gz) => {
+          if (!e3 && !GZIP_CACHE.has(etag)) GZIP_CACHE.set(etag, gz);
+        });
+        zlib.brotliCompress(data, BROTLI_OPTS, (e4, br) => {
+          if (!e4 && !BR_CACHE.has(etag)) BR_CACHE.set(etag, br);
+          done += 1;
+          if (done === targets.length) {
+            console.log('  ⚡ 已预热 ' + targets.length + ' 个静态资源（gzip + brotli）');
+          }
+        });
+      });
+    });
+  });
+}
+
+/**
  * 统一出口：能 gzip 就 gzip（Node 自带 zlib，零依赖）。
  * @param {Object} headers 基础响应头
  */
@@ -672,12 +742,46 @@ function sendCompressed(req, res, data, headers) {
       : String(headers['Content-Type'] || '').includes('html') ? '.html'
         : String(headers['Content-Type'] || '').includes('svg') ? '.svg' : '';
   const accept = String((req.headers && req.headers['accept-encoding']) || '');
-  if (!COMPRESSIBLE.has(ext) || !/\bgzip\b/i.test(accept)) {
+  const acceptBr = /\bbr\b/i.test(accept);
+  const acceptGzip = /\bgzip\b/i.test(accept);
+  // ⚠️ 必须"gzip 或 br 任一支持"就压：
+  //    以前只判断 gzip，客户端若只发 Accept-Encoding: br 就会被原样返回（未压缩）。
+  if (!COMPRESSIBLE.has(ext) || (!acceptGzip && !acceptBr)) {
     res.writeHead(200, headers);
     return res.end(data);
   }
 
   const key = headers.ETag || '';
+  const wantBr = /\bbr\b/i.test(accept);
+
+  // ① brotli 优先（更小）
+  if (wantBr) {
+    const hit = key ? BR_CACHE.get(key) : null;
+    if (hit) {
+      res.writeHead(200, Object.assign({}, headers, {
+        'Content-Encoding': 'br', 'Vary': 'Accept-Encoding'
+      }));
+      return res.end(hit);
+    }
+    zlib.brotliCompress(data, BROTLI_OPTS, (err, buf) => {
+      if (err) return sendGzip(req, res, data, headers, key);
+      if (key) {
+        if (BR_CACHE.size >= BR_CACHE_MAX) BR_CACHE.delete(BR_CACHE.keys().next().value);
+        BR_CACHE.set(key, buf);
+      }
+      res.writeHead(200, Object.assign({}, headers, {
+        'Content-Encoding': 'br', 'Vary': 'Accept-Encoding'
+      }));
+      res.end(buf);
+    });
+    return;
+  }
+
+  sendGzip(req, res, data, headers, key);
+}
+
+/** gzip 通道（客户端不支持 br 时用，已有缓存逻辑不变） */
+function sendGzip(req, res, data, headers, key) {
   const hit = key ? GZIP_CACHE.get(key) : null;
   if (hit) {
     res.writeHead(200, Object.assign({}, headers, {
@@ -913,13 +1017,14 @@ function sendFile(req, res, filePath, allowFallback) {  fs.stat(filePath, (statE
         return res.end('404');
       }
       if (isHtml) {
-        let html = injectSiteMeta(data.toString('utf8'), requestOrigin(req));
-        // 删掉 HTML 注释：DevTools 里注释是绿色的、内容一目了然，
-        // 等于把实现说明（谁生成顶栏、哪个文件管哪块）白送给访客。
-        // 源码里保留注释便于维护，只在发给浏览器时去掉。
+        let html = data.toString('utf8');
+        // ⚠️ 顺序很关键：先打包，再注入站点信息。
+        //    injectSiteMeta 会给 /css/x.css 追加 ?v=<mtime>，
+        //    打包正则要求 href 紧接引号，先注入就会全部匹配不上（踩过）。
         html = html.replace(/<!--[\s\S]*?-->/g, '');
-        // 资源地址改成 /a/<token>：F12 里看不到 /js/、/css/ 目录与 .js/.css 后缀
-        html = assets.rewriteUrls(html);
+        html = assets.bundleHtml(html);              // 4 css + 7 js → 各 1 个
+        html = injectSiteMeta(html, requestOrigin(req));
+        html = assets.rewriteUrls(html);             // 残余单文件引用 → /a/<token>
         data = Buffer.from(html, 'utf8');
       }
       else {
@@ -2269,6 +2374,7 @@ process.on('unhandledRejection', err => {
 });
 
 server.listen(config.port, () => {
+  warmupAssets();   // 预压前台静态资源，首个访客不用等首次压缩
   console.log('');
   console.log('  ✅ ' + config.siteName + ' 已启动');
   console.log('  --------------------------------------------------');
