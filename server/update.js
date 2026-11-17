@@ -63,6 +63,31 @@ async function localVersion() {
   return r.ok ? r.out : '';
 }
 
+/**
+ * 完整版本信息：语义化版本号（package.json）+ 最近的版本 tag + 提交短 SHA。
+ * 版本号是**给人看**的（v1.2.0），SHA 是**给机器比**的。
+ */
+async function versionInfo() {
+  let pkgVersion = '';
+  try {
+    pkgVersion = String(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version || '');
+  } catch (e) { /* 读不到就空着 */ }
+
+  const tag = await git(['describe', '--tags', '--abbrev=0', '--match', 'v*'], 8000);
+  const sha = await git(['rev-parse', '--short', 'HEAD'], 8000);
+  // 当前提交是否正好在 tag 上（是则版本号就是发布版本，否则是 tag 之后的开发中版本）
+  const exact = await git(['describe', '--tags', '--exact-match', '--match', 'v*'], 8000);
+
+  return {
+    version: pkgVersion ? 'v' + pkgVersion : '',
+    tag: tag.ok ? tag.out.replace(/^v/, '') : '',
+    exactTag: exact.ok ? exact.out.replace(/^v/, '') : '',
+    sha: sha.ok ? sha.out : '',
+    display: (pkgVersion ? 'v' + pkgVersion : '') +
+      (sha.ok ? (pkgVersion ? ' · ' : '') + sha.out : '')
+  };
+}
+
 /** 当前分支 */
 async function currentBranch() {
   const r = await git(['rev-parse', '--abbrev-ref', 'HEAD'], 8000);
@@ -119,15 +144,35 @@ function httpsJson(url, timeoutMs) {
   });
 }
 
-/** 远端最新提交 */
+/** 远端最新提交 + 最新版本 tag */
 async function remoteInfo() {
   const r = await httpsJson('https://api.github.com/repos/' + REPO + '/commits/' + BRANCH);
   if (!r.ok) return { ok: false, message: r.message };
   const d = r.data || {};
   const commit = d.commit || {};
+
+  // 版本 tag（没有 tag 也不影响判断，只是显示成 commit）
+  let latestTag = '';
+  const tr = await httpsJson('https://api.github.com/repos/' + REPO + '/tags?per_page=10', 9000);
+  if (tr.ok && Array.isArray(tr.data)) {
+    const names = tr.data.map(x => String((x && x.name) || '')).filter(n => /^v\d/.test(n));
+    if (names.length) {
+      names.sort((a, b) => {
+        const pa = a.replace(/^v/, '').split('.').map(Number);
+        const pb = b.replace(/^v/, '').split('.').map(Number);
+        for (let i = 0; i < 3; i += 1) {
+          if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+        }
+        return 0;
+      });
+      latestTag = names[names.length - 1].replace(/^v/, '');
+    }
+  }
+
   return {
     ok: true,
     sha: String(d.sha || '').slice(0, 12),
+    tag: latestTag,
     message: String((commit.message || '').split('\n')[0]).slice(0, 200),
     author: String((commit.author || {}).name || '').slice(0, 60),
     date: String((commit.author || {}).date || '')
@@ -142,6 +187,7 @@ async function remoteInfo() {
  */
 async function check() {
   const current = await localVersion();
+  const ver = await versionInfo();
   const remote = await remoteInfo();
 
   if (!remote.ok) {
@@ -155,11 +201,21 @@ async function check() {
   const hasUpdate = !!current && remote.sha !== '' && !remote.sha.startsWith(current) && remote.sha !== current;
   writeState({ lastCheckAt: new Date().toISOString(), lastRemote: remote.sha });
 
+  // 版本号展示：远端有 tag 用 tag，否则退回 commit
+  const localDisplay = ver.display || current || '(未识别)';
+  const remoteDisplay = (remote.tag ? 'v' + remote.tag : '') +
+    (remote.sha ? (remote.tag ? ' · ' : '') + remote.sha : '');
+
   return {
     ok: true,
     hasUpdate,
-    current: current || '(未识别)',
-    latest: remote.sha,
+    current: localDisplay,
+    currentVersion: ver.version,
+    currentTag: ver.tag,
+    currentSha: current,
+    latest: remoteDisplay || remote.sha,
+    latestVersion: remote.tag ? 'v' + remote.tag : '',
+    latestSha: remote.sha,
     latestMessage: remote.message,
     latestAuthor: remote.author,
     latestDate: remote.date,
@@ -305,6 +361,6 @@ async function rollback(sha) {
 
 module.exports = {
   check, apply, rollback, capabilities,
-  localVersion, backupData, readState,
+  localVersion, versionInfo, backupData, readState,
   REPO, BRANCH
 };
