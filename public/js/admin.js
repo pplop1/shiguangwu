@@ -1948,7 +1948,7 @@ const Admin = {
       set('updRepo', (d.repo || '—') + (d.branch ? ' · ' + d.branch : ''));
       set('updDate', d.latestDate ? new Date(d.latestDate).toLocaleString() : '');
       set('updCommitMsg', d.latestMessage || '—');
-      set('updCommitMeta', [d.latestAuthor, d.latest ? '提交 ' + d.latest : ''].filter(Boolean).join(' · '));
+      set('updCommitMeta', d.latestSha ? '提交 ' + String(d.latestSha).slice(0, 7) : '');
 
       const env = [];
       env.push(d.isGit ? 'git 仓库' : '非 git 仓库');

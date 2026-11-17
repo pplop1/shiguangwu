@@ -28,7 +28,17 @@ curl -s -o /dev/null -w "%{http_code}\n" https://api.github.com/repos/pplop1/shi
 | 后台「检查更新」读最新提交/版本号 | **Personal Access Token** | Contents: **Read-only** | 服务环境变量 `GITHUB_TOKEN` |
 | 更新时 `git pull` 拉代码 | **Deploy Key**（SSH 密钥） | **只读**（默认） | 服务器 `~/.ssh/` + 仓库 Deploy keys |
 
-### 2.1 生成 Token（只给"检查更新"用）
+### 2.0 先说结论：检查更新**不需要** Token
+
+服务端检测新版本时优先走 `git ls-remote origin`，用的是服务器上**已有的 SSH key**（就是平时 `git push` 那把）。所以：
+
+- ✅ 私有仓库照样能查
+- ✅ 不需要 Personal Access Token
+- ✅ 不消耗 GitHub API 的 60 次/小时限额
+
+**只有当 `git ls-remote` 失败时**（比如服务器没有配 deploy key / 只有 HTTPS 没凭据），才回退到 GitHub API —— 那种情况下私有仓库才需要 Token。
+
+### 2.1 生成 Token（仅在回退到 GitHub API 时需要）
 
 1. GitHub → **Settings**（个人设置，不是仓库设置）
 2. **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**

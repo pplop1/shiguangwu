@@ -144,14 +144,66 @@ function httpsJson(url, timeoutMs) {
   });
 }
 
-/** 远端最新提交 + 最新版本 tag */
+/**
+ * 远端最新提交 + 最新版本 tag。
+ *
+ * ⚠️ 优先用 `git ls-remote`：它走服务器上**已有的 SSH key**，
+ *    私有仓库也能读，不需要 Personal Access Token，也不吃 GitHub API 限流。
+ *    GitHub API 只作为兜底（公开仓库、或配了 GITHUB_TOKEN 的场景）。
+ */
 async function remoteInfo() {
+  const heads = await git(['ls-remote', 'origin', 'refs/heads/' + BRANCH], 20000);
+  if (heads.ok && heads.out) {
+    const first = heads.out.split('\n').filter(Boolean)[0] || '';
+    const sha = (first.split(/\s+/)[0] || '').slice(0, 12);
+
+    // 版本 tag：取远端所有 v* 标签，按语义化版本比较取最大
+    let tag = '';
+    const tagsRes = await git(['ls-remote', '--tags', 'origin', 'v*'], 20000);
+    if (tagsRes.ok && tagsRes.out) {
+      const names = tagsRes.out.split('\n')
+        .map(l => (l.split('refs/tags/')[1] || '').replace(/\^\{\}$/, '').trim())
+        .filter(n => /^v\d/.test(n));
+      const uniq = [...new Set(names)];
+      if (uniq.length) {
+        uniq.sort((a, b) => {
+          const pa = a.replace(/^v/, '').split('.').map(Number);
+          const pb = b.replace(/^v/, '').split('.').map(Number);
+          for (let i = 0; i < 3; i += 1) {
+            if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+          }
+          return 0;
+        });
+        tag = uniq[uniq.length - 1].replace(/^v/, '');
+      }
+    }
+
+    // 提交说明：本地若已有 origin/<branch> 引用就直接读（不额外联网）
+    let message = '';
+    let author = '';
+    let date = '';
+    const log = await git(['log', '-1', '--format=%s%n%an%n%aI', 'origin/' + BRANCH], 8000);
+    if (log.ok && log.out) {
+      const parts = log.out.split('\n');
+      message = String(parts[0] || '').slice(0, 200);
+      author = String(parts[1] || '').slice(0, 60);
+      date = String(parts[2] || '');
+    }
+
+    return { ok: true, sha, tag, message, author, date, source: 'git' };
+  }
+
+  // 兜底：GitHub API（公开仓库无需 token；私有仓库需 GITHUB_TOKEN）
   const r = await httpsJson('https://api.github.com/repos/' + REPO + '/commits/' + BRANCH);
-  if (!r.ok) return { ok: false, message: r.message };
+  if (!r.ok) {
+    return {
+      ok: false,
+      message: r.message + '（git ls-remote 也失败：' + (heads.err || '无输出').slice(0, 120) + '）'
+    };
+  }
   const d = r.data || {};
   const commit = d.commit || {};
 
-  // 版本 tag（没有 tag 也不影响判断，只是显示成 commit）
   let latestTag = '';
   const tr = await httpsJson('https://api.github.com/repos/' + REPO + '/tags?per_page=10', 9000);
   if (tr.ok && Array.isArray(tr.data)) {
@@ -175,7 +227,8 @@ async function remoteInfo() {
     tag: latestTag,
     message: String((commit.message || '').split('\n')[0]).slice(0, 200),
     author: String((commit.author || {}).name || '').slice(0, 60),
-    date: String((commit.author || {}).date || '')
+    date: String((commit.author || {}).date || ''),
+    source: 'api'
   };
 }
 
@@ -190,11 +243,18 @@ async function check() {
   const ver = await versionInfo();
   const remote = await remoteInfo();
 
+  const localDisplay = ver.display || current || '(未识别)';
+
   if (!remote.ok) {
     return {
-      ok: false, hasUpdate: false, current,
+      ok: false, hasUpdate: false,
+      current: localDisplay,          // 失败时也要带版本号，不能只显示 commit
+      currentVersion: ver.version,
+      currentTag: ver.tag,
+      currentSha: current,
+      latest: '—',
       message: remote.message,
-      hint: '服务器需要能访问 api.github.com；离线环境可忽略此页，手动 git pull 更新。'
+      hint: '服务器需要能访问 GitHub（git ls-remote 或 api.github.com）；离线环境可手动 git pull 更新。'
     };
   }
 
@@ -202,9 +262,9 @@ async function check() {
   writeState({ lastCheckAt: new Date().toISOString(), lastRemote: remote.sha });
 
   // 版本号展示：远端有 tag 用 tag，否则退回 commit
-  const localDisplay = ver.display || current || '(未识别)';
+  const shortSha = String(remote.sha || '').slice(0, 7);
   const remoteDisplay = (remote.tag ? 'v' + remote.tag : '') +
-    (remote.sha ? (remote.tag ? ' · ' : '') + remote.sha : '');
+    (shortSha ? (remote.tag ? ' · ' : '') + shortSha : '');
 
   return {
     ok: true,
