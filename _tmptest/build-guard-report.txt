@@ -1,8 +1,0 @@
-PASS | /health 返回进程代码版本 | 1ef73897a2
-PASS | 进程版本在 /health 与 /api/site 一致
-PASS | 页面里注入了磁盘代码版本
-PASS | 页面版本与进程版本一致（正常情况不该提示） | 1ef73897a2 / 1ef73897a2
-PASS | 正常情况下没有「服务端没重启」提示条
-PASS | 改了后端没重启时，页面出现醒目提示 | 服务端代码已更新，但当前进程还是旧版本请重启服务：关掉启动窗口，重新双击 restart.bat（或 start.bat
-PASS | 提示条固定在页面顶部（不会被滚动带走）
-PASS | 未知接口 404 文案带「请重启」提示 | {"ok":false,"message":"接口不存在：/api/definitely-not-exist（如果刚更新过代码，请重启服务：关掉黑窗口重新双击 
