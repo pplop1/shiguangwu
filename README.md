@@ -1,21 +1,59 @@
 # 📦 拾光坞 · 网盘资源分享网站
 
-一个开箱即用的网盘资源分享站：**精美前台 + 零依赖后端 + 后台管理**，不用装数据库、不用 `npm install`，双击就能跑。
+一个开箱即用的网盘资源分享站：**精美前台 + 零依赖后端 + 后台管理**，不用装数据库、不用 `npm install`，`node server/server.js` 就能跑。
 
 ---
 
-## 一、3 步启动
+## 一、启动
 
-1. 确认电脑装了 **Node.js**（[官网下载](https://nodejs.org)，一路下一步即可）
-2. 双击项目根目录的 **`start.bat`**
-3. 浏览器自动打开 <http://localhost:3000> —— 搞定 ✅
+需要 **Node.js ≥ 18**（零依赖，不需要 `npm install`）。
 
-> 也可以手动启动：在本目录打开命令行，执行 `node server/server.js`
-> 那个黑色命令行窗口**不能关**，关掉网站就停了。
+```bash
+node server/server.js                 # 默认 3000 端口
+PORT=8080 node server/server.js       # 换端口
+```
 
-> 🔁 **改了 `server/` 里的代码必须重启**（改 `public/` 下的样式和脚本只需刷新页面）。
-> 重启请双击 **`restart.bat`**：它会自动关掉占着 3000 端口的旧进程再启动。
-> 忘了重启时，页面顶部会出现一条琥珀色提示条提醒你（这是 2026-10-26 加的自查机制）。
+生产环境（Linux）用 systemd 或 PM2 常驻，详见 **[deploy/Linux部署与运维.md](deploy/Linux部署与运维.md)**。
+
+> 🔁 改了 `server/` 里的代码**必须重启**；改 `public/` 下的样式和脚本刷新即可。
+
+---
+
+## 二、后台入口与默认密码
+
+| 项 | 值 |
+|---|---|
+| 后台地址 | <http://localhost:3000/mgr-9f2c7e> |
+| **默认密码** | **`admin123`** |
+
+> ⚠️ **默认密码仅用于首次安装**。登录后请立刻到「账户设置」改成自己的密码。
+> 改过之后以 `data/settings.json` 里的哈希为准，`config.js` 的默认值不再参与校验。
+
+**忘记密码怎么办**：删掉 `data/settings.json` 里的 `adminPasswordHash` 字段，重启服务，
+后台就会恢复成默认 `admin123`（改完记得再设一次新密码）。
+
+生产环境更推荐用环境变量注入初始密码：
+
+```bash
+ADMIN_PASSWORD='你的强密码' node server/server.js
+```
+
+---
+
+## 三、目录说明
+
+```
+server/        后端（零依赖 Node，24 个文件）
+public/        前端（html / css / js / assets）
+deploy/        部署配置、运维文档、发版工具
+data/          运行数据（自动生成，不进仓库）
+public/uploads/ 上传图片（不进仓库）
+```
+
+> 仓库里**只有网站主体**：`data/`、`public/uploads/`、测试脚本与开发文档都在 `.gitignore` 中，
+> 所以克隆下来不会带上任何用户数据。
+
+---
 
 > 🔑 **后台令牌**：`POST /api/login` 返回随机令牌，请求时放在 `X-Admin-Token` 里。
 > 2026-10-28 起**不再支持把后台密码直接当令牌用**（那条兼容路径会让伪造请求触发同步哈希、可打瘫服务）。
@@ -23,7 +61,8 @@
 
 > 🩺 **数据文件损坏时服务会明确报错并要求重启**，不会再把「读不出来」当成「没有数据」。
 > 坏文件会被改名成 `xxx.json.corrupt-<时间戳>` 留档，控制台/接口会提示是哪个文件；
-> 修好（或从 `data/_restore-backup-*` / `*.bak-*` 还原）后双击 `restart.bat` 即可。
+> 修好（或从 `data/_restore-backup-*` / `*.bak-*` 还原）后重启服务即可：
+> `node server/server.js`，生产环境 `sudo systemctl restart shiguangwu`。
 
 | 地址 | 说明 |
 | --- | --- |
@@ -47,7 +86,6 @@
 
 ```
 share/
-├── start.bat                  ← 双击启动网站
 ├── package.json               ← 项目说明（没有第三方依赖）
 │
 ├── server/                    【后端】纯 Node 原生，无需安装任何库
@@ -329,11 +367,11 @@ share/
 
 ## 八、常见问题
 
-**Q：双击 start.bat 一闪而过 / 提示 Node 未找到？**
-说明没装 Node.js。去 <https://nodejs.org> 下载 LTS 版安装，再重开 `start.bat`。
+**Q：`node server/server.js` 提示 command not found？**
+说明没装 Node.js。去 <https://nodejs.org> 下载 LTS 版安装，再执行 `node -v` 确认。
 
 **Q：网页打不开，提示"连接不上后端服务"？**
-命令行窗口是不是被关了？重新双击 `start.bat`。
+命令行窗口是不是被关了？重新执行 `node server/server.js`。
 
 **Q：改了代码没生效？**
 - 改 HTML / CSS / JS：按 `Ctrl + F5` 强制刷新浏览器
