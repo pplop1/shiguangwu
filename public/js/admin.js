@@ -1203,6 +1203,13 @@ const Admin = {
     const saveGateBtn = document.getElementById('saveGateBtn');
     if (saveGateBtn) saveGateBtn.addEventListener('click', () => this.saveGate());
     document.getElementById('saveFooterBtn').addEventListener('click', () => this.saveFooter());
+    document.getElementById('saveAboutBtn').addEventListener('click', () => this.saveAbout());
+    document.getElementById('resetAboutBtn').addEventListener('click', () => {
+      document.getElementById('homeAboutInput').value = '';
+      document.getElementById('homeAboutMode').value = 'text';
+      UI.toast('已清空，点「保存首页文字」后生效');
+    });
+
     document.getElementById('resetFooterBtn').addEventListener('click', () => {
       document.getElementById('footerContent').value = '';
       this.saveFooter();
@@ -1916,6 +1923,8 @@ const Admin = {
       this._siteIcon = f.siteIcon || '';
       this.renderSiteIcon();
       document.getElementById('footerContent').value = f.footerContent || '';
+      document.getElementById('homeAboutInput').value = f.homeAbout || '';
+      document.getElementById('homeAboutMode').value = f.homeAboutMode === 'html' ? 'html' : 'text';
       
       const gateOn = document.getElementById('gateEnabled');
       const gatePwd = document.getElementById('gatePwd');
@@ -2142,6 +2151,24 @@ const Admin = {
       UI.toast('图标已上传，点「保存站点信息」后生效');
     } catch (err) {
       UI.toast(err.message);
+    }
+  },
+
+  /** 保存首页「关于本站」文字（含 text / html 两种形式） */
+  async saveAbout() {
+    const btn = document.getElementById('saveAboutBtn');
+    const text = document.getElementById('homeAboutInput').value || '';
+    const mode = document.getElementById('homeAboutMode').value === 'html' ? 'html' : 'text';
+    if (text.length > 20000) { UI.toast('内容最多 20000 个字符'); return; }
+
+    if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
+    try {
+      await API.updateSettings({ homeAbout: text, homeAboutMode: mode });
+      UI.toast('首页文字已保存');
+    } catch (err) {
+      UI.toast(err.message || '保存失败');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '保存首页文字'; }
     }
   },
 

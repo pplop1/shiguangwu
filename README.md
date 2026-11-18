@@ -432,3 +432,59 @@ python tools/gen-covers.py    # 重新生成内置封面图
 
 本站仅收集整理互联网公开分享的网盘链接，不存储任何文件。
 如内容侵犯了您的权益，请联系管理员删除。
+
+---
+
+## 十一、配置与部署（Git 托管）
+
+### 环境变量
+
+复制模板后按需修改（`.env` 已在 `.gitignore` 中，不会被提交）：
+
+```bash
+cp .env.example .env
+```
+
+| 变量 | 作用 | 默认 |
+|---|---|---|
+| `PORT` | 监听端口 | `3000` |
+| `ADMIN_PASSWORD` | 后台**初始**密码（后台改过后失效） | `admin123` |
+| `ADMIN_PATH` | 后台入口路径 | `/mgr-9f2c7e` |
+| `GITHUB_TOKEN` | 仅在 `git ls-remote` 不可用时需要 | 空 |
+| `UPDATE_REPO` | 更新源（用户名/仓库名） | `pplop1/shiguangwu` |
+| `UPDATE_BRANCH` | 更新分支 | `main` |
+
+命令行传参优先于 `.env`：`PORT=8080 node server/server.js`。
+
+### 后台「版本更新」
+
+左侧菜单 → 「版本更新」：
+
+- 检测新版本走 **`git ls-remote`**（用服务器已有的 SSH key），私有仓库也能用，**不需要 Token**
+- 有新版本会弹窗询问；更新只替换代码，`data/` 不在版本控制内，**不会丢数据**
+- 更新前自动备份 `data/`；出错可「回滚上一版」
+- 重启服务需要 PM2 / systemd 托管，裸 `node` 运行时会提示手动重启
+
+### 发版
+
+```bash
+node deploy/bump-version.js minor "新增首页文字自定义"
+git push && git push --tags
+```
+
+详见 **[deploy/Git仓库与版本管理.md](deploy/Git仓库与版本管理.md)**。
+
+---
+
+## 十二、首页文字自定义
+
+后台「站点设置」→ **首页文字** 卡片：
+
+| 形式 | 说明 |
+|---|---|
+| **普通文字** | 直接写，换行与空行都保留；`<b>` 这类标签会按原文显示 |
+| **HTML 代码** | 用 `<p> <strong> <a> <ul> <h3>` 等排版，保存后按代码渲染 |
+
+- 留空 = 使用 `index.html` 里的原生「关于本站」文案（默认行为不变）
+- HTML 模式会做白名单净化：脚本、样式、iframe、`on*` 事件、`javascript:` 链接一律移除
+- 内容最多 20000 字符

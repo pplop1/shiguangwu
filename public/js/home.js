@@ -16,6 +16,7 @@ const HomeApp = {
     }
 
     UI.setSiteInfo(this.site);
+    this.renderAbout(this.site);
 
     this.splitTitle();          
     Search.init();
@@ -62,6 +63,36 @@ const HomeApp = {
     h1.innerHTML = Array.from(text)
       .map(ch => '<span class="ttl-ch">' + UI.esc(ch) + '</span>')
       .join('');
+  },
+
+  /**
+   * 渲染首页「关于本站」。
+   * 内容为空 → 保留 index.html 里的原生文案（默认行为完全不变）；
+   * 有内容 → 按模式渲染：text 保留换行并转义，html 走白名单净化。
+   */
+  renderAbout(site) {
+    const box = document.querySelector('.home-about');
+    if (!box) return;
+
+    const f = (site && site.footer) || site || {};
+    const about = String(f.homeAbout || '');
+    if (!about.trim()) return;                 // 没自定义就用原生段落
+
+    const mode = f.homeAboutMode === 'html' ? 'html' : 'text';
+
+    // 只清正文，保留 <h2> 小标题
+    Array.from(box.children).forEach((el) => {
+      if (el.tagName !== 'H2') el.remove();
+    });
+
+    const body = document.createElement('div');
+    body.className = 'home-about-body';
+    if (mode === 'html') {
+      body.innerHTML = UI.sanitizeHtml(about);
+    } else {
+      body.innerHTML = UI.esc(about).replace(/\n/g, '<br>');
+    }
+    box.appendChild(body);
   },
 
   initTheme() {

@@ -1,6 +1,59 @@
 
 
 const UI = {
+  /**
+   * 净化管理员填写的 HTML（首页「关于本站」的代码模式用）。
+   * 零依赖白名单：删危险标签、删 on* 事件、删 javascript:/data: 协议、删 style。
+   * 站长的输入也只有站内可见，但没有中间层过滤的 innerHTML 一律走这里。
+   */
+  sanitizeHtml(input) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = String(input || '');
+
+    const DROP = new Set(['script', 'style', 'iframe', 'frame', 'object', 'embed', 'applet',
+      'form', 'input', 'textarea', 'select', 'button', 'link', 'meta', 'base',
+      'svg', 'math', 'audio', 'video', 'source', 'track', 'portal']);
+    const SAFE_TAGS = new Set(['P', 'BR', 'HR', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'DEL', 'INS',
+      'MARK', 'SMALL', 'SUB', 'SUP', 'A', 'UL', 'OL', 'LI', 'DL', 'DT', 'DD',
+      'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'CODE', 'PRE', 'SPAN', 'DIV',
+      'IMG', 'FIGURE', 'FIGCAPTION', 'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH', 'CAPTION']);
+
+    const walk = (node) => {
+      Array.from(node.children).forEach((el) => {
+        const tag = el.tagName;
+        const low = tag.toLowerCase();
+
+        if (DROP.has(low) || !SAFE_TAGS.has(tag)) { el.remove(); return; }
+
+        Array.from(el.attributes).forEach((a) => {
+          const name = a.name.toLowerCase();
+          const val = String(a.value || '');
+          if (name.startsWith('on')) { el.removeAttribute(a.name); return; }
+          if (name === 'style') { el.removeAttribute(a.name); return; }
+          if (name === 'href' || name === 'src' || name === 'action') {
+            if (/^\s*(javascript|vbscript|data):/i.test(val)) el.removeAttribute(a.name);
+            else if (!/^(https?:|mailto:tel:|\/|#|\.\/)/i.test(val)) el.removeAttribute(a.name);
+          }
+        });
+
+        if (tag === 'A') {
+          el.setAttribute('target', '_blank');
+          el.setAttribute('rel', 'noopener noreferrer');
+        }
+        if (tag === 'IMG') {
+          const src = el.getAttribute('src') || '';
+          if (!/^(https?:|\/)/i.test(src)) { el.remove(); return; }
+          if (!el.getAttribute('alt')) el.setAttribute('alt', '');
+        }
+        walk(el);
+      });
+    };
+
+    walk(tpl.content);
+    return tpl.innerHTML;
+  },
+
+
   categories: [],
   netdisks: [],
   defaultCover: '/assets/covers/default.svg',

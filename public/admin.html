@@ -545,6 +545,36 @@
                 <button class="btn btn-ghost btn-sm" id="resetFooterBtn" type="button">恢复默认</button>
               </div>
             </div>
+
+            <div class="admin-card">
+              <div class="admin-card-head">
+                <b>首页文字</b>
+                <span class="admin-card-tip">留空 = 用默认的「关于本站」文案</span>
+              </div>
+
+              <div class="field">
+                <label for="homeAboutMode">输入形式</label>
+                <select class="input" id="homeAboutMode">
+                  <option value="text">普通文字（换行会保留，标签按原文显示）</option>
+                  <option value="html">HTML 代码（用标签排版，保存后按代码渲染）</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="homeAboutInput">关于本站</label>
+                <textarea class="textarea code-input" id="homeAboutInput" rows="9"
+                          placeholder="普通文字：直接写就行，空行和换行都会保留&#10;HTML 代码：可以写 &lt;p&gt; &lt;strong&gt; &lt;a&gt; &lt;ul&gt;&lt;li&gt; &lt;h3&gt; 等标签"></textarea>
+                <p class="tip" id="homeAboutTip">
+                  保存后显示在首页底部的「关于本站内容」区块。选 HTML 时，脚本、样式、
+                  iframe、on* 事件以及 javascript: 链接会被自动移除，只保留排版类标签。
+                </p>
+              </div>
+
+              <div class="row-actions">
+                <button class="btn btn-primary btn-sm" id="saveAboutBtn" type="button">保存首页文字</button>
+                <button class="btn btn-ghost btn-sm" id="resetAboutBtn" type="button">恢复默认</button>
+              </div>
+            </div>
           </section>
 
           <section class="admin-page" id="pageBackup" hidden>

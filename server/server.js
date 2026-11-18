@@ -6,6 +6,10 @@
  * ============================================================
  */
 
+// ⚠️ 必须第一行：先把 .env 读进 process.env，
+//    否则 config.js 里 require 时就求值的 PORT / ADMIN_PASSWORD 会读不到。
+require('./env');
+
 const http = require('http');
 const fs = require('fs');
 const path = require('path');

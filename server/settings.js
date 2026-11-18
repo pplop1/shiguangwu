@@ -31,6 +31,9 @@ const DEFAULTS = {
   siteTitle: '',              // 浏览器标签页标题（空 = 站点名称 + 默认后缀）
   siteIcon: '',               // 站点图标 URL（空 = /favicon.svg）
   footerContent: '',          // 自定义页脚内容（空 = 用默认页脚）
+  // 首页「关于本站」自定义内容：空 = 用 index.html 里的原生文案
+  homeAbout: '',
+  homeAboutMode: 'text',      // 'text' 普通文字（保留换行）| 'html' 代码形式
   adminPasswordHash: '',      // 后台密码哈希："salt:hash"（scrypt）
   // 访问密码（站点级闸门）：开启后未通过验证的访客只能看到密码页
   gateEnabled: false,
@@ -103,6 +106,8 @@ function read() {
     siteTitle: now.siteTitle || '',
     siteIcon: now.siteIcon || '',
     footerContent: now.footerContent || '',
+    homeAbout: now.homeAbout || '',
+    homeAboutMode: now.homeAboutMode === 'html' ? 'html' : 'text',
     gateEnabled: !!now.gateEnabled,
     hasGatePassword: !!now.gatePasswordHash,
     adminPasswordHash: now.adminPasswordHash || '',
@@ -123,6 +128,8 @@ function publicRead() {
     siteTitle: all.siteTitle,
     siteIcon: all.siteIcon,
     footerContent: all.footerContent,
+    homeAbout: all.homeAbout || '',
+    homeAboutMode: all.homeAboutMode === 'html' ? 'html' : 'text',
     // 访问密码只暴露「开没开 / 设没设」，绝不返回哈希或明文
     gateEnabled: !!all.gateEnabled,
     hasGatePassword: !!all.hasGatePassword,   // read() 只给布尔，不给哈希
@@ -193,6 +200,18 @@ function update(input = {}, opts = {}) {
     if (title.length > 60) throw badRequest('标签页标题最多 60 个字');
     now.siteTitle = title;
   }
+  // 首页「关于本站」：文字或 HTML 两种形式，站长自己写（只有站长能改，无需过度限制）
+  if (input.homeAbout !== undefined) {
+    const about = String(input.homeAbout || '');
+    if (about.length > 20000) throw badRequest('首页文字最多 20000 个字符');
+    now.homeAbout = about;
+  }
+  if (input.homeAboutMode !== undefined) {
+    const mode = String(input.homeAboutMode || '').toLowerCase();
+    if (mode !== 'text' && mode !== 'html') throw badRequest('首页文字的格式只能是 text 或 html');
+    now.homeAboutMode = mode;
+  }
+
   if (input.siteIcon !== undefined) {
     const icon = String(input.siteIcon || '').trim();
     // 只接受本站上传目录或内置资源，避免被塞外链/恶意地址
