@@ -1381,6 +1381,90 @@ async function handleApi(req, res, pathname, query) {
     // item 里带 path 与 key —— 站长创建后立刻能看到并复制给本人
     return sendJson(res, 201, { ok: true, data: item, message: '管理员已添加，请把专属地址和密钥发给他' });
   }
+  /* ---------- 批量删除（管理员 / 网盘 / 分组）----------
+     统一约定：body 里给 id（或 name）数组，逐条按**单条删除的既有规则**处理。
+     不满足条件的（分组非空、网盘被引用）不删，把原因带回去 ——
+     批量与单条的约束完全一致，不会出现"批量能删掉单条不让删的"。 */
+  if (pathname === '/api/admins/batch-delete' && method === 'POST') {
+    if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const ids = Array.isArray(body.ids) ? body.ids.map(String).slice(0, 100) : [];
+    if (!ids.length) return sendJson(res, 400, { ok: false, message: '没有选择要删除的管理员' });
+    const skipped = [];
+    let deleted = 0;
+    for (const id of ids) {
+      try {
+        const item = admins.list().find(a => a.id === id);
+        if (!item) { skipped.push({ key: id, reason: '已不存在' }); continue; }
+        const gone = admins.remove(id, item.rev);
+        if (!gone) { skipped.push({ key: id, reason: '已不存在' }); continue; }
+        deleted += 1;
+      } catch (err) {
+        skipped.push({ key: id, reason: err.message || '删除失败' });
+      }
+    }
+    if (deleted) logAction(req, '批量删除管理员', { type: '管理员', id: 'batch' },
+      null, { 数量: deleted, 跳过: skipped.length });
+    return sendJson(res, 200, {
+      ok: true, data: { deleted, skipped },
+      message: '已删除 ' + deleted + ' 位管理员' + (skipped.length ? '，' + skipped.length + ' 位未删除' : '')
+    });
+  }
+
+  if (pathname === '/api/netdisks/batch-delete' && method === 'POST') {
+    if (!can(req, 'footer')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const names = Array.isArray(body.names) ? body.names.map(String).slice(0, 100) : [];
+    if (!names.length) return sendJson(res, 400, { ok: false, message: '没有选择要删除的网盘' });
+    const skipped = [];
+    let deleted = 0;
+    for (const name of names) {
+      try {
+        const item = netdisks.readAll().find(n => n.name === name);
+        if (!item) { skipped.push({ key: name, reason: '已不存在' }); continue; }
+        const okDel = netdisks.remove(name, item.rev);
+        if (!okDel) { skipped.push({ key: name, reason: '已不存在' }); continue; }
+        deleted += 1;
+      } catch (err) {
+        skipped.push({ key: name, reason: err.message || '删除失败' });
+      }
+    }
+    if (deleted) logAction(req, '批量删除网盘', { type: '网盘', id: 'batch' },
+      null, { 数量: deleted, 跳过: skipped.length });
+    return sendJson(res, 200, {
+      ok: true, data: { deleted, skipped },
+      message: '已删除 ' + deleted + ' 个网盘' + (skipped.length ? '，' + skipped.length + ' 个未删除' : '')
+    });
+  }
+
+  if (pathname === '/api/groups/batch-delete' && method === 'POST') {
+    if (!can(req, 'resource')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    const ids = Array.isArray(body.ids) ? body.ids.map(String).slice(0, 100) : [];
+    if (!ids.length) return sendJson(res, 400, { ok: false, message: '没有选择要删除的分组' });
+    const skipped = [];
+    let deleted = 0;
+    const catCountOf = (gid) => (categories.readAll() || [])
+      .filter(c => (c.groupId || 'general') === gid).length;
+    for (const id of ids) {
+      try {
+        const item = groups.readAll().find(g => g.id === id);
+        if (!item) { skipped.push({ key: id, reason: '已不存在' }); continue; }
+        const gone = groups.remove(id, item.rev, catCountOf(id));
+        if (!gone) { skipped.push({ key: id, reason: '已不存在' }); continue; }
+        deleted += 1;
+      } catch (err) {
+        skipped.push({ key: id, reason: err.message || '删除失败' });
+      }
+    }
+    if (deleted) logAction(req, '批量删除分组', { type: '分组', id: 'batch' },
+      null, { 数量: deleted, 跳过: skipped.length });
+    return sendJson(res, 200, {
+      ok: true, data: { deleted, skipped },
+      message: '已删除 ' + deleted + ' 个分组' + (skipped.length ? '，' + skipped.length + ' 个未删除' : '')
+    });
+  }
+
   /* ---------- 重置某位管理员的密钥与专属地址（仅站长） ---------- */
   const adminRegenMatch = pathname.match(/^\/api\/admins\/([^/]+)\/regenerate$/);
   if (adminRegenMatch && method === 'POST') {

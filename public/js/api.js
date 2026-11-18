@@ -466,6 +466,17 @@ const API = {
   addAdmin(data) {
     return this.request('/admins', { method: 'POST', body: data, admin: true });
   },
+  /* ---------- 批量删除 ---------- */
+  batchDeleteAdmins(ids) {
+    return this.request('/admins/batch-delete', { method: 'POST', body: { ids }, admin: true });
+  },
+  batchDeleteNetdisks(names) {
+    return this.request('/netdisks/batch-delete', { method: 'POST', body: { names }, admin: true });
+  },
+  batchDeleteGroups(ids) {
+    return this.request('/groups/batch-delete', { method: 'POST', body: { ids }, admin: true });
+  },
+
   regenerateAdmin(id) {
     return this.request('/admins/' + encodeURIComponent(id) + '/regenerate', {
       method: 'POST', admin: true

@@ -164,7 +164,8 @@ const Admin = {
     
     const need = { resources: 'resource', categories: 'resource', netdisks: 'resource', reports: 'resource',
                    users: 'user', notice: 'notice', footer: 'footer',
-                   admins: '__owner__', audit: '__owner__', backup: '__owner__' };
+                   admins: '__owner__', audit: '__owner__', backup: '__owner__',
+                   update: '__owner__' };   // 版本更新仅站长可见
     document.querySelectorAll('#adminPages .page-tab').forEach(tab => {
       const key = need[tab.dataset.page];
       if (key === '__owner__') { tab.hidden = true; return; }      
@@ -1493,6 +1494,11 @@ const Admin = {
 
   
   switchPage(page, skipLoad = false) {
+    // 版本更新只给站长：即使被手动调到也直接挡回去（后端 /api/update/* 也会再校验一次）
+    if (page === 'update' && window.__ADMIN_ENTRY__ === 'staff') {
+      UI.toast('版本更新只有站长可以使用');
+      return;
+    }
     const pages = ['dashboard', 'notice', 'resources', 'users', 'admins', 'account', 'categories', 'netdisks', 'reports', 'footer', 'audit', 'backup', 'update'];
     const target = pages.includes(page) ? page : 'resources';
     this.page = target;
