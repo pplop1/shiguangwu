@@ -90,16 +90,17 @@
       </form>
 
       <form id="staffForm" hidden>
+        <p class="login-hint" id="staffWho" hidden style="text-align:center;margin-bottom:.75rem"></p>
         <div class="field">
-          <label>用户名或邮箱</label>
-          <input class="input" id="staffAccount" autocomplete="username" placeholder="管理员用户名或邮箱" />
+          <label for="staffKey">访问密钥</label>
+          <input class="input" id="staffKey" type="password" autocomplete="off"
+                 placeholder="粘贴站长发给你的密钥" />
         </div>
-        <div class="field">
-          <label>密码</label>
-          <input class="input" id="staffPassword" type="password" autocomplete="current-password" placeholder="管理员密码" />
-        </div>
-        <button class="btn btn-primary btn-block" type="submit" id="staffLoginBtn">登录</button>
-        <p class="login-hint">协助管理员账号由站长在「用户 → 管理员」里添加；能做什么取决于站长给你的权限开关。</p>
+        <button class="btn btn-primary btn-block" type="submit" id="staffLoginBtn">进入后台</button>
+        <p class="login-hint">
+          密钥由站长在「管理员」页生成，<b>只在当前这条专属链接下有效</b>；
+          换一条链接粘贴同一把密钥会被拒绝。能做什么取决于站长给你的权限开关。
+        </p>
       </form>
     </section>
 
@@ -759,7 +760,6 @@
               </div>
               <form class="cat-add" id="addAdminForm">
                 <input class="input" id="adm-name" maxlength="20" placeholder="给个名字，例如：小李" autocomplete="off" />
-                <input class="input" id="adm-pwd" type="text" placeholder="初始密码，至少 6 位" autocomplete="off" />
                 <button class="btn btn-primary" type="submit">添加管理员</button>
               </form>
               <div class="adm-list" id="adminList"></div>

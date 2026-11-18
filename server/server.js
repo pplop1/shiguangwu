@@ -60,7 +60,8 @@ const PAGES = {
   '/featured': 'featured.html',          // 精选：独立页面（和「全部资源」同一套骨架，数据限定 featured）
   '/login': 'login.html',
   '/my': 'my.html',                      // 我的中心：账号信息 / 改密码 / 我点赞的 / 我收藏的
-  [config.staffPath]: 'admin.html',      // 协助管理员入口：同一套界面、另一个地址
+  // ⚠️ 协助管理员改为「一人一地址」（/staff-<随机>），不再有固定入口；
+  //    动态匹配在 serveStatic 里处理，见 staffEntryMatch
   [config.adminPath]: 'admin.html'
 };
 
@@ -500,7 +501,7 @@ function canReadResources(req) {
 function logAction(req, action, target, before, after) {
   const actor = currentActor(req);
   const name = actor
-    ? (actor.role === 'owner' ? '站长' : ((actor.admin && actor.admin.username) || '管理员'))
+    ? (actor.role === 'owner' ? '站长' : ((actor.admin && actor.admin.name) || '管理员'))
     : '系统';
   audit.add({
     actor: name,
@@ -636,11 +637,21 @@ function serveStatic(req, res, pathname, search) {
 
   // 干净网址（不带 .html）：查到对照表就直接发对应的页面文件
   // 注意要放在上传目录判断之后，免得把 /assets、/css、/js 这些真实存在的路径也拦下来
+  // ---------- 协助管理员专属入口：/staff-<12 位 hex> ----------
+  // ⚠️ 必须放在 PAGES 判断**之前**：它不在 PAGES 表里，靠 admins.byPath 动态匹配。
+  if (/^\/staff-[0-9a-f]{12}$/.test(pathname)) {
+    const who = admins.byPath(pathname);
+    if (!who) return sendNotFoundPage(res, '这个管理入口不存在或已失效，请找站长要新的专属地址');
+    return sendAdminEntry(req, res, path.join(PUBLIC_DIR, 'admin.html'), true,
+      { path: pathname, name: who.name });
+  }
+  // 旧的固定入口已废弃（一人一地址之后不再通用）
+  if (pathname === config.staffPath) {
+    return sendNotFoundPage(res, '协助管理员入口已改为「一人一地址」，请使用站长发给你的专属链接');
+  }
+
   if (PAGES[pathname]) {
     const file = path.join(PUBLIC_DIR, PAGES[pathname]);
-    // ⚠️ 协助管理员入口：往页面头部注入一个标记，
-    //    同一个 admin.html 就能按地址切换成「只显示管理员登录」的形态。
-    if (pathname === config.staffPath) return sendAdminEntry(req, res, file, true);
     if (pathname === config.adminPath) return sendAdminEntry(req, res, file, false);
     return sendFile(req, res, file, true);
   }
@@ -667,13 +678,20 @@ function serveStatic(req, res, pathname, search) {
  * 发送后台页面，并在 <head> 里注入「这个入口是谁的」标记。
  * @param {boolean} isStaff true = 协助管理员入口，false = 站长入口
  */
-function sendAdminEntry(req, res, filePath, isStaff) {
+function sendAdminEntry(req, res, filePath, isStaff, staffCtx) {
   fs.readFile(filePath, (err, data) => {
     if (err) { res.writeHead(404); return res.end('404'); }
     // ⚠️ 把入口标记注入到 <head> 最前面（比页面里的「防闪屏」脚本还早执行），
     //    这样首屏脚本才能根据「这是站长入口还是管理员入口」来正确决定要不要藏登录界面。
     //    —— 否则：站长令牌（adminToken）存在时打开管理员入口会被错误藏掉登录框，导致管理员进不去。
-    const flag = '<script>window.__ADMIN_ENTRY__ = ' + (isStaff ? "'staff'" : "'owner'") + ';</script>';
+    const flag = '<script>window.__ADMIN_ENTRY__ = ' + (isStaff ? "'staff'" : "'owner'") + ';' +
+      (staffCtx
+        ? 'window.__STAFF__ = ' + JSON.stringify({
+          path: String(staffCtx.path || ''),
+          name: String(staffCtx.name || '')
+        }) + ';'
+        : '') +
+      '</script>';
     // 先打包（此时资源还是 /css/x.css 原样），再注入站点信息
     let html = assets.bundleHtml(data.toString('utf8')).replace('<head>', '<head>\n' + flag);
     // 图标、分享卡片与前台一致，但**浏览器标签标题要带「后台管理」前缀**：
@@ -682,7 +700,7 @@ function sendAdminEntry(req, res, filePath, isStaff) {
     html = injectSiteMeta(html, requestOrigin(req));
     const baseTitle = siteMeta().siteTitle || siteMeta().siteName || '站点';
     html = html.replace(/<title>[\s\S]*?<\/title>/i,
-      '<title>后台管理 · ' + escHtml(baseTitle) + '</title>');
+      '<title>' + (isStaff ? '管理员' : '后台管理') + ' · ' + escHtml(baseTitle) + '</title>');
     // 后台页面同样要去掉 HTML 注释：DevTools 里注释是绿色明文，
     // 会直接把「哪个脚本管哪块、入口怎么隔离」这些实现细节交出去。
     html = html.replace(/<!--[\s\S]*?-->/g, '');
@@ -1351,34 +1369,31 @@ async function handleApi(req, res, pathname, query) {
   /* ---------- 管理员（招募的协助人员）：列表 / 新增 / 改权限 / 删除 ---------- */
   if (pathname === '/api/admins' && method === 'GET') {
     if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
-    return sendJson(res, 200, { ok: true, data: { list: admins.list(), perms: admins.PERMS } });
+    // 站长视角：额外返回专属地址与密钥（密钥只在这个接口出现）
+    return sendJson(res, 200, { ok: true, data: { list: admins.listForOwner(), perms: admins.PERMS } });
   }
   if (pathname === '/api/admins' && method === 'POST') {
     if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
     const body = await readBody(req);
     const item = admins.create(body);
-    logAction(req, '添加管理员', { type: '管理员', id: item.id, name: item.username },
-      null, { username: item.username, perms: item.perms });
-    return sendJson(res, 201, { ok: true, data: item, message: '管理员已添加' });
+    logAction(req, '添加管理员', { type: '管理员', id: item.id, name: item.name },
+      null, { name: item.name, perms: item.perms });
+    // item 里带 path 与 key —— 站长创建后立刻能看到并复制给本人
+    return sendJson(res, 201, { ok: true, data: item, message: '管理员已添加，请把专属地址和密钥发给他' });
   }
-  /* ---------- 查看某个管理员的登录密码（⚠️ 仅站长，且每次查看都会记进操作日志） ---------- */
-  const adminPwMatch = pathname.match(/^\/api\/admins\/([^/]+)\/password$/);
-  if (adminPwMatch && method === 'GET') {
+  /* ---------- 重置某位管理员的密钥与专属地址（仅站长） ---------- */
+  const adminRegenMatch = pathname.match(/^\/api\/admins\/([^/]+)\/regenerate$/);
+  if (adminRegenMatch && method === 'POST') {
     if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: denied(req) });
-    const found = admins.list().find(a => a.id === adminPwMatch[1]);
-    const got = admins.revealPassword(adminPwMatch[1]);
-    if (!got.found) return sendJson(res, 404, { ok: false, message: '管理员不存在' });
-    if (!got.password) {
-      return sendJson(res, 404, {
-        ok: false,
-        message: '这个账号的密码是早期用哈希保存的，无法还原，请先重置一次密码'
-      });
-    }
-    // 查看明文属于高敏感操作：必须留痕（谁 / 什么时候 / 看了谁）
-    logAction(req, '查看管理员密码',
-      { type: '管理员', id: (found && found.id) || adminPwMatch[1], name: (found && found.username) || '' },
+    const before = admins.list().find(a => a.id === adminRegenMatch[1]);
+    const item = admins.regenerate(adminRegenMatch[1]);
+    if (!item) return sendJson(res, 404, { ok: false, message: '管理员不存在' });
+    logAction(req, '重置管理员密钥', { type: '管理员', id: item.id, name: item.name },
       null, null);
-    return sendJson(res, 200, { ok: true, data: { password: got.password } });
+    return sendJson(res, 200, {
+      ok: true, data: item,
+      message: '已生成新的地址与密钥，旧地址立即失效' + (before ? '' : '')
+    });
   }
 
   const adminMatch = pathname.match(/^\/api\/admins\/([^/]+)$/);
@@ -1390,17 +1405,11 @@ async function handleApi(req, res, pathname, query) {
       const before = admins.list().find(a => a.id === aid);
       const item = admins.update(aid, body);
       if (!item) return sendJson(res, 404, { ok: false, message: '管理员不存在' });
-      // 改了密码：单独记一条「重置管理员密码」（密码内容不落库，audit 自动脱敏成"已修改（不记录内容）"）
-      if (body.password) {
-        logAction(req, '重置管理员密码', { type: '管理员', id: aid, name: item.username },
-          { password: '（旧密码）' }, { password: '（新密码）' });
-      }
-      // 只有权限/名字/邮箱这些真的动了，才记「修改管理员」（免得只改密码时重复记两条）
-      if (body.perms !== undefined || body.username !== undefined
+      if (body.perms !== undefined || body.name !== undefined
           || body.email !== undefined || body.active !== undefined) {
-        logAction(req, '修改管理员', { type: '管理员', id: aid, name: item.username },
-          before ? { username: before.username, perms: before.perms } : null,
-          { username: item.username, perms: item.perms });
+        logAction(req, '修改管理员', { type: '管理员', id: aid, name: item.name },
+          before ? { name: before.name, perms: before.perms } : null,
+          { name: item.name, perms: item.perms });
       }
       return sendJson(res, 200, { ok: true, data: item, message: '已保存' });
     }
@@ -1408,9 +1417,9 @@ async function handleApi(req, res, pathname, query) {
       const before = admins.list().find(a => a.id === aid);
       const gone = admins.remove(aid, query.rev);
       if (!gone) return sendJson(res, 404, { ok: false, message: '管理员不存在' });
-      logAction(req, '删除管理员', { type: '管理员', id: aid, name: gone.username },
-        before ? { username: before.username } : null, null);
-      return sendJson(res, 200, { ok: true, message: '已删除管理员「' + gone.username + '」' });
+      logAction(req, '删除管理员', { type: '管理员', id: aid, name: before ? before.name : '' },
+        before ? { name: before.name } : null, null);
+      return sendJson(res, 200, { ok: true, message: '已删除管理员「' + (before ? before.name : '') + '」' });
     }
   }
 
@@ -1431,16 +1440,15 @@ async function handleApi(req, res, pathname, query) {
       if (!r) { sendJson(res, 404, { ok: false, message: '\u8d26\u53f7\u4e0d\u5b58\u5728' }); return; }
       // 变更前后：只记关键字段，密码不记内容（audit 会自动脱敏）
       const before = {}; const after = {};
-      if (body.username !== undefined && body.username !== me.username) {
-        before.username = me.username; after.username = r.username;
+      if (body.name !== undefined && body.name !== me.name) {
+        before.name = me.name; after.name = r.name;
       }
-      if (body.email !== undefined) {
+      if (body.email !== undefined && body.email !== (me.email || '')) {
         before.email = me.email || ''; after.email = r.email || '';
       }
-      if (body.newPassword) { before.password = '（旧密码）'; after.password = '（新密码）'; }
       if (Object.keys(after).length) {
-        audit.add({ actor: r.username, role: 'staff', action: '账户信息设置',
-          target: { type: '管理员', id: me.id, name: r.username }, before, after, req });
+        audit.add({ actor: r.name, role: 'staff', action: '账户信息设置',
+          target: { type: '管理员', id: me.id, name: r.name }, before, after, req });
       }
       sendJson(res, 200, { ok: true, data: r, message: '\u5df2\u4fdd\u5b58' });
       return;
@@ -1451,13 +1459,22 @@ async function handleApi(req, res, pathname, query) {
     }
   }
 
+  /* 专属地址对应的管理员名称（登录页展示用；只回名称，不泄露任何凭据） */
+  if (pathname === '/api/staff/context' && method === 'GET') {
+    const ctx = admins.byPath(query.path);
+    return sendJson(res, 200, {
+      ok: true,
+      data: ctx ? { name: ctx.name, active: ctx.active } : null
+    });
+  }
+
   if (pathname === '/api/staff/login' && method === 'POST') {
     const wait = ratelimit.check('staffLogin', req);
     if (wait) return sendTooMany(res, wait, '登录失败次数太多了，请 ' + Math.ceil(wait / 60) + ' 分钟后再试');
 
     const body = await readBody(req);
     try {
-      const r = admins.login(body.account, body.password);
+      const r = admins.login(body.path, body.key);
       ratelimit.pass('staffLogin', req);
       // 令牌同时写进 httpOnly Cookie：JS 读不到，XSS 偷不走
       setSessionCookie(res, 'staff', r.token, 30 * 86400000);

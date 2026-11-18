@@ -1490,3 +1490,25 @@ html[data-theme='dark'] .kpi-delta.is-up { color: #7ff0b0; }
   .upd-row { flex-direction: column; gap: 0.15rem; }
   .upd-k { flex: none; }
 }
+
+/* ---------- 管理员：专属地址与密钥 ---------- */
+.adm-keys {
+  margin: 0.55rem 0 0.7rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  display: grid;
+  gap: 0.35rem;
+}
+.adm-key-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.adm-key-label { flex: 0 0 4.5rem; font-size: 0.78rem; color: var(--text-3); }
+.adm-key-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  padding: 0.12rem 0.4rem;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  word-break: break-all;
+}
+.adm-key-tip { margin: 0.15rem 0 0; font-size: 0.75rem; color: var(--text-3); line-height: 1.6; }

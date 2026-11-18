@@ -409,8 +409,11 @@ const API = {
   },
 
   
-  staffLogin(account, password) {
-    return this.request('/staff/login', { method: 'POST', body: { account, password } })
+  staffLogin(pathName, key) {
+    return this.request('/staff/login', {
+      method: 'POST',
+      body: { path: pathName || location.pathname, key }
+    })
       .then(d => {
         
         const payload = (d && d.data) ? d.data : (d || {});
@@ -463,6 +466,11 @@ const API = {
   addAdmin(data) {
     return this.request('/admins', { method: 'POST', body: data, admin: true });
   },
+  regenerateAdmin(id) {
+    return this.request('/admins/' + encodeURIComponent(id) + '/regenerate', {
+      method: 'POST', admin: true
+    });
+  },
   updateAdmin(id, data) {
     return this.request('/admins/' + id, { method: 'PUT', body: data, admin: true });
   },
@@ -470,9 +478,6 @@ const API = {
     return this.request('/admins/' + id, { method: 'DELETE', params: rev ? { rev } : undefined, admin: true });
   },
   
-  getAdminPassword(id) {
-    return this.request('/admins/' + id + '/password', { admin: true });
-  },
 
   
   changeAdminPassword(oldPassword, newPassword) {

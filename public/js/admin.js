@@ -796,6 +796,13 @@ const Admin = {
         tabs.forEach(t => { t.hidden = true; });          
         ownerForm.hidden = true;
         staffForm.hidden = false;
+        // 专属地址里已经带上了这是谁，登录页直接告诉他
+        const ctx = window.__STAFF__ || null;
+        const whoEl = document.getElementById('staffWho');
+        if (ctx && ctx.name && whoEl) {
+          whoEl.hidden = false;
+          whoEl.innerHTML = '你好，<b>' + UI.esc(ctx.name) + '</b>　请输入你的访问密钥';
+        }
         document.getElementById('loginTitle').textContent = '协助管理';
         document.getElementById('loginDesc').innerHTML =
           '这是协助管理员入口<br />请用站长分配给你的账号登录';
@@ -822,7 +829,7 @@ const Admin = {
           ? '用站长给你的管理员账号登录<br />（用户名或邮箱 + 密码）'
           : '请输入管理密码后进入后台<br />（密码在 server/config.js 里修改）';
         setTimeout(() => {
-          const el = document.getElementById(staff ? 'staffAccount' : 'passwordInput');
+          const el = document.getElementById(staff ? 'staffKey' : 'passwordInput');
           if (el) el.focus();
         }, 60);
       });
@@ -831,18 +838,18 @@ const Admin = {
     
     document.getElementById('staffForm').addEventListener('submit', async e => {
       e.preventDefault();
-      const account = document.getElementById('staffAccount').value.trim();
-      const password = document.getElementById('staffPassword').value;
-      if (!account) return UI.toast('请填用户名或邮箱');
-      if (password.length < 6) return UI.toast('密码至少 6 位');
+      const key = (document.getElementById('staffKey').value || '').trim();
+      if (!key) return UI.toast('请粘贴站长发给你的密钥');
       const btn = document.getElementById('staffLoginBtn');
       btn.disabled = true;
       try {
-        const r = (await API.staffLogin(account, password)) || {};
-        UI.toast('登录成功，欢迎 ' + (r.admin || {}).username);
+        // 地址取当前页面的 path（一人一地址），密钥必须与它匹配
+        const r = (await API.staffLogin(location.pathname, key)) || {};
+        const who = (r.admin || {}).name || '';
+        UI.toast('登录成功' + (who ? '，欢迎 ' + who : ''));
         this.showStaffPanel(r.admin);
       } catch (err) {
-        UI.toast(err.message);
+        UI.toast(err.message || '登录失败');
       } finally {
         btn.disabled = false;
       }
@@ -937,9 +944,7 @@ const Admin = {
     document.getElementById('addUserForm').addEventListener('submit', e => { e.preventDefault(); this.saveAddUser(); });
     document.getElementById('adminPwForm').addEventListener('submit', e => { e.preventDefault(); this.saveAdminPw(); });
     document.getElementById('addAdminForm').addEventListener('submit', e => { e.preventDefault(); this.addAdmin(); });
-    document.getElementById('adminResetPwForm').addEventListener('submit', e => { e.preventDefault(); this.saveAdminResetPw(); });
     
-    document.getElementById('arpGenSaveBtn').addEventListener('click', () => this.saveAdminResetPw(true));
     
     document.getElementById('adminList').addEventListener('change', async e => {
       const sw = e.target.closest('.switch');
@@ -960,14 +965,21 @@ const Admin = {
       const item = e.target.closest('.adm-item');
       if (!item) return;
       
-      if (e.target.closest('[data-reveal-pw]')) {
-        const a = (this.admins || []).find(x => x.id === item.dataset.id);
-        return this.revealAdminPw(a);
+      if (e.target.closest('[data-copy]')) {
+        const item = e.target.closest('.adm-item');
+        const a = this.admins.find(x => x.id === (item || {}).dataset?.id);
+        if (!a) return;
+        const which = e.target.closest('[data-copy]').dataset.copy;
+        const text = which === 'key' ? (a.key || '') : (a.path || '');
+        if (!text) return;
+        UI.copy(text);
+        UI.toast(which === 'key' ? '密钥已复制' : '专属地址已复制');
+        return;
       }
-      
-      if (e.target.closest('[data-reset-pw]')) {
-        const a = (this.admins || []).find(x => x.id === item.dataset.id);
-        return this.openAdminResetPw(a);
+      if (e.target.closest('[data-regen]')) {
+        const item = e.target.closest('.adm-item');
+        const a = this.admins.find(x => x.id === (item || {}).dataset?.id);
+        return this.regenerateAdmin(a);
       }
       if (!e.target.closest('[data-del]')) return;
       const name = item.querySelector('b').textContent;
@@ -2266,19 +2278,30 @@ const Admin = {
     const defs = this.permDefs || [];
     const list = this.admins || [];
     if (!list.length) {
-      box.innerHTML = '<p class="cat-tip">还没有招募管理员。上面填个名字和密码，就能开一个协助账号。</p>';
+      box.innerHTML = '<p class="cat-tip">还没有招募管理员。上面填个名字就行，系统会自动生成专属地址和密钥。</p>';
       return;
     }
     box.innerHTML = list.map(a => `
       <div class="adm-item" data-id="${UI.esc(a.id)}" data-rev="${a.rev || 0}">
         <div class="adm-item-head">
-          <b>${UI.esc(a.username)}</b>
+          <b>${UI.esc(a.name || '')}</b>
           <span class="adm-item-meta">${a.email ? UI.esc(a.email) + ' · ' : ''}${a.lastLoginAt ? '最近登录 ' + UI.formatDate(a.lastLoginAt) : '从未登录'}</span>
-          <span class="adm-item-pwd" title="密码是加盐哈希保存的，任何人都看不到原文（包括站长），忘记只能重置">登录密码 <code>••••••••</code></span>
           <span class="grow"></span>
-          <button class="btn btn-ghost btn-sm" type="button" data-reveal-pw>查看密码</button>
-          <button class="btn btn-ghost btn-sm" type="button" data-reset-pw>重置密码</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-regen>重置密钥</button>
           <button class="btn btn-danger btn-sm" type="button" data-del>删除</button>
+        </div>
+        <div class="adm-keys">
+          <div class="adm-key-row">
+            <span class="adm-key-label">专属地址</span>
+            <code class="adm-key-val">${UI.esc(a.path || '')}</code>
+            <button class="btn btn-ghost btn-sm" type="button" data-copy="path">复制</button>
+          </div>
+          <div class="adm-key-row">
+            <span class="adm-key-label">访问密钥</span>
+            <code class="adm-key-val">${UI.esc(a.key || '')}</code>
+            <button class="btn btn-ghost btn-sm" type="button" data-copy="key">复制</button>
+          </div>
+          <p class="adm-key-tip">两者一一绑定：把这条地址和密钥发给本人，只有在这条地址下输入这把密钥才能进入。</p>
         </div>
         <div class="perm-grid">
           ${defs.map(p => `
@@ -2291,94 +2314,45 @@ const Admin = {
       </div>`).join('');
   },
 
-  
-  async revealAdminPw(a) {
+  async regenerateAdmin(a) {
     if (!a) return;
-    try {
-      const d = await API.getAdminPassword(a.id);
-      document.getElementById('avp-name').textContent = a.username;
-      document.getElementById('avp-pw').value = (d && d.password) || '';
-      this.openModal('adminViewPwModal');
-    } catch (err) {
-      
-      UI.toast(err.message);
-    }
-  },
-
-  
-  
-  _resetPwView(done) {
-    const set = (id, hidden) => { const el = document.getElementById(id); if (el) el.hidden = hidden; };
-    set('arp-form-area', done);
-    set('arp-foot-form', done);
-    set('arp-done-area', !done);
-    set('arp-foot-done', !done);
-  },
-
-  openAdminResetPw(a) {
-    if (!a) return;
-    this._resetPwAdmin = a;
-    document.getElementById('arp-name').textContent = a.username;
-    document.getElementById('arp-done-pw').value = '';
-    ['arp-new', 'arp-confirm'].forEach(id => {
-      const el = document.getElementById(id);
-      el.value = '';
-      el.type = 'password';                              
+    const go = await this.ask({
+      title: '重置「' + (a.name || '') + '」的密钥',
+      text: '会生成一把新密钥和一条新地址，旧地址立即失效、本人当前的登录也会被踢出。\n确认重置吗？',
+      okText: '重置',
+      cancelText: '取消'
     });
-    document.querySelectorAll('#adminResetPwModal .pw-eye').forEach(b => b.classList.remove('is-on'));
-    this._resetPwView(false);                            
-    this.openModal('adminResetPwModal');
-    setTimeout(() => document.getElementById('arp-new').focus(), 80);
-  },
-
-  
-  async saveAdminResetPw(auto) {
-    const a = this._resetPwAdmin;
-    if (!a) return;
-    const newEl = document.getElementById('arp-new');
-    const cfEl = document.getElementById('arp-confirm');
-    if (auto) {
-      const pw = this.randomPassword(12);                
-      newEl.value = pw;
-      cfEl.value = pw;
-    }
-    const np = newEl.value;
-    const cf = cfEl.value;
-    if (!np) return UI.toast('请输入新密码');
-    if (np.length < 6) return UI.toast('新密码至少 6 位');
-    if (np.length > 64) return UI.toast('新密码最多 64 位');
-    if (np !== cf) return UI.toast('两次输入的新密码不一样，请再确认一下');
-    const btn = document.getElementById(auto ? 'arpGenSaveBtn' : 'saveAdminResetPwBtn');
-    btn.disabled = true;
+    if (!go) return;
     try {
-      
-      await API.updateAdmin(a.id, { password: np, rev: Number(a.rev) || 0 });
-      
-      
-      document.getElementById('arp-done-name').textContent = a.username;
-      document.getElementById('arp-done-pw').value = np;
-      this._resetPwView(true);
-      const copied = await UI.copy(np, true);            
-      UI.toast(copied ? '新密码已复制，直接发给对方就行' : '已重置，请手动复制下面的新密码');
+      await API.regenerateAdmin(a.id);
+      UI.toast('已生成新地址与密钥，请复制后发给本人');
       this.loadAdmins();
     } catch (err) {
-      UI.toast(err.message);
-    } finally {
-      btn.disabled = false;
+      UI.toast(err.message || '重置失败');
     }
   },
 
   async addAdmin() {
-    const username = document.getElementById('adm-name').value.trim();
-    const password = document.getElementById('adm-pwd').value;
-    if (!username) return UI.toast('请填管理员名字');
-    if (password.length < 6) return UI.toast('初始密码至少 6 位');
+    const name = document.getElementById('adm-name').value.trim();
+    if (!name) return UI.toast('请填管理员名字');
     try {
-      await API.addAdmin({ username, password });
-      UI.toast('已添加管理员「' + username + '」');
+      const r = (await API.addAdmin({ name })) || {};
       document.getElementById('adm-name').value = '';
-      document.getElementById('adm-pwd').value = '';
       this.loadAdmins();
+      // 密钥只在这一刻最方便拿到 —— 直接展示出来，让站长复制给本人
+      const item = r.data || r;
+      if (item && item.key) {
+        await this.ask({
+          title: '「' + name + '」已创建',
+          text: '专属地址：' + (item.path || '') + '\n\n访问密钥：' + item.key +
+                '\n\n把这两样一起发给本人。密钥只在对应地址下有效，也随时可以在列表里查看。',
+          okText: '知道了',
+          cancelText: '',
+          danger: false
+        });
+      } else {
+        UI.toast('已添加管理员「' + name + '」');
+      }
     } catch (err) { UI.toast(err.message); }
   },
 
