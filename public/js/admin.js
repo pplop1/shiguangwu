@@ -2192,7 +2192,7 @@ const Admin = {
     const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
     if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
     try {
-      await API.updateSettings({
+      await API.saveSettings({
         homeBadge: val('homeBadgeInput'),
         homeSub: val('homeSubInput'),
         homeIntro: val('homeIntroInput'),
