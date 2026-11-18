@@ -965,15 +965,26 @@ const Admin = {
       const item = e.target.closest('.adm-item');
       if (!item) return;
       
+      if (e.target.closest('[data-peek]')) {
+        const row = e.target.closest('.adm-key-row');
+        const code = row && row.querySelector('.adm-key-val');
+        const btn = e.target.closest('[data-peek]');
+        if (!code || !btn) return;
+        const showing = code.dataset.showing === '1';
+        code.textContent = showing ? (code.dataset.mask || '') : (code.dataset.full || '');
+        code.dataset.showing = showing ? '0' : '1';
+        btn.textContent = showing ? '显示' : '隐藏';
+        return;
+      }
       if (e.target.closest('[data-copy]')) {
-        const item = e.target.closest('.adm-item');
-        const a = this.admins.find(x => x.id === (item || {}).dataset?.id);
-        if (!a) return;
+        const row = e.target.closest('.adm-key-row');
+        const code = row && row.querySelector('.adm-key-val');
         const which = e.target.closest('[data-copy]').dataset.copy;
-        const text = which === 'key' ? (a.key || '') : (a.path || '');
+        // 复制永远用 data-full（完整地址 / 完整密钥），与实际显示是否打码无关
+        const text = code ? (code.dataset.full || '') : '';
         if (!text) return;
         UI.copy(text);
-        UI.toast(which === 'key' ? '密钥已复制' : '专属地址已复制');
+        UI.toast(which === 'key' ? '完整密钥已复制' : '完整地址已复制');
         return;
       }
       if (e.target.closest('[data-regen]')) {
@@ -2272,6 +2283,21 @@ const Admin = {
     } catch (err) { UI.toast(err.message); }
   },
 
+  /** 地址打码：保留协议与域名，只遮掉末尾的随机串 */
+  maskUrl(url) {
+    const s = String(url || '');
+    const i = s.lastIndexOf('/staff-');
+    if (i < 0) return s;
+    return s.slice(0, i) + '/staff-' + '•'.repeat(12);
+  },
+
+  /** 密钥打码：只留前 4 位，便于确认是哪一把 */
+  maskKey(key) {
+    const s = String(key || '');
+    if (!s) return '';
+    return s.slice(0, 4) + '•'.repeat(Math.max(0, s.length - 4));
+  },
+
   renderAdmins() {
     const box = document.getElementById('adminList');
     if (!box) return;
@@ -2293,15 +2319,22 @@ const Admin = {
         <div class="adm-keys">
           <div class="adm-key-row">
             <span class="adm-key-label">专属地址</span>
-            <code class="adm-key-val">${UI.esc(a.path || '')}</code>
-            <button class="btn btn-ghost btn-sm" type="button" data-copy="path">复制</button>
+            <code class="adm-key-val" data-full="${UI.esc(location.origin + (a.path || ''))}"
+                  data-mask="${UI.esc(this.maskUrl(location.origin + (a.path || '')))}">${UI.esc(this.maskUrl(location.origin + (a.path || '')))}</code>
+            <button class="btn btn-ghost btn-sm" type="button" data-peek>显示</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-copy="path">复制完整地址</button>
           </div>
           <div class="adm-key-row">
             <span class="adm-key-label">访问密钥</span>
-            <code class="adm-key-val">${UI.esc(a.key || '')}</code>
-            <button class="btn btn-ghost btn-sm" type="button" data-copy="key">复制</button>
+            <code class="adm-key-val" data-full="${UI.esc(a.key || '')}"
+                  data-mask="${UI.esc(this.maskKey(a.key || ''))}">${UI.esc(this.maskKey(a.key || ''))}</code>
+            <button class="btn btn-ghost btn-sm" type="button" data-peek>显示</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-copy="key">复制密钥</button>
           </div>
-          <p class="adm-key-tip">两者一一绑定：把这条地址和密钥发给本人，只有在这条地址下输入这把密钥才能进入。</p>
+          <p class="adm-key-tip">两者一一绑定：把完整地址和密钥发给本人，只有在这条地址下输入这把密钥才能进入。
+            默认打码，点「显示」查看，复制始终给完整内容。地址会跟着当前域名走 ——
+            绑好域名后用域名打开后台再复制，得到的就是正式地址。
+</p>
         </div>
         <div class="perm-grid">
           ${defs.map(p => `
