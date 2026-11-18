@@ -6,6 +6,26 @@ const UI = {
    * 零依赖白名单：删危险标签、删 on* 事件、删 javascript:/data: 协议、删 style。
    * 站长的输入也只有站内可见，但没有中间层过滤的 innerHTML 一律走这里。
    */
+  /**
+   * 判断一段内容该按 HTML 还是纯文字渲染 —— 全站统一的自动识别规则。
+   * 规则：出现 <tag ...> 或 </tag> 就当作 HTML；否则按纯文字（保留换行）。
+   * 和后台「页脚内容」的既有行为保持一致，不需要用户手动选形式。
+   */
+  looksLikeHtml(input) {
+    return /<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>/i.test(String(input || ''));
+  },
+
+  /**
+   * 把用户填写的富文本渲染成 HTML 片段：
+   * 含标签 → 走白名单净化；纯文字 → 转义 + 换行转 <br>。
+   */
+  renderRichText(input) {
+    const s = String(input || '');
+    if (!s.trim()) return '';
+    if (this.looksLikeHtml(s)) return this.sanitizeHtml(s);
+    return this.esc(s).replace(/\n/g, '<br>');
+  },
+
   sanitizeHtml(input) {
     const tpl = document.createElement('template');
     tpl.innerHTML = String(input || '');

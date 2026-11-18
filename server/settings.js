@@ -31,9 +31,14 @@ const DEFAULTS = {
   siteTitle: '',              // 浏览器标签页标题（空 = 站点名称 + 默认后缀）
   siteIcon: '',               // 站点图标 URL（空 = /favicon.svg）
   footerContent: '',          // 自定义页脚内容（空 = 用默认页脚）
-  // 首页「关于本站」自定义内容：空 = 用 index.html 里的原生文案
-  homeAbout: '',
-  homeAboutMode: 'text',      // 'text' 普通文字（保留换行）| 'html' 代码形式
+  // 首页可自定义文案：留空 = 用 index.html 里的原生文案（默认行为完全不变）
+  // ⚠️ 不设「格式选择」：服务端与前端都按内容自动识别 ——
+  //    出现 <tag> 就按 HTML 渲染（走白名单净化），否则按纯文字渲染（保留换行）。
+  homeBadge: '',              // hero 徽章，如「精选资源 · 一站直达」
+  homeSub: '',                // hero 副标题
+  homeIntro: '',              // hero 正文段落
+  homeChips: '',              // hero 标签，逗号或换行分隔，最多 6 个
+  homeAbout: '',              // 「关于本站」正文
   adminPasswordHash: '',      // 后台密码哈希："salt:hash"（scrypt）
   // 访问密码（站点级闸门）：开启后未通过验证的访客只能看到密码页
   gateEnabled: false,
@@ -106,8 +111,11 @@ function read() {
     siteTitle: now.siteTitle || '',
     siteIcon: now.siteIcon || '',
     footerContent: now.footerContent || '',
+    homeBadge: now.homeBadge || '',
+    homeSub: now.homeSub || '',
+    homeIntro: now.homeIntro || '',
+    homeChips: now.homeChips || '',
     homeAbout: now.homeAbout || '',
-    homeAboutMode: now.homeAboutMode === 'html' ? 'html' : 'text',
     gateEnabled: !!now.gateEnabled,
     hasGatePassword: !!now.gatePasswordHash,
     adminPasswordHash: now.adminPasswordHash || '',
@@ -128,8 +136,11 @@ function publicRead() {
     siteTitle: all.siteTitle,
     siteIcon: all.siteIcon,
     footerContent: all.footerContent,
+    homeBadge: all.homeBadge || '',
+    homeSub: all.homeSub || '',
+    homeIntro: all.homeIntro || '',
+    homeChips: all.homeChips || '',
     homeAbout: all.homeAbout || '',
-    homeAboutMode: all.homeAboutMode === 'html' ? 'html' : 'text',
     // 访问密码只暴露「开没开 / 设没设」，绝不返回哈希或明文
     gateEnabled: !!all.gateEnabled,
     hasGatePassword: !!all.hasGatePassword,   // read() 只给布尔，不给哈希
@@ -200,17 +211,20 @@ function update(input = {}, opts = {}) {
     if (title.length > 60) throw badRequest('标签页标题最多 60 个字');
     now.siteTitle = title;
   }
-  // 首页「关于本站」：文字或 HTML 两种形式，站长自己写（只有站长能改，无需过度限制）
-  if (input.homeAbout !== undefined) {
-    const about = String(input.homeAbout || '');
-    if (about.length > 20000) throw badRequest('首页文字最多 20000 个字符');
-    now.homeAbout = about;
-  }
-  if (input.homeAboutMode !== undefined) {
-    const mode = String(input.homeAboutMode || '').toLowerCase();
-    if (mode !== 'text' && mode !== 'html') throw badRequest('首页文字的格式只能是 text 或 html');
-    now.homeAboutMode = mode;
-  }
+  // 首页文案：格式由内容自动识别，不做手动选择
+  const HOME_TEXT = [
+    ['homeBadge', 40, '首页徽章'],
+    ['homeSub', 80, '首页副标题'],
+    ['homeIntro', 4000, '首页正文'],
+    ['homeChips', 200, '首页标签'],
+    ['homeAbout', 20000, '关于本站'],
+  ];
+  HOME_TEXT.forEach(([key, max, label]) => {
+    if (input[key] === undefined) return;
+    const val = String(input[key] || '');
+    if (val.length > max) throw badRequest(label + '最多 ' + max + ' 个字符');
+    now[key] = val;
+  });
 
   if (input.siteIcon !== undefined) {
     const icon = String(input.siteIcon || '').trim();
