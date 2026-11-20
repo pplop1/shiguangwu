@@ -28,8 +28,8 @@ const UI = {
       // 避免把已经是链接一部分的内容重复处理
       if (!/^https?:|^www\./i.test(url) && !/\.[a-z]{2,}$|\//i.test(url)) return raw;
       const href = /^https?:/i.test(url) ? url : 'https://' + url.replace(/^\/\//, '');
-      return '<a class="rdm-link" href="' + href + '" target="_blank" rel="noopener noreferrer">' +
-        url + '</a>' + trail;
+      return '<a class="desc-link" href="' + href + '" target="_blank" rel="noopener noreferrer" ' +
+        'title="' + url + '">' + url + '</a>' + trail;
     });
   },
 

@@ -1169,15 +1169,18 @@ html[data-theme='dark'] .notice-tab.active {
 }
 .auth-error[hidden] { display: none; }
 
-/* 资源介绍里自动识别出的链接（蓝色可点） */
-.rdm-desc .rdm-link {
+/* 资源介绍里自动识别出的链接
+   ⚠️ 类名必须是 desc-link：.rdm-link 是「网盘链接卡片」的样式（display:flex + 边框），
+   之前撞了类名，导致每个链接都撑满整行、独占一行。 */
+.rdm-desc .desc-link {
+  display: inline;                 
   color: var(--primary);
   text-decoration: underline;
   text-underline-offset: 2px;
-  word-break: break-all;
+  overflow-wrap: anywhere;         /* 超长 URL 才断，普通情况跟着文字流排 */
   transition: opacity var(--dur-fast) ease;
 }
-.rdm-desc .rdm-link:hover { opacity: 0.75; }
+.rdm-desc .desc-link:hover { opacity: 0.75; }
 
 /* 资源介绍里自动识别出的链接（蓝色可点） */
 .rdm-desc .rdm-link {
