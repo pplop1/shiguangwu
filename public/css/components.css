@@ -1168,3 +1168,23 @@ html[data-theme='dark'] .notice-tab.active {
   color: var(--danger);
 }
 .auth-error[hidden] { display: none; }
+
+/* 资源介绍里自动识别出的链接（蓝色可点） */
+.rdm-desc .rdm-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+  transition: opacity var(--dur-fast) ease;
+}
+.rdm-desc .rdm-link:hover { opacity: 0.75; }
+
+/* 资源介绍里自动识别出的链接（蓝色可点） */
+.rdm-desc .rdm-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+  transition: opacity var(--dur-fast) ease;
+}
+.rdm-desc .rdm-link:hover { opacity: 0.75; }

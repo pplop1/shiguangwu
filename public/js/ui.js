@@ -7,6 +7,33 @@ const UI = {
    * 站长的输入也只有站内可见，但没有中间层过滤的 innerHTML 一律走这里。
    */
   /**
+   * 把纯文本里的网址识别成可点击链接（其余内容照旧转义，不会被当成 HTML）。
+   *
+   * 识别：http(s)://…  /  www.…  /  裸域名（含常见后缀）
+   * 只生成 http(s) 链接，并强制 target="_blank" + rel="noopener noreferrer"。
+   * 结尾的标点（句号、逗号、右括号）会留在链接外面，不会被吃进地址里。
+   */
+  linkify(text) {
+    const safe = this.esc(String(text || ''));
+    const TLD = 'com|cn|net|org|top|xyz|io|cc|me|tv|co|info|site|app|dev|link|cloud';
+    const re = new RegExp(
+      '(?:https?:\\/\\/|www\\.)[^\\s<>"\'，。！？、）】」]+' +
+      '|(?:[a-z0-9][a-z0-9-]*\\.)+(?:' + TLD + ')(?:\\/[^\\s<>"\'，。！？、）】」]*)?',
+      'gi'
+    );
+    return safe.replace(re, (raw) => {
+      const trail = (raw.match(/[.,;:!?)\]}]+$/) || [''])[0];
+      const url = trail ? raw.slice(0, -trail.length) : raw;
+      if (!url) return raw;
+      // 避免把已经是链接一部分的内容重复处理
+      if (!/^https?:|^www\./i.test(url) && !/\.[a-z]{2,}$|\//i.test(url)) return raw;
+      const href = /^https?:/i.test(url) ? url : 'https://' + url.replace(/^\/\//, '');
+      return '<a class="rdm-link" href="' + href + '" target="_blank" rel="noopener noreferrer">' +
+        url + '</a>' + trail;
+    });
+  },
+
+  /**
    * 判断一段内容该按 HTML 还是纯文字渲染 —— 全站统一的自动识别规则。
    * 规则：出现 <tag ...> 或 </tag> 就当作 HTML；否则按纯文字（保留换行）。
    * 和后台「页脚内容」的既有行为保持一致，不需要用户手动选形式。
@@ -663,7 +690,7 @@ const UI = {
           <div class="rdm-sec">
             <div class="rdm-sec-head"><h3>资源介绍</h3></div>
             <p class="rdm-desc${item.description ? '' : ' is-empty'}">${item.description
-              ? this.esc(item.description)
+              ? this.linkify(item.description)
               : '这条资源暂时没有填写介绍。'}</p>
           </div>
         </div>
