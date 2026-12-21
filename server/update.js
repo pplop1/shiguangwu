@@ -50,10 +50,15 @@ function writeState(patch) {
 
 function git(args, timeoutMs) {
   return new Promise((resolve) => {
-    execFile('git', args, { cwd: ROOT, timeout: timeoutMs || 15000, maxBuffer: 1024 * 512 },
-      (err, stdout, stderr) => {
-        resolve({ ok: !err, out: String(stdout || '').trim(), err: String(stderr || (err && err.message) || '').trim() });
-      });
+    execFile('git', args, {
+      cwd: ROOT,
+      timeout: timeoutMs || 15000,
+      maxBuffer: 1024 * 512,
+      // 禁止 git 在后台等待账号密码/主机确认输入，否则网页请求会卡到超时
+      env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' })
+    }, (err, stdout, stderr) => {
+      resolve({ ok: !err, out: String(stdout || '').trim(), err: String(stderr || (err && err.message) || '').trim() });
+    });
   });
 }
 
@@ -340,6 +345,42 @@ function backupData(label) {
 /* ------------------------------ 执行更新 ------------------------------ */
 
 /**
+ * 拉取远端代码（多重回退）：
+ *   1) 先用 origin 拉取，失败后短暂重试一次（SSH 偶发抖动很常见）；
+ *   2) 再用 GitHub SSH 直连（服务器常用 SSH key）；
+ *   3) 最后用 GitHub HTTPS（公开仓库无需凭据）。
+ * 所有成功路径都会同步更新 refs/remotes/origin/<BRANCH>，后续 merge 与日志保持一致。
+ */
+async function fetchRemote() {
+  const attempts = [];
+  const refspec = '+refs/heads/' + BRANCH + ':refs/remotes/origin/' + BRANCH;
+  const tryFetch = async (label, args, timeoutMs) => {
+    const r = await git(args, timeoutMs || 20000);
+    if (r.ok) return { ok: true, via: label };
+    const detail = String(r.err || '无输出').replace(/\s+/g, ' ').slice(0, 180);
+    attempts.push(label + '：' + detail);
+    return null;
+  };
+
+  // 1) 原 remote（重试一次，覆盖 SSH 握手/网络瞬时失败）
+  for (let i = 0; i < 2; i += 1) {
+    const hit = await tryFetch(i === 0 ? 'origin' : 'origin-retry', ['fetch', 'origin', refspec], 20000);
+    if (hit) return hit;
+    if (i === 0) await new Promise((resolve) => setTimeout(resolve, 700));
+  }
+
+  // 2) 直连 GitHub SSH（不依赖 origin 是否被改坏）
+  let hit = await tryFetch('github-ssh', ['fetch', 'git@github.com:' + REPO + '.git', refspec], 20000);
+  if (hit) return hit;
+
+  // 3) 公开仓库 HTTPS 兜底
+  hit = await tryFetch('github-https', ['fetch', 'https://github.com/' + REPO + '.git', refspec], 20000);
+  if (hit) return hit;
+
+  return { ok: false, detail: attempts.join('；') };
+}
+
+/**
  * 拉取新代码。
  * 只动被 git 跟踪的文件（server/ public/ 等），data/ 与 uploads/ 不在其中。
  * @param {boolean} dryRun 只检查不落地
@@ -366,10 +407,10 @@ async function apply(dryRun) {
     return { ok: true, dryRun: true, before, backup, message: '演练完成（未改动任何文件）' };
   }
 
-  // 2) fetch + 快进合并
-  const fetch = await git(['fetch', '--prune', 'origin', BRANCH], 45000);
-  if (!fetch.ok) {
-    return { ok: false, message: '拉取失败：' + (fetch.err || '网络不可用'), backup };
+  // 2) fetch + 快进合并（多重回退，避免单次 SSH/网络抖动直接报「拉取失败」）
+  const fetched = await fetchRemote();
+  if (!fetched.ok) {
+    return { ok: false, message: '拉取失败（已自动尝试多条线路）：' + fetched.detail, backup };
   }
   const pull = await git(['merge', '--ff-only', 'origin/' + BRANCH], 45000);
   if (!pull.ok) {
@@ -398,7 +439,8 @@ async function apply(dryRun) {
     dataFiles,
     needRestart: before !== after,
     supervised: caps.supervised,
-    message: before === after ? '已是最新版本' : '代码已更新'
+    fetchedVia: fetched.via,
+    message: before === after ? '已是最新版本' : '代码已更新（via ' + fetched.via + '）'
   };
 }
 

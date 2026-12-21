@@ -1280,7 +1280,8 @@ async function handleApi(req, res, pathname, query) {
     const caps = await update.capabilities();
     const r = await update.check();
     return sendJson(res, 200, { ok: true, data: Object.assign({}, r, {
-      canApply: caps.isGit && caps.supervised && !caps.dirty,
+      // 网页更新本身只要 git 仓库且工作区干净即可；是否由 PM2/systemd 托管只影响「重启服务」按钮
+      canApply: caps.isGit && !caps.dirty,
       isGit: caps.isGit, branch: caps.branch, dirty: caps.dirty, supervised: caps.supervised,
       state: update.readState()
     }) });
@@ -1290,7 +1291,7 @@ async function handleApi(req, res, pathname, query) {
     if (!isOwner(req)) return sendJson(res, 401, { ok: false, message: '只有站长可以执行更新' });
     const body = await readBody(req);
     const r = await update.apply(!!body.dryRun);
-    if (r.ok) {
+    if (r.ok && !body.dryRun) {
       logAction(req, '更新网站代码', { type: '站点更新', id: 'update' },
         { before: r.before }, { after: r.after });
     }

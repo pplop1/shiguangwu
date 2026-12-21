@@ -274,7 +274,8 @@ const UI = {
   
   unlockScroll() {
     const body = document.body;
-    if (body.dataset.scrollLocked !== '1') return;
+    // 兼容历史上直接写 body.style.overflow 的弹窗：即使没记 scrollLocked 标记也要恢复滚动
+    if (body.dataset.scrollLocked !== '1' && body.style.overflow !== 'hidden') return;
     body.dataset.scrollLocked = '0';
     body.style.overflow = '';
     body.style.paddingRight = '';

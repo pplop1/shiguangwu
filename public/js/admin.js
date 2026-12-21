@@ -551,7 +551,7 @@ const Admin = {
       okBtn.className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
 
       document.getElementById('confirmModal').classList.add('open');
-      document.body.style.overflow = 'hidden';
+      UI.lockScroll();
       setTimeout(() => okBtn.focus(), 60);
     });
   },
@@ -2106,7 +2106,7 @@ const Admin = {
         if (restartBtn) restartBtn.disabled = false;
         if (rollBtn) rollBtn.disabled = !hadBefore;
 
-        if (!silent && !this._updateAsked) {
+        if (!silent && !this._updateAsked && d.canApply) {
           this._updateAsked = true;
           const go = await this.ask({
             title: '发现新版本',
@@ -3324,7 +3324,7 @@ const Admin = {
     document.getElementById('catModalName').value = target ? target.name : '';
     document.getElementById('catModalColor').value = target ? (target.color || '#2563eb') : '#2563eb';
     document.getElementById('catModal').classList.add('open');
-    document.body.style.overflow = 'hidden';
+    UI.lockScroll();
     setTimeout(() => document.getElementById('catModalName').focus(), 60);
   },
 
@@ -3354,8 +3354,7 @@ const Admin = {
         await API.createCategory({ name, color, groupId: this.currentGroupId });
       }
 
-      document.getElementById('catModal').classList.remove('open');
-      document.body.style.overflow = '';
+      this.closeModal('catModal');
       await this.refreshAll();
       
       if (isGroup && !editing) {
@@ -3470,7 +3469,7 @@ const Admin = {
 
     this.setCover(item ? (item.cover || '') : '');
     document.getElementById('formModal').classList.add('open');
-    document.body.style.overflow = 'hidden';
+    UI.lockScroll();
     setTimeout(() => document.getElementById('f-title').focus(), 80);
   },
 
