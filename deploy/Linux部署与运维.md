@@ -1,7 +1,12 @@
 # Linux 部署与运维
 
-本项目是**零依赖 Node 应用**（没有 `npm install` 这一步，`package.json` 里没有任何 dependencies），
-所以部署就是「把代码放上去 + 用 node 跑起来」。下面命令全部在 Linux 上执行。
+> 本项目是**零依赖 Node 应用**（没有 `npm install` 这一步，`package.json` 里没有任何 dependencies），
+> 所以部署就是「把代码放上去 + 用 node 跑起来」。下面命令全部在 Linux 上执行。
+>
+> **当前版本：v1.0.0（MIT 开源）**
+> GitHub：<https://github.com/pplop1/shiguangwu>
+> 飞书文档（含完整部署命令）：<https://my.feishu.cn/docx/Chu1dDbCNoU26pxT3e8ciSdYn6e>
+> 更完整的一站式服务器部署命令（含国内网络获取代码、Windows Server、安全清单）：见根目录 **[DEPLOY.md](../DEPLOY.md)**。
 
 ---
 
@@ -27,10 +32,15 @@ node -v && npm -v
 ## 二、首次部署
 
 ```bash
-# 1) 取代码
+# 1) 取代码（GitHub 直连）
 sudo mkdir -p /opt && cd /opt
 sudo git clone https://github.com/pplop1/shiguangwu.git shiguangwu
 cd shiguangwu
+sudo git checkout v1.0.0          # 使用 1.0 正式版
+
+# 国内服务器访问 GitHub 慢时，可改用加速镜像（任选其一）：
+# sudo git clone https://ghfast.top/https://github.com/pplop1/shiguangwu.git shiguangwu
+# sudo git clone https://gitclone.com/github.com/pplop1/shiguangwu.git shiguangwu
 
 # 2) 目录权限（服务以 www-data 运行）
 sudo chown -R www-data:www-data /opt/shiguangwu
@@ -41,18 +51,18 @@ sudo chmod -R 750 data
 sudo -u www-data test -w /opt/shiguangwu/data && echo "data 可写 ✅"
 
 # 4) 直接跑（前台，用于首次验证）
-sudo -u www-data PORT=3000 node server/server.js
+sudo -u www-data PORT=4000 node server/server.js
 ```
 
 另开一个终端验证：
 
 ```bash
-curl -s http://127.0.0.1:3000/health
+curl -s http://127.0.0.1:4000/health
 # {"ok":true,"uptime":12,"resources":39,...}
 
 # 首页 / 列表 / 后台入口应返回 200
 for p in / /list /login /mgr-9f2c7e; do
-  echo "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000$p)  $p"
+  echo "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4000$p)  $p"
 done
 ```
 
@@ -108,14 +118,14 @@ server {
 
     # 静态资源带 /a/ 前缀 + 一年 immutable 缓存，交给 Nginx 直出更快
     location /a/ {
-        proxy_pass http://127.0.0.1:3000;
+        proxy_pass http://127.0.0.1:4000;
         proxy_set_header Host $host;
         proxy_cache_valid 200 30d;
         add_header Cache-Control "public, max-age=31536000, immutable";
     }
 
     location / {
-        proxy_pass http://127.0.0.1:3000;
+        proxy_pass http://127.0.0.1:4000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -152,7 +162,7 @@ tail -f data/logs/error-$(date +%F).log
 tail -f data/logs/access-$(date +%F).log
 
 # 健康检查（可接监控）
-curl -s http://127.0.0.1:3000/health
+curl -s http://127.0.0.1:4000/health
 
 # 备份（只备份 data/ 即可；uploads 如果放对象存储可跳过）
 tar czf /var/backups/shiguangwu-$(date +%F).tar.gz \
@@ -177,27 +187,27 @@ node tools/restore.js --yes                # 正式恢复
 
 ```bash
 # 1) 服务活着
-curl -s http://127.0.0.1:3000/health | grep '"ok":true'
+curl -s http://127.0.0.1:4000/health | grep '"ok":true'
 
 # 2) 关键页面 200
 for p in / /list /featured /my /login /mgr-9f2c7e /staff-x3k9d2; do
-  printf "%s  %s\n" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000$p)" "$p"
+  printf "%s  %s\n" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4000$p)" "$p"
 done
 
 # 3) 压缩生效（应看到 br 或 gzip）
-CSS=$(curl -s http://127.0.0.1:3000/ | grep -oE '/a/[a-z0-9]{8}' | head -1)
-curl -sI -H 'Accept-Encoding: br,gzip' "http://127.0.0.1:3000$CSS" | grep -i content-encoding
+CSS=$(curl -s http://127.0.0.1:4000/ | grep -oE '/a/[a-z0-9]{8}' | head -1)
+curl -sI -H 'Accept-Encoding: br,gzip' "http://127.0.0.1:4000$CSS" | grep -i content-encoding
 
 # 4) 长缓存生效
-curl -sI "http://127.0.0.1:3000$CSS" | grep -i cache-control
+curl -sI "http://127.0.0.1:4000$CSS" | grep -i cache-control
 # 期望: public, max-age=31536000, immutable
 
 # 5) HTML 不缓存（保证改版立刻生效）
-curl -sI http://127.0.0.1:3000/list | grep -i cache-control
+curl -sI http://127.0.0.1:4000/list | grep -i cache-control
 # 期望: no-store, no-cache, must-revalidate
 
 # 6) 后台可登录（用真实密码）
-curl -s -X POST http://127.0.0.1:3000/api/login \
+curl -s -X POST http://127.0.0.1:4000/api/login \
   -H 'Content-Type: application/json' -d '{"password":"你的后台密码"}'
 ```
 
@@ -208,7 +218,7 @@ curl -s -X POST http://127.0.0.1:3000/api/login \
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | `EACCES: permission denied, open 'data/...'` | 运行用户对 `data/` 无写权限 | `chown -R www-data:www-data data` |
-| `EADDRINUSE :3000` | 端口被占 | `ss -lntp \| grep 3000` 找到进程后 kill，或改 `PORT` |
+| `EADDRINUSE :4000` | 端口被占 | `ss -lntp \| grep 4000` 找到进程后 kill，或改 `PORT` |
 | 页面样式全丢 | 反向代理没转发 `/a/` 路径 | 检查 Nginx `location /a/` |
 | 后台改了没生效 | 代理层缓存了 HTML | 确认 `/` 路径不带缓存（本项目 HTML 是 `no-store`） |
 | 上传图片 404 | `public/uploads` 未随代码迁移 | 从旧机一起打包，或重新上传 |
@@ -245,10 +255,11 @@ curl -s -X POST http://127.0.0.1:3000/api/login \
 | 条件 | 说明 |
 |---|---|
 | 必须是 `git clone` 下来的目录 | 否则无法 `git pull`，页面会提示「不是 git 仓库」 |
-| 服务器能访问 `api.github.com` | 离线环境可忽略此页，手动 `git pull` |
-| **私有仓库要配 `GITHUB_TOKEN`** | 未认证访问私有仓库的 API 会返回 **404**（不是 403），页面会提示 |
+| 服务器能访问 `api.github.com` 或 `git ls-remote` 可用 | 离线环境可忽略此页，手动 `git pull` |
+| **公开仓库通常不需要 `GITHUB_TOKEN`** | 仓库已开源，优先走 `git ls-remote`；仅当服务器无法用 git 访问 GitHub、回退到 API 且触发匿名限流时才需要配置只读 Token |
 
 ```bash
+# 可选：仅当 git ls-remote 不可用并回退 API 时需要
 # 生成一个只读的 fine-grained token（Repository permissions -> Contents: Read-only）
 sudo nano /etc/systemd/system/shiguangwu.service
 # 在 [Service] 段加一行：

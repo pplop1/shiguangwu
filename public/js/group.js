@@ -23,7 +23,7 @@ const GroupApp = {
     this.gid = decodeURIComponent((location.pathname.match(/^\/group\/([^/]+)/) || [,''])[1] || '');
 
     
-    if (!API.userToken) {
+    if (API.loginRequired() && !API.userToken) {
       location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
       return;
     }
@@ -40,6 +40,10 @@ const GroupApp = {
     }
 
     UI.setSiteInfo(this.site);
+    if (API.loginRequired() && !API.userToken) {
+      location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
+      return;
+    }
     this.group = (this.site.groups || []).find(g => g.id === this.gid) || null;
     
     if (!this.group) { location.replace('/list'); return; }
@@ -236,6 +240,10 @@ const GroupApp = {
       this.writeUrlToAddress();
     } catch (err) {
       if (seq !== this._loadSeq || !UI.stillCurrent(ep)) return;
+      if (err && err.status === 401 && API.loginRequired()) {
+        location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
+        return;
+      }
       document.getElementById('resourceGrid').innerHTML = `
         <div class="empty">
           <h3>数据加载失败</h3>

@@ -6,16 +6,23 @@
 
 ---
 
-## 一、把仓库设为私有
+## 一、仓库可见性与开源协议
 
-GitHub 打开仓库 → **Settings** → 最下方 **Danger Zone** → **Change repository visibility** → **Make private**。
+仓库已设为 **Public（公开）** 并以 **MIT License** 开源：
 
-验证是否已私有（未登录访问应返回 404）：
+- 仓库地址：<https://github.com/pplop1/shiguangwu>
+- 开源协议：[LICENSE](../LICENSE)
+- 当前版本：`v1.0.0`
+- 飞书文档：<https://my.feishu.cn/docx/Chu1dDbCNoU26pxT3e8ciSdYn6e>
+
+验证是否公开（未登录访问应返回 200）：
 
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" https://api.github.com/repos/pplop1/shiguangwu
-# 404 = 私有（或不存在）；200 = 公开
+# 200 = 公开；404 = 私有（或不存在）
 ```
+
+如以后想把某个派生仓库改为私有：GitHub 仓库 → **Settings** → **Danger Zone** → **Change repository visibility** → **Make private**。
 
 ---
 
@@ -28,15 +35,15 @@ curl -s -o /dev/null -w "%{http_code}\n" https://api.github.com/repos/pplop1/shi
 | 后台「检查更新」读最新提交/版本号 | **Personal Access Token** | Contents: **Read-only** | 服务环境变量 `GITHUB_TOKEN` |
 | 更新时 `git pull` 拉代码 | **Deploy Key**（SSH 密钥） | **只读**（默认） | 服务器 `~/.ssh/` + 仓库 Deploy keys |
 
-### 2.0 先说结论：检查更新**不需要** Token
+### 2.0 先说结论：公开仓库检查更新**通常不需要** Token
 
-服务端检测新版本时优先走 `git ls-remote origin`，用的是服务器上**已有的 SSH key**（就是平时 `git push` 那把）。所以：
+服务端检测新版本时优先走 `git ls-remote origin`；仓库公开后也可以直接访问 GitHub API。所以：
 
-- ✅ 私有仓库照样能查
+- ✅ 公开仓库可以直接检查更新
 - ✅ 不需要 Personal Access Token
-- ✅ 不消耗 GitHub API 的 60 次/小时限额
+- ✅ `git ls-remote` 方式不消耗 GitHub API 的 60 次/小时匿名限额
 
-**只有当 `git ls-remote` 失败时**（比如服务器没有配 deploy key / 只有 HTTPS 没凭据），才回退到 GitHub API —— 那种情况下私有仓库才需要 Token。
+**只有当服务器无法使用 `git ls-remote`**（比如没装 git / 没有 HTTPS 凭据 / 网络限制），回退到 GitHub API 并触发限流时，才需要配置只读 Token。私有派生仓库则仍需 Token 或 Deploy Key。
 
 ### 2.1 生成 Token（仅在回退到 GitHub API 时需要）
 
@@ -65,7 +72,7 @@ PM2 则改 `ecosystem.config.js`：
 ```js
 env: {
   NODE_ENV: 'production',
-  PORT: 3000,
+  PORT: 4000,
   GITHUB_TOKEN: 'github_pat_xxxxxxxxxxxx'
 }
 ```

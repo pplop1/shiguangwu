@@ -18,7 +18,7 @@ StartLimitBurst=5
 StartLimitIntervalSec=10
 
 Environment=NODE_ENV=production
-Environment=PORT=3000
+Environment=PORT=4000
 # 生产环境建议开着：Cookie 加 Secure 标记（必须配 HTTPS）
 # Environment=COOKIE_SECURE=1
 
@@ -33,7 +33,7 @@ PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
 ReadWritePaths=/opt/shiguangwu/data
-# 端口 < 1024 才需要这句；用 3000 端口时保持注释
+# 端口 < 1024 才需要这句；用 4000 端口时保持注释
 # AmbientCapabilities=CAP_NET_BIND_SERVICE
 
 [Install]

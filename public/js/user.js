@@ -7,10 +7,37 @@ const User = {
 
   async init() {
     this.bind();
+    this.applyAuthFlags();
     
     await this.refreshMe();
     this.loadNotices();     
     this.watchNoticePublish();   
+  },
+
+  /**
+   * 按后台「用户设置」调整登录/注册界面：
+   * - 注册关闭：隐藏注册标签，强制停在登录模式
+   * - 登录开关关闭：登录页说明改成「可选登录」，不制造必须登录的错觉
+   */
+  applyAuthFlags() {
+    if (typeof API === 'undefined' || !API.getAuthFlags) return;
+    const flags = API.getAuthFlags();
+    const regTab = document.querySelector('#authModal .auth-tab[data-auth="register"]');
+    if (regTab) regTab.hidden = !flags.registerEnabled;
+    if (!flags.registerEnabled && this.mode === 'register') this.setMode('login');
+
+    const tagline = document.querySelector('.login-tagline');
+    if (tagline) {
+      tagline.textContent = flags.loginRequired
+        ? '登录后即可进入中心；点赞、收藏也会记在你名下'
+        : '本站无需登录即可浏览资源；登录后可点赞、收藏并使用我的中心';
+    }
+    const tip = document.querySelector('#authForm .auth-tip');
+    if (tip) {
+      tip.textContent = flags.loginRequired
+        ? '登录后可以点赞、收藏；账号只保存在本站'
+        : '登录 / 注册为可选：不登录也能正常浏览全部资源';
+    }
   },
 
   
@@ -53,10 +80,13 @@ const User = {
       const a = e.target.closest && e.target.closest('a[href]');
       if (!a) return;
       const href = a.getAttribute('href') || '';
-      if (/^\/(list|categories|my)([?#]|$)/.test(href)) {
-        e.preventDefault();
-        location.href = '/login';
-      }
+      // 「我的中心」永远需要登录；/list、/featured、分组页仅在用户登录开关开启时需要登录
+      const isMy = /^\/my([?#]|$)/.test(href);
+      const isContent = /^\/(list|featured|group\/[^/]+|categories)([?#]|$)/.test(href);
+      if (!isMy && !(isContent && API.loginRequired())) return;
+      e.preventDefault();
+      const next = isMy ? '/my' : href;
+      location.href = '/login?next=' + encodeURIComponent(next);
     }, true);
 
     
@@ -171,8 +201,8 @@ const User = {
       if (av) this.paintAvatar(av, this.me.avatar);
     } else {
       btn.classList.remove('is-in');
-      btn.title = '登录';
-      btn.setAttribute('aria-label', 'Log in');
+      btn.title = API.loginRequired() ? '登录' : '登录 / 注册（可选）';
+      btn.setAttribute('aria-label', API.loginRequired() ? 'Log in' : 'Optional login');
       btn.removeAttribute('aria-haspopup');
       btn.removeAttribute('aria-expanded');
 
@@ -214,7 +244,9 @@ const User = {
   },
 
   setMode(mode) {
-    this.mode = mode === 'register' ? 'register' : 'login';
+    let want = mode === 'register' ? 'register' : 'login';
+    if (want === 'register' && !API.registerEnabled()) want = 'login';
+    this.mode = want;
     const isReg = this.mode === 'register';
 
     document.querySelectorAll('#authModal .auth-tab').forEach(t =>
@@ -222,7 +254,8 @@ const User = {
 
     document.getElementById('authTitle').textContent = isReg ? '注册账号' : '登录';
     document.getElementById('authSub').textContent = isReg
-      ? '注册后会自动登录，方便收藏与点赞' : '输入用户名（或邮箱）和密码';
+      ? '注册后会自动登录，方便收藏与点赞'
+      : (API.loginRequired() ? '输入用户名（或邮箱）和密码' : '登录为可选操作，不登录也能正常浏览资源');
 
     document.getElementById('authAccountField').hidden = isReg;
     document.getElementById('authUsernameField').hidden = !isReg;
@@ -241,6 +274,10 @@ const User = {
 
   async submit() {
     const isReg = this.mode === 'register';
+    if (isReg && !API.registerEnabled()) {
+      this.showAuthError('本站暂未开放注册');
+      return;
+    }
     const btn = document.getElementById('authSubmit');
     const payload = isReg
       ? {

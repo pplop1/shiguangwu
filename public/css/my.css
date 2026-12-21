@@ -617,3 +617,49 @@ html[data-theme='dark'] .field-count.is-full { color: #f0b775; }
   
   .my-account-actions { justify-content: flex-start; }
 }
+
+/* ---------- 我的中心：移动端触控与排版优化（2026-12-21） ---------- */
+@media (max-width: 640px) {
+  .my-account { padding: 1rem 0.95rem; }
+  .my-account-head { gap: 0.7rem; }
+  .my-avatar { width: 3rem; height: 3rem; font-size: 1.25rem; }
+  .my-name { font-size: 1.08rem; }
+  .my-account-actions { width: 100%; margin-left: 0; gap: 0.45rem; justify-content: flex-start; }
+  .my-account-actions .btn { flex: 1 1 auto; min-height: 2.6rem; padding-left: 0.7rem; padding-right: 0.7rem; }
+
+  .my-facts { margin-top: 0.95rem; padding-top: 0.95rem; }
+  .my-copy {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 2.4rem; padding: 0.35rem 0.6rem; margin: -0.35rem -0.6rem;
+  }
+  .my-pw { max-width: none; }
+  .my-pw-actions { flex-wrap: wrap; gap: 0.5rem; }
+  .my-pw-actions .btn { flex: 1 1 auto; }
+
+  .my-panels { gap: 0.7rem; margin-top: 0.75rem; }
+  .my-panel { padding: 0.85rem 0.9rem 0.95rem; }
+  .my-panel-head { margin-bottom: 0.55rem; }
+  .my-panel-head .link-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 2.45rem; padding: 0.35rem 0.55rem; margin: -0.35rem -0.55rem;
+  }
+  .my-report-list, .my-notice-list { max-height: 12rem; }
+
+  .my-lists { margin-top: 0.9rem; }
+  .my-tabs { flex-wrap: wrap; gap: 0.45rem; padding-bottom: 0.55rem; margin-bottom: 0.85rem; }
+  .my-tab {
+    flex: 1 1 0; justify-content: center;
+    min-height: 2.65rem; padding: 0.5rem 0.6rem; font-size: 0.9rem;
+  }
+  .my-tabs .spacer { display: none; }
+  .my-tabs .result-count { flex: 1 1 100%; margin-top: 0.1rem; font-size: 0.8rem; }
+
+  .avatar-panel { padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+  .profile-avatar-row { flex-wrap: wrap; gap: 0.55rem 0.65rem; }
+  .profile-actions .btn, .nd-foot .btn { min-height: 2.75rem; }
+}
+
+@media (max-width: 380px) {
+  .my-account-actions .btn { flex: 1 1 calc(50% - 0.3rem); }
+  .my-account-actions .btn:last-child { flex-basis: 100%; }
+}

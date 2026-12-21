@@ -35,6 +35,27 @@ const API = {
     this._setFlag('user', !!token);
   },
 
+  /* ---------- 用户登录 / 注册开关（后台用户设置） ---------- */
+  _authFlags: null,
+  setAuthFlags(flags) {
+    if (!flags) return;
+    const next = {
+      loginRequired: flags.loginRequired !== false,
+      registerEnabled: flags.registerEnabled !== false
+    };
+    this._authFlags = next;
+    try { window.__AUTH_FLAGS__ = next; } catch (e) { /* 忽略 */ }
+  },
+  getAuthFlags() {
+    const src = this._authFlags || (typeof window !== 'undefined' && window.__AUTH_FLAGS__) || {};
+    return {
+      loginRequired: src.loginRequired !== false,
+      registerEnabled: src.registerEnabled !== false
+    };
+  },
+  loginRequired() { return this.getAuthFlags().loginRequired; },
+  registerEnabled() { return this.getAuthFlags().registerEnabled; },
+
   
   async request(path, opt = {}) {
     const { method = 'GET', params, body, formData, admin = false, user = false } = opt;
@@ -396,6 +417,14 @@ const API = {
   
   saveSettings(data) {
     return this.request('/settings', { method: 'PUT', body: data, admin: true });
+  },
+
+  /* ---------- 用户设置（后台用户管理模块） ---------- */
+  getUserSettings() {
+    return this.request('/user-settings', { admin: true });
+  },
+  saveUserSettings(data) {
+    return this.request('/user-settings', { method: 'PUT', body: data, admin: true });
   },
 
   

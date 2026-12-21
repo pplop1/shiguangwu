@@ -98,7 +98,9 @@
     if (!page) { location.href = target.href; return; }
 
     
-    if ((page.key === 'list' || page.key === 'featured' || page.key === 'group' || page.key === 'my') && !API.userToken) {
+    const needLogin = page.key === 'my'
+      || (API.loginRequired() && (page.key === 'list' || page.key === 'featured' || page.key === 'group'));
+    if (needLogin && !API.userToken) {
       location.href = '/login?next=' + encodeURIComponent(target.pathname + target.search);
       return;
     }

@@ -49,3 +49,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# 本地文档草稿、编辑器临时画布（不进仓库）
+draft_*/
+*.miora

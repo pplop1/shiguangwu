@@ -26,7 +26,7 @@ module.exports = {
       watch: false,
       env: {
         NODE_ENV: 'production',
-        PORT: 3000
+        PORT: 4000
       },
       error_file: 'data/logs/pm2-error.log',
       out_file: 'data/logs/pm2-out.log',

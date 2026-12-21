@@ -6,9 +6,9 @@
  */
 
 module.exports = {
-  // 网站访问端口，浏览器打开 http://localhost:3000 就是这个
-  // （如果 3000 端口被占用，直接改这里的数字，如 8080）
-  port: Number(process.env.PORT) || 3000,
+  // 网站访问端口，浏览器打开 http://localhost:4000 就是这个
+  // （如果 4000 端口被占用，直接改这里的数字，如 8080）
+  port: Number(process.env.PORT) || 4000,
 
   /**
    * 后台管理密码（打开下面 adminPath 那个地址时需要输入）

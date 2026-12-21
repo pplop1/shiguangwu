@@ -145,6 +145,12 @@ const UI = {
 
     
     this.applyFooter(site.footer);
+
+    // 同步「用户登录 / 注册开关」：页面内拿到最新设置后再更新一次
+    if (site && site.footer) {
+      if (typeof API !== 'undefined' && API.setAuthFlags) API.setAuthFlags(site.footer);
+      if (typeof User !== 'undefined' && User.applyAuthFlags) User.applyAuthFlags();
+    }
   },
 
   

@@ -1,8 +1,8 @@
 {
-  "name": "resource-share-site",
-  "version": "1.1.10",
-  "private": true,
-  "description": "网盘资源分享网站 —— 零依赖 Node 后端 + 原生前端，开箱即用",
+  "name": "shiguangwu",
+  "version": "1.0.0",
+  "private": false,
+  "description": "拾光坞 —— 零依赖 Node 网盘资源分享站：精美前台 + 后台管理 + 用户登录开关 + 备份迁移，开箱即用",
   "main": "server/server.js",
   "scripts": {
     "start": "node server/server.js",
@@ -12,8 +12,22 @@
   "keywords": [
     "资源分享",
     "网盘",
-    "静态站",
-    "nodejs"
+    "网盘拉新",
+    "资源导航",
+    "nodejs",
+    "zero-dependency"
   ],
+  "homepage": "https://my.feishu.cn/docx/Chu1dDbCNoU26pxT3e8ciSdYn6e",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pplop1/shiguangwu.git"
+  },
+  "bugs": {
+    "url": "https://github.com/pplop1/shiguangwu/issues"
+  },
+  "author": "pplop1",
+  "engines": {
+    "node": ">=18"
+  },
   "license": "MIT"
 }

@@ -180,6 +180,18 @@
                 </span>
                 <span class="tab-label">用户列表</span>
               </button>
+                <button class="page-tab rail-sub" type="button" data-page="usersettings">
+                  <span class="tab-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                         stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M5 7.2h8.2M17.2 7.2H19M5 12h2.8M11.8 12H19M5 16.8h7.2M16.2 16.8H19" />
+                      <circle cx="15.2" cy="7.2" r="2" />
+                      <circle cx="9.8" cy="12" r="2" />
+                      <circle cx="14.2" cy="16.8" r="2" />
+                    </svg>
+                  </span>
+                  <span class="tab-label">用户设置</span>
+                </button>
                 <button class="page-tab rail-sub" type="button" data-page="admins">
                   <span class="tab-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.8 5 6.6v5.1c0 4.2 2.9 7.3 7 8.5 4.1-1.2 7-4.3 7-8.5V6.6z"/><path d="M9.2 12.3l2 2 3.6-3.9"/></svg>
@@ -451,6 +463,60 @@
               小提示：用户在前台右上角「登录 / 注册」处自己注册，系统会自动分配一个<b>用户 ID（UID）</b>；
               在上面搜索框里输入 UID、用户名或邮箱都能定位到账号（UID 支持只输前几位）。
             </p>
+          </section>
+
+          <section class="admin-page" id="pageUsersettings" hidden>
+            <div class="admin-head">
+              <h2 class="admin-title">用户设置</h2>
+              <p class="admin-desc">控制访客使用本站前是否需要登录，以及是否开放新用户注册</p>
+            </div>
+
+            <div class="admin-card user-settings-card" style="margin-top:0">
+              <div class="admin-card-head">
+                <b>用户登录开关</b>
+                <span class="state-badge" id="loginSwitchState">读取中…</span>
+              </div>
+
+              <label class="setting-row" for="loginRequiredSwitch">
+                <span class="setting-text">
+                  <b>必须登录 / 注册后才能使用</b>
+                  <i id="loginSwitchDesc">开启时未登录访客会被引导到登录页</i>
+                </span>
+                <input class="switch" type="checkbox" id="loginRequiredSwitch" role="switch" />
+              </label>
+
+              <div class="setting-notes">
+                <p><b>开启：</b>未登录访客访问「全部资源 / 精选 / 分组 / 我的中心」会自动跳到登录页，
+                  资源列表与详情接口也会要求登录后才能读取。</p>
+                <p><b>关闭：</b>游客不需要登录或注册即可浏览资源、打开详情与筛选；
+                  点赞、收藏、我的中心仍然需要登录后使用（原有账号体系不变）。</p>
+              </div>
+            </div>
+
+            <div class="admin-card">
+              <div class="admin-card-head">
+                <b>开放注册</b>
+                <span class="state-badge" id="registerSwitchState">读取中…</span>
+              </div>
+
+              <label class="setting-row" for="registerEnabledSwitch">
+                <span class="setting-text">
+                  <b>允许新用户自行注册账号</b>
+                  <i>关闭后登录页隐藏「注册」入口，注册接口也会拒绝新账号</i>
+                </span>
+                <input class="switch" type="checkbox" id="registerEnabledSwitch" role="switch" />
+              </label>
+
+              <p class="tip">关闭注册不会影响已有账号登录；管理员仍可在「用户列表」里手动添加用户。</p>
+            </div>
+
+            <div class="admin-card">
+              <div class="setting-save-row">
+                <button class="btn btn-primary" id="saveUserSettingsBtn" type="button">保存用户设置</button>
+                <button class="btn btn-ghost" id="reloadUserSettingsBtn" type="button">重新读取</button>
+              </div>
+              <p class="tip" id="userSettingsTip">保存后立即生效；已打开的前台页面刷新后就会按新开关执行。</p>
+            </div>
           </section>
 
           <section class="admin-page" id="pageFooter" hidden>

@@ -2,7 +2,7 @@
  * ============================================================
  *  后端服务入口  server/server.js
  *  纯 Node 原生 http 模块，零依赖 —— 不需要 npm install
- *  启动： node server/server.js   然后浏览器打开 http://localhost:3000
+ *  启动： node server/server.js   然后浏览器打开 http://localhost:4000
  * ============================================================
  */
 
@@ -484,6 +484,8 @@ function isOwner(req) {
 
 /** 资源内容只给登录用户 / 后台人员看（页面层一直要求登录，接口层以前漏了） */
 function canReadResources(req) {
+  // 后台关闭了「用户登录开关」：游客也可以直接浏览资源
+  if (!settings.authFlags().loginRequired) return true;
   if (currentUser(req)) return true;
   const actor = currentActor(req);
   if (!actor) return false;
@@ -896,7 +898,7 @@ function setMetaContent(html, key, value) {
  * ⚠️ og:site_name / og:title 以前是写死在 index.html 里的：
  *    后台把站名从「资源小站」改成别的，微信/QQ 分享出去的卡片还是旧名字。
  *    现在统一在这里注入，改名只需要改「站点设置」一处。
- * @param {string} origin 形如 http://localhost:3000（og:image 必须是绝对地址，爬虫才抓得到）
+ * @param {string} origin 形如 http://localhost:4000（og:image 必须是绝对地址，爬虫才抓得到）
  */
 function injectSiteMeta(html, origin) {
   const meta = siteMeta();
@@ -930,8 +932,10 @@ function injectSiteMeta(html, origin) {
   });
 
   // 页面里埋一份「磁盘上的代码版本」：和 /api/site 返回的 build 不一致 → 提示重启
-  out = out.replace(/<head>/i, '<head>\n  <script>window.__BUILD__=' +
-    JSON.stringify(diskBuild()) + ';</script>');
+  // 同时埋一份「登录/注册开关」：首屏脚本可立即判断是否必须登录，避免先渲染再跳转的闪烁
+  const authFlags = settings.authFlags();
+  out = out.replace(/<head>/i, '<head>\n  <script>window.__AUTH_FLAGS__=' +
+    JSON.stringify(authFlags) + ';window.__BUILD__=' + JSON.stringify(diskBuild()) + ';</script>');
   // 没有 og:image 就补一条（用站点图标），分享卡不再是没图的灰块
   if (iconAbs && !/property=["']og:image["']/i.test(out)) {
     out = out.replace(/(<meta\b[^>]*\bproperty=["']og:title["'][^>]*>)/i,
@@ -972,7 +976,7 @@ function gatePassed(req) {
 function gateExempt(pathname) {
   if (pathname === '/health') return true;
   if (pathname === config.adminPath || pathname === config.staffPath) return true;
-  return /^\/api\/(staff|admins|audit|backup|login|logout|settings|users|admin|staff)(\/|$)/.test(pathname);
+  return /^\/api\/(staff|admins|audit|backup|login|logout|settings|users|user-settings|admin|staff)(\/|$)/.test(pathname);
 }
 
 /** 返回访问密码页（标题用站点名，带 next 回跳） */
@@ -1022,7 +1026,7 @@ function sendFile(req, res, filePath, allowFallback) {  fs.stat(filePath, (statE
     const settingsRev = isHtml ? (settings.publicRead().rev || 0) : '';
     // ⚠️ 服务端会对 HTML 做"删注释"这类加工：源文件没变，但发给浏览器的内容变了。
     //    ETag 必须把这个加工版本算进去，否则浏览器拿旧 ETag 命中 304，永远看不到新页面。
-    const HTML_PIPELINE = 'c1';   // 每次改 HTML 加工逻辑就 +1
+    const HTML_PIPELINE = 'c2';   // 每次改 HTML 加工逻辑就 +1
     const etag = '"' + st.mtimeMs.toString(36) + '-' + st.size.toString(36) +
       (isHtml ? '-v' + settingsRev + '-b' + diskBuild() + '-p' + HTML_PIPELINE : '') + '"';
     // 带 ?v=<file mtime> 的 css/js：URL 本身随内容变化，可以放心长缓存 + immutable，
@@ -1164,6 +1168,8 @@ function parseImportText(text) {
  *   GET    /api/site                      站点信息（名称、分类、网盘、每页条数、页脚配置）
  *   GET    /api/settings                 站点设置（页脚）
  *   PUT    /api/settings                 保存站点设置 🔒
+ *   GET    /api/user-settings            用户登录/注册开关（用户管理模块） 🔒
+ *   PUT    /api/user-settings            保存用户登录/注册开关 🔒
  *   GET    /api/resources                 资源列表 ?keyword=&category=&netdisk=&sort=&page=&pageSize=
  *   GET    /api/resources/:id             资源详情
  *   POST   /api/resources/:id/view        浏览量 +1
@@ -1613,6 +1619,48 @@ async function handleApi(req, res, pathname, query) {
     logAction(req, '添加用户', { type: '用户', id: item.id, name: item.username },
       null, { username: item.username, email: item.email, uid: item.uid });
     return sendJson(res, 201, { ok: true, data: item, message: '用户已创建' });
+  }
+
+  /* ---------- 用户设置（用户管理模块 → 用户设置页） ---------- */
+  if (pathname === '/api/user-settings' && method === 'GET') {
+    if (!can(req, 'user')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const s = settings.publicRead();
+    return sendJson(res, 200, {
+      ok: true,
+      data: {
+        loginRequired: s.loginRequired,
+        registerEnabled: s.registerEnabled,
+        rev: s.rev,
+        updatedAt: s.updatedAt
+      }
+    });
+  }
+  if (pathname === '/api/user-settings' && method === 'PUT') {
+    if (!can(req, 'user')) return sendJson(res, 401, { ok: false, message: denied(req) });
+    const body = await readBody(req);
+    if (body.loginRequired === undefined && body.registerEnabled === undefined) {
+      return sendJson(res, 400, { ok: false, message: '请至少修改一项用户设置' });
+    }
+    // ⚠️ 只透传这两个开关（+ rev），不能把整包 body 丢给 settings.update：
+    //    否则只有「管理用户」权限的协助管理员可以夹带 footerContent 等字段越权改站点设置。
+    const payload = { rev: body.rev };
+    if (body.loginRequired !== undefined) payload.loginRequired = body.loginRequired;
+    if (body.registerEnabled !== undefined) payload.registerEnabled = body.registerEnabled;
+    const before = settings.publicRead();
+    const data = settings.update(payload, { owner: isOwner(req), userSettings: true });
+    logAction(req, '修改用户设置', { type: '用户设置', id: 'user-settings', name: '用户设置' },
+      { loginRequired: before.loginRequired, registerEnabled: before.registerEnabled },
+      { loginRequired: data.loginRequired, registerEnabled: data.registerEnabled });
+    return sendJson(res, 200, {
+      ok: true,
+      data: {
+        loginRequired: data.loginRequired,
+        registerEnabled: data.registerEnabled,
+        rev: data.rev,
+        updatedAt: data.updatedAt
+      },
+      message: '用户设置已保存'
+    });
   }
 
   /* ---------- 站点设置（目前只有页脚） ---------- */
@@ -2222,6 +2270,10 @@ async function handleApi(req, res, pathname, query) {
 
   /* ---------- 用户：注册 / 登录 / 退出 / 当前登录用户 ---------- */
   if (pathname === '/api/auth/register' && method === 'POST') {
+    // 后台关闭了注册开关：直接拒绝，连限流计数都不占用
+    if (!settings.authFlags().registerEnabled) {
+      return sendJson(res, 403, { ok: false, message: '本站暂未开放注册' });
+    }
     // 注册也限一下频：防止有人写脚本批量灌小号
     const wait = ratelimit.check('register', req);
     if (wait) return sendTooMany(res, wait, '注册太频繁了，请 ' + Math.ceil(wait / 60) + ' 分钟后再试');

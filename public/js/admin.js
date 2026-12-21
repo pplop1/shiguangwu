@@ -21,6 +21,7 @@ const Admin = {
   notices: [],                    
   users: [],                      
   userKeyword: '',
+  userSettings: null,             // 用户登录 / 注册开关
   page: 'dashboard',              
 
   
@@ -163,7 +164,7 @@ const Admin = {
     const perms = (admin && admin.perms) || {};
     
     const need = { resources: 'resource', categories: 'resource', netdisks: 'resource', reports: 'resource',
-                   users: 'user', notice: 'notice', footer: 'footer',
+                   users: 'user', usersettings: 'user', notice: 'notice', footer: 'footer',
                    admins: '__owner__', audit: '__owner__', backup: '__owner__',
                    update: '__owner__' };   // 版本更新仅站长可见
     document.querySelectorAll('#adminPages .page-tab').forEach(tab => {
@@ -328,6 +329,7 @@ const Admin = {
     else if (p === 'footer') this.loadFooter();
     else if (p === 'update') this.checkUpdate(true);
     else if (p === 'users') this.loadUsers();
+    else if (p === 'usersettings') this.loadUserSettings();
     else if (p === 'admins') this.loadAdmins();
     else if (p === 'account') this.loadAccount();
     
@@ -939,6 +941,12 @@ const Admin = {
 
     
     document.getElementById('reloadUsersBtn').addEventListener('click', () => { this.loadUsers(); UI.toast('已刷新'); });
+
+    // 用户设置页：登录 / 注册开关
+    document.getElementById('saveUserSettingsBtn').addEventListener('click', () => this.saveUserSettings());
+    document.getElementById('reloadUserSettingsBtn').addEventListener('click', () => this.loadUserSettings(true));
+    document.getElementById('loginRequiredSwitch').addEventListener('change', () => this.renderUserSettings());
+    document.getElementById('registerEnabledSwitch').addEventListener('change', () => this.renderUserSettings());
     
     document.getElementById('addUserBtn').addEventListener('click', () => this.openAddUser());
     document.getElementById('changeAdminPwBtn').addEventListener('click', () => this.openAdminPw());
@@ -1499,13 +1507,22 @@ const Admin = {
       UI.toast('版本更新只有站长可以使用');
       return;
     }
-    const pages = ['dashboard', 'notice', 'resources', 'users', 'admins', 'account', 'categories', 'netdisks', 'reports', 'footer', 'audit', 'backup', 'update'];
+    const pages = ['dashboard', 'notice', 'resources', 'users', 'usersettings', 'admins', 'account', 'categories', 'netdisks', 'reports', 'footer', 'audit', 'backup', 'update'];
     const target = pages.includes(page) ? page : 'resources';
     this.page = target;
 
     document.querySelectorAll('#adminPages .page-tab').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.page === target);
     });
+    // 手机端后台导航是横向滚动条：切页后把当前项滚到可视区中间
+    try {
+      const rail = document.getElementById('adminPages');
+      const active = rail && rail.querySelector('.page-tab.active');
+      if (rail && active && rail.scrollWidth > rail.clientWidth + 4) {
+        const left = active.offsetLeft - (rail.clientWidth - active.offsetWidth) / 2;
+        rail.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+      }
+    } catch (e) { /* 忽略 */ }
     pages.forEach(p => {
       document.getElementById('page' + p.charAt(0).toUpperCase() + p.slice(1)).hidden = p !== target;
     });
@@ -1519,6 +1536,7 @@ const Admin = {
     else if (target === 'footer') this.loadFooter();
     else if (target === 'update') this.checkUpdate(true);
     else if (target === 'users') this.loadUsers();
+    else if (target === 'usersettings') this.loadUserSettings();
     else if (target === 'admins') this.loadAdmins();
     else if (target === 'account') this.loadAccount();
     else if (target === 'categories') this.renderCatView();
@@ -1714,6 +1732,75 @@ const Admin = {
           </div>
         </td>
       </tr>`).join('');
+  },
+
+  /* ---------- 用户设置（登录 / 注册开关） ---------- */
+  async loadUserSettings(showToast) {
+    try {
+      const d = (await API.getUserSettings()) || {};
+      this.userSettings = d;
+      const login = document.getElementById('loginRequiredSwitch');
+      const reg = document.getElementById('registerEnabledSwitch');
+      if (login) login.checked = d.loginRequired !== false;
+      if (reg) reg.checked = d.registerEnabled !== false;
+      this.renderUserSettings();
+      if (showToast) UI.toast('已重新读取用户设置');
+    } catch (err) {
+      UI.toast(err.message || '读取用户设置失败');
+    }
+  },
+
+  renderUserSettings() {
+    const login = document.getElementById('loginRequiredSwitch');
+    const reg = document.getElementById('registerEnabledSwitch');
+    const loginOn = !!(login && login.checked);
+    const regOn = !!(reg && reg.checked);
+
+    const loginState = document.getElementById('loginSwitchState');
+    if (loginState) {
+      loginState.textContent = loginOn ? '已开启 · 必须登录' : '已关闭 · 免登录浏览';
+      loginState.classList.toggle('is-on', loginOn);
+      loginState.classList.toggle('is-off', !loginOn);
+    }
+    const loginDesc = document.getElementById('loginSwitchDesc');
+    if (loginDesc) {
+      loginDesc.textContent = loginOn
+        ? '访客必须先登录或注册，才能进入中心与浏览资源'
+        : '访客无需登录即可浏览资源；登录仅用于点赞、收藏与我的中心';
+    }
+    const regState = document.getElementById('registerSwitchState');
+    if (regState) {
+      regState.textContent = regOn ? '已开放' : '已关闭';
+      regState.classList.toggle('is-on', regOn);
+      regState.classList.toggle('is-off', !regOn);
+    }
+  },
+
+  async saveUserSettings() {
+    const btn = document.getElementById('saveUserSettingsBtn');
+    const login = document.getElementById('loginRequiredSwitch');
+    const reg = document.getElementById('registerEnabledSwitch');
+    if (!btn || !login || !reg) return;
+    const payload = {
+      loginRequired: !!login.checked,
+      registerEnabled: !!reg.checked
+    };
+    if (this.userSettings && this.userSettings.rev !== undefined) payload.rev = this.userSettings.rev;
+    btn.disabled = true;
+    const oldText = btn.textContent;
+    btn.textContent = '保存中…';
+    try {
+      const d = (await API.saveUserSettings(payload)) || {};
+      this.userSettings = d;
+      UI.toast('用户设置已保存');
+      this.loadUserSettings();
+    } catch (err) {
+      UI.toast(err.message || '保存失败');
+      if (err && err.status === 409) this.loadUserSettings();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = oldText;
+    }
   },
 
   

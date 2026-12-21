@@ -43,6 +43,10 @@ const DEFAULTS = {
   // 访问密码（站点级闸门）：开启后未通过验证的访客只能看到密码页
   gateEnabled: false,
   gatePasswordHash: '',       // 访问口令的哈希："salt:hash"（scrypt），绝不存明文
+  // 用户登录开关：开启 = 必须登录/注册后才能浏览资源；关闭 = 游客免登录即可浏览
+  loginRequired: true,
+  // 注册开关：关闭后登录页不再出现注册入口，注册接口也会拒绝新注册
+  registerEnabled: true,
   adminPassword: '',          // ⚠️ 仅兼容旧数据：读到后立即升级成哈希并清空
   // ⚠️ 版本号：站长端与管理员端可能同时改设置，靠它发现冲突（详见 server/sync.js）
   rev: 0,
@@ -118,6 +122,8 @@ function read() {
     homeAbout: now.homeAbout || '',
     gateEnabled: !!now.gateEnabled,
     hasGatePassword: !!now.gatePasswordHash,
+    loginRequired: now.loginRequired !== false,
+    registerEnabled: now.registerEnabled !== false,
     adminPasswordHash: now.adminPasswordHash || '',
     rev: Number(now.rev || 0),
     updatedAt: now.updatedAt || ''
@@ -144,6 +150,8 @@ function publicRead() {
     // 访问密码只暴露「开没开 / 设没设」，绝不返回哈希或明文
     gateEnabled: !!all.gateEnabled,
     hasGatePassword: !!all.hasGatePassword,   // read() 只给布尔，不给哈希
+    loginRequired: all.loginRequired !== false,
+    registerEnabled: all.registerEnabled !== false,
     rev: all.rev,
     updatedAt: all.updatedAt
   };
@@ -259,6 +267,17 @@ function update(input = {}, opts = {}) {
     now.gateEnabled = false;
   }
 
+  // 用户登录设置：站长或「管理用户」权限的后台人员可改（专用接口会传入 userSettings: true）
+  if (input.loginRequired !== undefined || input.registerEnabled !== undefined) {
+    if (!opts.owner && !opts.userSettings) {
+      const e = new Error('没有权限修改用户登录设置');
+      e.status = 403;
+      throw e;
+    }
+    if (input.loginRequired !== undefined) now.loginRequired = Boolean(input.loginRequired);
+    if (input.registerEnabled !== undefined) now.registerEnabled = Boolean(input.registerEnabled);
+  }
+
   // 后台密码 / 密码哈希：只有站长能改（协助管理员一律拒绝）
   if (input.adminPassword !== undefined || input.adminPasswordHash !== undefined) {
     if (!opts.owner) {
@@ -280,4 +299,16 @@ function update(input = {}, opts = {}) {
   return read();
 }
 
-module.exports = { read, readRaw, publicRead, update, verifyAdminPassword, setAdminPassword, DEFAULTS };
+/**
+ * 只取鉴权相关的两个开关（权限判断用，避免把整份设置都暴露出去）。
+ * 老数据没有这两个字段时按「开启登录 / 开启注册」处理，保持原有行为。
+ */
+function authFlags() {
+  const now = readRaw();
+  return {
+    loginRequired: now.loginRequired !== false,
+    registerEnabled: now.registerEnabled !== false
+  };
+}
+
+module.exports = { read, readRaw, publicRead, update, verifyAdminPassword, setAdminPassword, authFlags, DEFAULTS };

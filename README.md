@@ -1,6 +1,31 @@
 # 📦 拾光坞 · 网盘资源分享网站
 
-一个开箱即用的网盘资源分享站：**精美前台 + 零依赖后端 + 后台管理**，不用装数据库、不用 `npm install`，`node server/server.js` 就能跑。
+> **当前版本：v1.0.0 · MIT 开源**
+> 一个开箱即用的网盘资源分享站：**精美前台 + 零依赖后端 + 后台管理**，不用装数据库、不用 `npm install`，`node server/server.js` 就能跑。
+
+**版本 v1.0.0** · **MIT License** · **Node.js ≥ 18** · **GitHub：pplop1/shiguangwu**
+
+**🔗 相关链接**
+
+- **GitHub 仓库**：<https://github.com/pplop1/shiguangwu>
+- **飞书文档（使用说明 + 网盘拉新 + 完整部署命令）**：<https://my.feishu.cn/docx/Chu1dDbCNoU26pxT3e8ciSdYn6e>
+- **国内直连阅读 README（jsDelivr CDN）**：<https://cdn.jsdelivr.net/gh/pplop1/shiguangwu@v1.0.0/README.md>
+- **国内直连阅读部署指南**：<https://cdn.jsdelivr.net/gh/pplop1/shiguangwu@v1.0.0/DEPLOY.md>
+- **服务器一键部署指南（完整命令）**：[DEPLOY.md](DEPLOY.md)
+
+> 📡 **国内网络访问 GitHub 较慢时**：可直接用 jsDelivr 阅读文件，或使用 [DEPLOY.md 第三节](DEPLOY.md#三国内网络获取代码无需-vpn) 的加速克隆地址，也可以把仓库导入到 Gitee / GitCode 作为长期国内镜像。
+
+---
+
+## ✨ 功能亮点
+
+- **零依赖运行**：纯 Node.js 原生 `http`，无第三方 npm 依赖、无数据库，`git clone` 后直接启动
+- **完整前后台**：首页、全部资源、精选页、分组独立页、搜索/筛选/排序、详情弹窗、登录注册、我的中心、站点公告
+- **可配置的登录开关**：后台「用户 → 用户设置」可开启/关闭强制登录，以及单独开关注册入口
+- **后台管理**：数据看板、资源/分组/分类/网盘管理、批量导入、失效反馈、用户管理、管理员与权限、操作日志、备份与恢复、版本更新
+- **安全与稳定**：scrypt 密码哈希、限流、防越权、CSP 安全响应头、数据原子写盘 + 乐观锁、数据文件损坏隔离（fail-closed）
+- **手机端适配**：360 / 390 / 414 / 768 等宽度下布局、表单、导航与弹窗已专门优化
+- **开源协议**：MIT License，可自由使用、修改、商用与二次分发
 
 ---
 
@@ -9,13 +34,47 @@
 需要 **Node.js ≥ 18**（零依赖，不需要 `npm install`）。
 
 ```bash
-node server/server.js                 # 默认 3000 端口
+node server/server.js                 # 默认 4000 端口
 PORT=8080 node server/server.js       # 换端口
 ```
 
-生产环境（Linux）用 systemd 或 PM2 常驻，详见 **[deploy/Linux部署与运维.md](deploy/Linux部署与运维.md)**。
+### 🖥️ 部署到服务器（Ubuntu / Debian 快速版）
 
-> 🔁 改了 `server/` 里的代码**必须重启**；改 `public/` 下的样式和脚本刷新即可。
+完整命令（含 Node 安装、systemd、PM2、Nginx、HTTPS、更新、回滚、备份恢复、防火墙）见 **[DEPLOY.md](DEPLOY.md)**。
+
+```bash
+# 1) 安装 Node.js 20 与 git / nginx
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+sudo apt-get install -y nodejs git nginx
+
+# 2) 拉取代码
+sudo git clone https://github.com/pplop1/shiguangwu.git /opt/shiguangwu
+cd /opt/shiguangwu
+sudo git checkout v1.0.0
+
+# 3) 配置环境变量（改后台密码 / 端口 / 后台路径）
+sudo cp .env.example .env
+sudo nano .env
+
+# 4) 目录权限
+sudo mkdir -p data/logs public/uploads
+sudo chown -R www-data:www-data /opt/shiguangwu
+
+# 5) 用项目自带 systemd 配置常驻运行
+sudo cp deploy/shiguangwu.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now shiguangwu
+sudo systemctl status shiguangwu --no-pager
+
+# 6) 验证
+curl -s http://127.0.0.1:4000/health
+```
+
+> 国内服务器访问 GitHub 慢，可把第 2 步替换为：
+> `sudo git clone https://ghfast.top/https://github.com/pplop1/shiguangwu.git /opt/shiguangwu`
+> 更多方式见 **[DEPLOY.md](DEPLOY.md)**。
+
+> 🔁 改了 `server/` 里的代码**必须重启**；改 `public/` 下的样式和脚本刷新即可（若浏览器仍显示旧样式，重启一次服务以刷新服务端压缩缓存）。
 
 ---
 
@@ -23,7 +82,7 @@ PORT=8080 node server/server.js       # 换端口
 
 | 项 | 值 |
 |---|---|
-| 后台地址 | <http://localhost:3000/mgr-9f2c7e> |
+| 后台地址 | <http://localhost:4000/mgr-9f2c7e> |
 | **默认密码** | **`admin123`** |
 
 > ⚠️ **默认密码仅用于首次安装**。登录后请立刻到「账户设置」改成自己的密码。
@@ -43,9 +102,11 @@ ADMIN_PASSWORD='你的强密码' node server/server.js
 ## 三、目录说明
 
 ```
-server/        后端（零依赖 Node，24 个文件）
+server/        后端（零依赖 Node）
 public/        前端（html / css / js / assets）
-deploy/        部署配置、运维文档、发版工具
+deploy/        部署配置（systemd / 运维文档 / 发版工具）
+DEPLOY.md      服务器完整部署指南（含国内网络获取代码方式）
+LICENSE        开源协议（MIT）
 data/          运行数据（自动生成，不进仓库）
 public/uploads/ 上传图片（不进仓库）
 ```
@@ -66,13 +127,13 @@ public/uploads/ 上传图片（不进仓库）
 
 | 地址 | 说明 |
 | --- | --- |
-| <http://localhost:3000> | 网站首页（给访客看的，**不含任何后台入口**） |
-| <http://localhost:3000/list> | 全部资源（**需要登录**才看得到） |
-| <http://localhost:3000/featured> | 精选资源（独立页面，与全部资源同一套骨架） |
-| <http://localhost:3000/group/通用分组> | 分组独立页（每个分组一个页面 `/group/<分组id>`；侧栏「分组」区直达；老链接 `/list?group=x` 自动 302 过来） |
+| <http://localhost:4000> | 网站首页（给访客看的，**不含任何后台入口**） |
+| <http://localhost:4000/list> | 全部资源（**需要登录**才看得到） |
+| <http://localhost:4000/featured> | 精选资源（独立页面，与全部资源同一套骨架） |
+| <http://localhost:4000/group/通用分组> | 分组独立页（每个分组一个页面 `/group/<分组id>`；侧栏「分组」区直达；老链接 `/list?group=x` 自动 302 过来） |
 | `<后台地址>`（默认见 `server/config.js` 的 `adminPath`，可用环境变量 `ADMIN_PATH` 覆盖） | 站长后台（只用后台密码登录） |
 | `<协助管理地址>`（`staffPath` / 环境变量 `STAFF_PATH`） | 协助管理员入口（用户名/邮箱 + 密码登录） |
-| <http://localhost:3000/health> | 探活接口（给监控 / 部署脚本用，只回运行状态） |
+| <http://localhost:4000/health> | 探活接口（给监控 / 部署脚本用，只回运行状态） |
 
 > 前台刻意不放管理入口：访客只能浏览、搜索、筛选；后台只能通过上面的网址直接访问。
 > 两个后台入口和前台登录**三套令牌互不通用**：拿协助账号进不去站长入口，反之亦然。
@@ -280,8 +341,8 @@ share/
 想用环境变量注入初始密码：启动前 `set ADMIN_PASSWORD=你的密码`（Windows）或
 `ADMIN_PASSWORD=你的密码 node server/server.js`（Linux/macOS），优先级高于 `config.js`。
 
-### 3. 改端口（3000 被占用时）
-`server/config.js` → `port: 3000` 改成 `8080` 等，然后重启服务。
+### 3. 改端口（4000 被占用时）
+`server/config.js` → `port: 4000` 改成 `8080` 等，然后重启服务。
 
 ### 4. 加 / 改网盘类型
 `server/config.js` → `netdisks` 数组里加一条：`{ name: '115网盘', color: '#00a950' }`，重启服务。
@@ -398,7 +459,7 @@ share/
 前台会在详情弹窗里逐个列出来给访客挑。
 
 **Q：想放到服务器上给别人访问？**
-整个文件夹传上去，装好 Node.js，运行 `node server/server.js`，再把域名解析到服务器 IP 的 3000 端口。
+整个文件夹传上去，装好 Node.js，运行 `node server/server.js`，再把域名解析到服务器 IP 的 4000 端口。
 长期运行建议用 `pm2`：`npm i -g pm2 && pm2 start server/server.js --name share`
 
 ---
@@ -406,10 +467,12 @@ share/
 ## 九、改完代码想验证？用自测脚本（可选）
 
 ```bash
-node tools/selftest.js        # 后端接口自测（62 项）
+node tools/selftest.js        # 后端接口自测（145 项）
 python tools/ui-check.py      # 界面自测（真浏览器跑一遍三个页面 + 后台，含截图）
 python tools/gen-covers.py    # 重新生成内置封面图
 ```
+
+> `tools/` 是本地开发辅助脚本，默认被 `.gitignore` 排除、不随仓库发布；自行开发时可参考 `deploy/` 下的部署与恢复工具。
 
 **两套测试都是隔离运行的，绝不会动到正式数据**：
 
@@ -435,7 +498,12 @@ python tools/gen-covers.py    # 重新生成内置封面图
 
 ---
 
-## 十一、配置与部署（Git 托管）
+## 十一、配置与部署（Git 托管 / 开源）
+
+> **项目仓库已公开并采用 MIT 协议开源**：<https://github.com/pplop1/shiguangwu>
+> **当前版本：v1.0.0**（GitHub Releases 同步发布）
+> **飞书文档（含完整部署命令与网盘拉新说明）**：<https://my.feishu.cn/docx/Chu1dDbCNoU26pxT3e8ciSdYn6e>
+> **完整服务器部署指南**：[DEPLOY.md](DEPLOY.md)
 
 ### 环境变量
 
@@ -447,10 +515,12 @@ cp .env.example .env
 
 | 变量 | 作用 | 默认 |
 |---|---|---|
-| `PORT` | 监听端口 | `3000` |
+| `PORT` | 监听端口 | `4000` |
 | `ADMIN_PASSWORD` | 后台**初始**密码（后台改过后失效） | `admin123` |
 | `ADMIN_PATH` | 后台入口路径 | `/mgr-9f2c7e` |
-| `GITHUB_TOKEN` | 仅在 `git ls-remote` 不可用时需要 | 空 |
+| `COOKIE_SECURE` | 配置 HTTPS 后设为 `1`，Cookie 带 Secure 标记 | 空 |
+| `TRUST_PROXY` | 在可信 Nginx 后可设为 `1`，信任代理转发的客户端 IP | 空 |
+| `GITHUB_TOKEN` | 可选；公开仓库检查更新通常无需 Token | 空 |
 | `UPDATE_REPO` | 更新源（用户名/仓库名） | `pplop1/shiguangwu` |
 | `UPDATE_BRANCH` | 更新分支 | `main` |
 
@@ -460,18 +530,27 @@ cp .env.example .env
 
 左侧菜单 → 「版本更新」：
 
-- 检测新版本走 **`git ls-remote`**（用服务器已有的 SSH key），私有仓库也能用，**不需要 Token**
+- 检测新版本优先走 **`git ls-remote origin`**，公开仓库无需 Token；Git 不可用时回退 GitHub API
 - 有新版本会弹窗询问；更新只替换代码，`data/` 不在版本控制内，**不会丢数据**
 - 更新前自动备份 `data/`；出错可「回滚上一版」
 - 重启服务需要 PM2 / systemd 托管，裸 `node` 运行时会提示手动重启
 
+### 国内访问（无需 VPN）
+
+- **直接阅读文档**：`https://cdn.jsdelivr.net/gh/pplop1/shiguangwu@v1.0.0/README.md`
+- **加速克隆**：`git clone https://ghfast.top/https://github.com/pplop1/shiguangwu.git`
+  或 `git clone https://gitclone.com/github.com/pplop1/shiguangwu.git`
+- **长期镜像**：把 GitHub 仓库导入 Gitee / GitCode 后，使用镜像地址克隆（步骤见 [DEPLOY.md](DEPLOY.md)）
+- 第三方加速服务可用性可能变化，请以仓库与 [DEPLOY.md](DEPLOY.md) 中的最新说明为准
+
 ### 发版
 
 ```bash
-node deploy/bump-version.js minor "新增首页文字自定义"
+node deploy/bump-version.js patch "修复问题或更新内容"
 git push && git push --tags
 ```
 
+当前版本：`1.0.0`（`package.json`），对应标签 `v1.0.0`。
 详见 **[deploy/Git仓库与版本管理.md](deploy/Git仓库与版本管理.md)**。
 
 ---

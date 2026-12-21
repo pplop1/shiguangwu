@@ -25,7 +25,7 @@ const ListApp = {
 
     
     
-    if (!API.userToken) {
+    if (API.loginRequired() && !API.userToken) {
       location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
       return;
     }
@@ -42,6 +42,11 @@ const ListApp = {
     }
 
     UI.setSiteInfo(this.site);
+    // 设置可能刚被后台改过：拿到最新开关后再次确认是否必须登录
+    if (API.loginRequired() && !API.userToken) {
+      location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
+      return;
+    }
     
     Layout.SIDE_GROUPS = this.site.groups || [];
     Layout.renderSideNav(this.mode);
@@ -230,6 +235,10 @@ const ListApp = {
       this.syncChips();
     } catch (err) {
       if (seq !== this._loadSeq || !UI.stillCurrent(ep)) return;
+      if (err && err.status === 401 && API.loginRequired()) {
+        location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
+        return;
+      }
       document.getElementById('resourceGrid').innerHTML = `
         <div class="empty">
           <h3>数据加载失败</h3>
